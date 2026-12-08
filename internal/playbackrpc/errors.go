@@ -39,6 +39,10 @@ func providerError(ctx context.Context, action operation, err error, dispatched 
 		if uncertain {
 			message += " Check your Spotify library for the playlist before creating it again."
 		}
+		detail, detailErr := connectproto.NewErrorDetail(&yourspotifyv1.PlaylistCreateOutcome{OutcomeUncertain: uncertain})
+		if detailErr == nil {
+			return connect.NewError(code, message).WithDetail(detail)
+		}
 	case appendTracks:
 		if confirmed > 0 {
 			message = fmt.Sprintf("Spotify confirmed %d track additions. %s", confirmed, message)

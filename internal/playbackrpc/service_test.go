@@ -175,6 +175,20 @@ func TestAppendKeepsOrderAndChunksTracks(t *testing.T) {
 	}
 }
 
+func TestCreateFailureIncludesDispatchOutcome(t *testing.T) {
+	for _, dispatched := range []bool{false, true} {
+		failure := providerError(t.Context(), createPlaylist, &spotify.HTTPError{StatusCode: http.StatusBadGateway}, dispatched, 0)
+		if failure.Code() != connect.CodeUnavailable || len(failure.Details()) != 1 {
+			t.Fatalf("create failure = %v", failure)
+		}
+		detail, err := connectproto.UnmarshalErrorDetail(failure.Details()[0])
+		outcome, ok := detail.(*yourspotifyv1.PlaylistCreateOutcome)
+		if err != nil || !ok || outcome.OutcomeUncertain != dispatched {
+			t.Fatalf("create outcome = %v, %v", detail, err)
+		}
+	}
+}
+
 func TestAppendStopsWithoutReplayingOnFailures(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

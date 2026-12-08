@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file yourspotify/v1/playback.proto.
  */
 export const file_yourspotify_v1_playback: GenFile = /*@__PURE__*/
-  fileDesc("Ch15b3Vyc3BvdGlmeS92MS9wbGF5YmFjay5wcm90bxIOeW91cnNwb3RpZnkudjEiJgoRUGxheVRyYWNrc1JlcXVlc3QSEQoJdHJhY2tfaWRzGAEgAygJIhQKElBsYXlUcmFja3NSZXNwb25zZSJZCghQbGF5bGlzdBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC3Nwb3RpZnlfdXJsGAMgASgJEhMKBnB1YmxpYxgEIAEoCEgAiAEBQgkKB19wdWJsaWMiJgoUTGlzdFBsYXlsaXN0c1JlcXVlc3QSDgoGb2Zmc2V0GAEgASgNIm4KFUxpc3RQbGF5bGlzdHNSZXNwb25zZRIrCglwbGF5bGlzdHMYASADKAsyGC55b3Vyc3BvdGlmeS52MS5QbGF5bGlzdBIYCgtuZXh0X29mZnNldBgCIAEoDUgAiAEBQg4KDF9uZXh0X29mZnNldCJFChVDcmVhdGVQbGF5bGlzdFJlcXVlc3QSDAoEbmFtZRgBIAEoCRITCgZwdWJsaWMYAiABKAhIAIgBAUIJCgdfcHVibGljIkQKFkNyZWF0ZVBsYXlsaXN0UmVzcG9uc2USKgoIcGxheWxpc3QYASABKAsyGC55b3Vyc3BvdGlmeS52MS5QbGF5bGlzdCJEChpBZGRUcmFja3NUb1BsYXlsaXN0UmVxdWVzdBITCgtwbGF5bGlzdF9pZBgBIAEoCRIRCgl0cmFja19pZHMYAiADKAkiMgobQWRkVHJhY2tzVG9QbGF5bGlzdFJlc3BvbnNlEhMKC2FkZGVkX2NvdW50GAEgASgNIkgKFlBsYXlsaXN0QXBwZW5kUHJvZ3Jlc3MSEwoLYWRkZWRfY291bnQYASABKA0SGQoRb3V0Y29tZV91bmNlcnRhaW4YAiABKAgylQMKD1BsYXliYWNrU2VydmljZRJTCgpQbGF5VHJhY2tzEiEueW91cnNwb3RpZnkudjEuUGxheVRyYWNrc1JlcXVlc3QaIi55b3Vyc3BvdGlmeS52MS5QbGF5VHJhY2tzUmVzcG9uc2USXAoNTGlzdFBsYXlsaXN0cxIkLnlvdXJzcG90aWZ5LnYxLkxpc3RQbGF5bGlzdHNSZXF1ZXN0GiUueW91cnNwb3RpZnkudjEuTGlzdFBsYXlsaXN0c1Jlc3BvbnNlEl8KDkNyZWF0ZVBsYXlsaXN0EiUueW91cnNwb3RpZnkudjEuQ3JlYXRlUGxheWxpc3RSZXF1ZXN0GiYueW91cnNwb3RpZnkudjEuQ3JlYXRlUGxheWxpc3RSZXNwb25zZRJuChNBZGRUcmFja3NUb1BsYXlsaXN0EioueW91cnNwb3RpZnkudjEuQWRkVHJhY2tzVG9QbGF5bGlzdFJlcXVlc3QaKy55b3Vyc3BvdGlmeS52MS5BZGRUcmFja3NUb1BsYXlsaXN0UmVzcG9uc2VCTFpKZ2l0aHViLmNvbS9LaXJhcmkwNC95b3VyX3Nwb3RpZnkvaW50ZXJuYWwvZ2VuL3lvdXJzcG90aWZ5L3YxO3lvdXJzcG90aWZ5djFiBnByb3RvMw");
+  fileDesc("Ch15b3Vyc3BvdGlmeS92MS9wbGF5YmFjay5wcm90bxIOeW91cnNwb3RpZnkudjEiJgoRUGxheVRyYWNrc1JlcXVlc3QSEQoJdHJhY2tfaWRzGAEgAygJIhQKElBsYXlUcmFja3NSZXNwb25zZSJZCghQbGF5bGlzdBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC3Nwb3RpZnlfdXJsGAMgASgJEhMKBnB1YmxpYxgEIAEoCEgAiAEBQgkKB19wdWJsaWMiJgoUTGlzdFBsYXlsaXN0c1JlcXVlc3QSDgoGb2Zmc2V0GAEgASgNIm4KFUxpc3RQbGF5bGlzdHNSZXNwb25zZRIrCglwbGF5bGlzdHMYASADKAsyGC55b3Vyc3BvdGlmeS52MS5QbGF5bGlzdBIYCgtuZXh0X29mZnNldBgCIAEoDUgAiAEBQg4KDF9uZXh0X29mZnNldCJFChVDcmVhdGVQbGF5bGlzdFJlcXVlc3QSDAoEbmFtZRgBIAEoCRITCgZwdWJsaWMYAiABKAhIAIgBAUIJCgdfcHVibGljIkQKFkNyZWF0ZVBsYXlsaXN0UmVzcG9uc2USKgoIcGxheWxpc3QYASABKAsyGC55b3Vyc3BvdGlmeS52MS5QbGF5bGlzdCIyChVQbGF5bGlzdENyZWF0ZU91dGNvbWUSGQoRb3V0Y29tZV91bmNlcnRhaW4YASABKAgiRAoaQWRkVHJhY2tzVG9QbGF5bGlzdFJlcXVlc3QSEwoLcGxheWxpc3RfaWQYASABKAkSEQoJdHJhY2tfaWRzGAIgAygJIjIKG0FkZFRyYWNrc1RvUGxheWxpc3RSZXNwb25zZRITCgthZGRlZF9jb3VudBgBIAEoDSJIChZQbGF5bGlzdEFwcGVuZFByb2dyZXNzEhMKC2FkZGVkX2NvdW50GAEgASgNEhkKEW91dGNvbWVfdW5jZXJ0YWluGAIgASgIMpUDCg9QbGF5YmFja1NlcnZpY2USUwoKUGxheVRyYWNrcxIhLnlvdXJzcG90aWZ5LnYxLlBsYXlUcmFja3NSZXF1ZXN0GiIueW91cnNwb3RpZnkudjEuUGxheVRyYWNrc1Jlc3BvbnNlElwKDUxpc3RQbGF5bGlzdHMSJC55b3Vyc3BvdGlmeS52MS5MaXN0UGxheWxpc3RzUmVxdWVzdBolLnlvdXJzcG90aWZ5LnYxLkxpc3RQbGF5bGlzdHNSZXNwb25zZRJfCg5DcmVhdGVQbGF5bGlzdBIlLnlvdXJzcG90aWZ5LnYxLkNyZWF0ZVBsYXlsaXN0UmVxdWVzdBomLnlvdXJzcG90aWZ5LnYxLkNyZWF0ZVBsYXlsaXN0UmVzcG9uc2USbgoTQWRkVHJhY2tzVG9QbGF5bGlzdBIqLnlvdXJzcG90aWZ5LnYxLkFkZFRyYWNrc1RvUGxheWxpc3RSZXF1ZXN0GisueW91cnNwb3RpZnkudjEuQWRkVHJhY2tzVG9QbGF5bGlzdFJlc3BvbnNlQkxaSmdpdGh1Yi5jb20vS2lyYXJpMDQveW91cl9zcG90aWZ5L2ludGVybmFsL2dlbi95b3Vyc3BvdGlmeS92MTt5b3Vyc3BvdGlmeXYxYgZwcm90bzM");
 
 /**
  * @generated from message yourspotify.v1.PlayTracksRequest
@@ -159,6 +159,25 @@ export const CreatePlaylistResponseSchema: GenMessage<CreatePlaylistResponse> = 
   messageDesc(file_yourspotify_v1_playback, 6);
 
 /**
+ * Error detail describing whether Spotify may have created the playlist.
+ *
+ * @generated from message yourspotify.v1.PlaylistCreateOutcome
+ */
+export type PlaylistCreateOutcome = Message<"yourspotify.v1.PlaylistCreateOutcome"> & {
+  /**
+   * @generated from field: bool outcome_uncertain = 1;
+   */
+  outcomeUncertain: boolean;
+};
+
+/**
+ * Describes the message yourspotify.v1.PlaylistCreateOutcome.
+ * Use `create(PlaylistCreateOutcomeSchema)` to create a new message.
+ */
+export const PlaylistCreateOutcomeSchema: GenMessage<PlaylistCreateOutcome> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_playback, 7);
+
+/**
  * @generated from message yourspotify.v1.AddTracksToPlaylistRequest
  */
 export type AddTracksToPlaylistRequest = Message<"yourspotify.v1.AddTracksToPlaylistRequest"> & {
@@ -168,7 +187,7 @@ export type AddTracksToPlaylistRequest = Message<"yourspotify.v1.AddTracksToPlay
   playlistId: string;
 
   /**
-   * Spotify track IDs to append in the supplied order, up to 10000.
+   * Spotify track IDs to append in the supplied order, up to 500.
    *
    * @generated from field: repeated string track_ids = 2;
    */
@@ -180,7 +199,7 @@ export type AddTracksToPlaylistRequest = Message<"yourspotify.v1.AddTracksToPlay
  * Use `create(AddTracksToPlaylistRequestSchema)` to create a new message.
  */
 export const AddTracksToPlaylistRequestSchema: GenMessage<AddTracksToPlaylistRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_playback, 7);
+  messageDesc(file_yourspotify_v1_playback, 8);
 
 /**
  * @generated from message yourspotify.v1.AddTracksToPlaylistResponse
@@ -197,7 +216,7 @@ export type AddTracksToPlaylistResponse = Message<"yourspotify.v1.AddTracksToPla
  * Use `create(AddTracksToPlaylistResponseSchema)` to create a new message.
  */
 export const AddTracksToPlaylistResponseSchema: GenMessage<AddTracksToPlaylistResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_playback, 8);
+  messageDesc(file_yourspotify_v1_playback, 9);
 
 /**
  * Error detail for an interrupted append.
@@ -225,7 +244,7 @@ export type PlaylistAppendProgress = Message<"yourspotify.v1.PlaylistAppendProgr
  * Use `create(PlaylistAppendProgressSchema)` to create a new message.
  */
 export const PlaylistAppendProgressSchema: GenMessage<PlaylistAppendProgress> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_playback, 9);
+  messageDesc(file_yourspotify_v1_playback, 10);
 
 /**
  * @generated from service yourspotify.v1.PlaybackService

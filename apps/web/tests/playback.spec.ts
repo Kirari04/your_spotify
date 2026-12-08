@@ -1,7 +1,10 @@
 import { create, toBinary } from "@bufbuild/protobuf";
 import { expect, test, type Page } from "@playwright/test";
 
-import { PlaylistAppendProgressSchema } from "../src/gen/yourspotify/v1/playback_pb";
+import {
+  PlaylistAppendProgressSchema,
+  PlaylistCreateOutcomeSchema,
+} from "../src/gen/yourspotify/v1/playback_pb";
 
 const trackId = (index: number) => index.toString().padStart(22, "a");
 const playlist = { id: "p".repeat(22), name: "Fixture Mix", public: false };
@@ -43,11 +46,13 @@ async function fixture(
     tracks?: number;
     playFailure?: { status: number; code: string; message: string };
     appendFailure?: { request: number; confirmed: number; uncertain: boolean };
+    createFailure?: { uncertain: boolean };
     dropAppendResponse?: boolean;
   } = {},
 ) {
   const calls: { method: string; request: Request }[] = [];
   let appends = 0;
+  let creates = 0;
   const items = Array.from({ length: options.tracks ?? 3 }, (_, index) => ({
     id: trackId(index + 1),
     name: `Track ${index + 1}`,
@@ -94,6 +99,28 @@ async function fixture(
           json: request.offset ? { playlists: [playlist] } : { nextOffset: 50 },
         });
       case "CreatePlaylist":
+        if (++creates === 1 && options.createFailure) {
+          return route.fulfill({
+            status: 503,
+            json: {
+              code: "unavailable",
+              message: "Spotify could not create the playlist.",
+              details: [
+                {
+                  type: PlaylistCreateOutcomeSchema.typeName,
+                  value: Buffer.from(
+                    toBinary(
+                      PlaylistCreateOutcomeSchema,
+                      create(PlaylistCreateOutcomeSchema, {
+                        outcomeUncertain: options.createFailure.uncertain,
+                      }),
+                    ),
+                  ).toString("base64"),
+                },
+              ],
+            },
+          });
+        }
         return route.fulfill({ json: { playlist } });
       case "AddTracksToPlaylist": {
         appends++;
@@ -135,6 +162,41 @@ test("plays the history selection in selection order with unique track IDs", asy
   expect(calls("PlayTracks")).toStrictEqual([
     { trackIds: [trackId(3), trackId(1)] },
   ]);
+});
+
+test("plays the clicked cover without navigating away", async ({ page }) => {
+  const calls = await fixture(page);
+  await page.goto("/history");
+  await page.getByRole("button", { name: "Play Track 1 on Spotify" }).click();
+  await expect(page.getByText("Playback started in Spotify.")).toBeVisible();
+  await expect(page).toHaveURL(/\/history$/);
+  expect(calls("PlayTracks")).toStrictEqual([{ trackIds: [trackId(1)] }]);
+});
+
+test("offers an explicit retry after a playlist was never sent", async ({
+  page,
+}) => {
+  const calls = await fixture(page, { createFailure: { uncertain: false } });
+  await page.goto("/top/songs");
+  await page
+    .getByRole("button", { name: "Create playlist", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Playlist name").fill("Fixture retry");
+  const submit = dialog.getByRole("button", {
+    name: "Create playlist and add tracks",
+  });
+  await submit.click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(submit).toBeEnabled();
+  expect(calls("CreatePlaylist")).toHaveLength(1);
+  expect(calls("AddTracksToPlaylist")).toHaveLength(0);
+  await submit.click();
+  await expect(
+    dialog.getByText("Added 3 tracks to Fixture Mix."),
+  ).toBeVisible();
+  expect(calls("CreatePlaylist")).toHaveLength(2);
+  expect(calls("AddTracksToPlaylist")).toHaveLength(1);
 });
 
 test("creates a ranked playlist only after confirming the name and count", async ({

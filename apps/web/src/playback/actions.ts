@@ -7,6 +7,7 @@ import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import {
   PlaybackService,
   PlaylistAppendProgressSchema,
+  PlaylistCreateOutcomeSchema,
 } from "../gen/yourspotify/v1/playback_pb";
 
 export const playbackClient = createClient(PlaybackService, transport);
@@ -62,6 +63,13 @@ export function writeOutcomeUncertain(error: unknown) {
     Code.NotFound,
     Code.FailedPrecondition,
   ].includes(ConnectError.from(error).code);
+}
+
+export function createOutcomeUncertain(error: unknown) {
+  const [detail] = ConnectError.from(error).findDetails(
+    PlaylistCreateOutcomeSchema,
+  );
+  return detail?.outcomeUncertain ?? writeOutcomeUncertain(error);
 }
 
 export function appendProgress(error: unknown, submitted: number) {

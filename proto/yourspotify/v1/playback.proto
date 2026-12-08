@@ -45,9 +45,14 @@ message CreatePlaylistResponse {
   Playlist playlist = 1;
 }
 
+// Error detail describing whether Spotify may have created the playlist.
+message PlaylistCreateOutcome {
+  bool outcome_uncertain = 1;
+}
+
 message AddTracksToPlaylistRequest {
   string playlist_id = 1;
-  // Spotify track IDs to append in the supplied order, up to 10000.
+  // Spotify track IDs to append in the supplied order, up to 500.
   repeated string track_ids = 2;
 }
 

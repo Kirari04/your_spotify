@@ -23,7 +23,7 @@ import { computed, ref, watch } from "vue";
 
 import Icon from "../components/Icon.vue";
 import type { HistoryListen } from "../gen/yourspotify/v1/app_pb";
-import type { TrackAction } from "../playback/actions";
+import { isSpotifyTrack, type TrackAction } from "../playback/actions";
 import { duration, listenDate, listenedAt, spotifyUrl } from "./listens";
 
 const props = defineProps<{
@@ -45,6 +45,7 @@ const emit = defineEmits<{
   clear: [];
   change: [group: boolean];
   navigate: [step: number];
+  playCover: [];
   trackAction: [action: TrackAction, opener?: HTMLElement];
 }>();
 
@@ -60,6 +61,9 @@ watch(
   },
 );
 const trackUrl = computed(() => spotifyUrl("track", props.listen.trackId));
+const coverCanPlay = computed(
+  () => props.playback && isSpotifyTrack(props.listen.trackId),
+);
 const timestamp = computed(() => listenDate(props.listen)?.toISOString());
 const played = computed(() =>
   listenedAt(props.listen, props.zone, props.now, props.locale),
@@ -169,13 +173,28 @@ function keydown(event: KeyboardEvent) {
         @keydown="keydown">
         <div role="gridcell" class="cover-cell">
           <component
-            :is="trackUrl ? 'a' : 'span'"
+            :is="coverCanPlay ? 'button' : trackUrl ? 'a' : 'span'"
             class="row-cover"
-            :href="trackUrl"
-            :tabindex="trackUrl ? -1 : undefined"
-            :aria-label="trackUrl ? `Open ${trackName} in Spotify` : undefined"
-            :target="trackUrl ? '_blank' : undefined"
-            :rel="trackUrl ? 'noopener noreferrer' : undefined">
+            v-bind="
+              coverCanPlay
+                ? {
+                    type: 'button',
+                    'aria-label': `Play ${trackName} on Spotify`,
+                    'aria-disabled': playing,
+                  }
+                : {
+                    href: trackUrl,
+                    target: trackUrl ? '_blank' : undefined,
+                    rel: trackUrl ? 'noopener noreferrer' : undefined,
+                    'aria-label': trackUrl
+                      ? `Open ${trackName} in Spotify`
+                      : undefined,
+                  }
+            "
+            :tabindex="
+              coverCanPlay && inActions ? 0 : trackUrl ? -1 : undefined
+            "
+            @click.stop="coverCanPlay && !playing && $emit('playCover')">
             <img
               v-if="listen.coverUrl && !failedCover"
               :src="listen.coverUrl"
@@ -358,6 +377,8 @@ function keydown(event: KeyboardEvent) {
   place-items: center;
   height: 40px;
   width: 40px;
+  padding: 0;
+  border: 0;
   overflow: hidden;
   border-radius: var(--radius-s);
   background: var(--line);

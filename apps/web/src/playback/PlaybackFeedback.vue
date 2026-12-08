@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import { useRoute } from "vue-router";
+
+import { rememberHistory } from "../router";
 import type { PlaybackActions } from "./actions";
 import PlaylistDialog from "./PlaylistDialog.vue";
 
 const props = defineProps<{ actions: PlaybackActions }>();
 const { notice, playlist } = props.actions;
+const route = useRoute();
 </script>
 
 <template>
@@ -14,7 +18,12 @@ const { notice, playlist } = props.actions;
   <div v-if="notice" class="playback-notice">
     <div :role="notice.failed ? 'alert' : 'status'">
       {{ notice.message }}
-      <a v-if="notice.reconnect" href="/oauth/spotify">Reconnect Spotify</a>
+      <a
+        v-if="notice.reconnect"
+        href="/oauth/spotify"
+        @click="rememberHistory(route.fullPath)"
+        >Reconnect Spotify</a
+      >
     </div>
     <button
       type="button"

@@ -364,10 +364,55 @@ func (x *CreatePlaylistResponse) GetPlaylist() *Playlist {
 	return nil
 }
 
+// Error detail describing whether Spotify may have created the playlist.
+type PlaylistCreateOutcome struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	OutcomeUncertain bool                   `protobuf:"varint,1,opt,name=outcome_uncertain,json=outcomeUncertain,proto3" json:"outcome_uncertain,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *PlaylistCreateOutcome) Reset() {
+	*x = PlaylistCreateOutcome{}
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlaylistCreateOutcome) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlaylistCreateOutcome) ProtoMessage() {}
+
+func (x *PlaylistCreateOutcome) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlaylistCreateOutcome.ProtoReflect.Descriptor instead.
+func (*PlaylistCreateOutcome) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *PlaylistCreateOutcome) GetOutcomeUncertain() bool {
+	if x != nil {
+		return x.OutcomeUncertain
+	}
+	return false
+}
+
 type AddTracksToPlaylistRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	PlaylistId string                 `protobuf:"bytes,1,opt,name=playlist_id,json=playlistId,proto3" json:"playlist_id,omitempty"`
-	// Spotify track IDs to append in the supplied order, up to 10000.
+	// Spotify track IDs to append in the supplied order, up to 500.
 	TrackIds      []string `protobuf:"bytes,2,rep,name=track_ids,json=trackIds,proto3" json:"track_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -375,7 +420,7 @@ type AddTracksToPlaylistRequest struct {
 
 func (x *AddTracksToPlaylistRequest) Reset() {
 	*x = AddTracksToPlaylistRequest{}
-	mi := &file_yourspotify_v1_playback_proto_msgTypes[7]
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -387,7 +432,7 @@ func (x *AddTracksToPlaylistRequest) String() string {
 func (*AddTracksToPlaylistRequest) ProtoMessage() {}
 
 func (x *AddTracksToPlaylistRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_playback_proto_msgTypes[7]
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -400,7 +445,7 @@ func (x *AddTracksToPlaylistRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddTracksToPlaylistRequest.ProtoReflect.Descriptor instead.
 func (*AddTracksToPlaylistRequest) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{7}
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *AddTracksToPlaylistRequest) GetPlaylistId() string {
@@ -426,7 +471,7 @@ type AddTracksToPlaylistResponse struct {
 
 func (x *AddTracksToPlaylistResponse) Reset() {
 	*x = AddTracksToPlaylistResponse{}
-	mi := &file_yourspotify_v1_playback_proto_msgTypes[8]
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -438,7 +483,7 @@ func (x *AddTracksToPlaylistResponse) String() string {
 func (*AddTracksToPlaylistResponse) ProtoMessage() {}
 
 func (x *AddTracksToPlaylistResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_playback_proto_msgTypes[8]
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -451,7 +496,7 @@ func (x *AddTracksToPlaylistResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddTracksToPlaylistResponse.ProtoReflect.Descriptor instead.
 func (*AddTracksToPlaylistResponse) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{8}
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *AddTracksToPlaylistResponse) GetAddedCount() uint32 {
@@ -474,7 +519,7 @@ type PlaylistAppendProgress struct {
 
 func (x *PlaylistAppendProgress) Reset() {
 	*x = PlaylistAppendProgress{}
-	mi := &file_yourspotify_v1_playback_proto_msgTypes[9]
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -486,7 +531,7 @@ func (x *PlaylistAppendProgress) String() string {
 func (*PlaylistAppendProgress) ProtoMessage() {}
 
 func (x *PlaylistAppendProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_playback_proto_msgTypes[9]
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -499,7 +544,7 @@ func (x *PlaylistAppendProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlaylistAppendProgress.ProtoReflect.Descriptor instead.
 func (*PlaylistAppendProgress) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{9}
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *PlaylistAppendProgress) GetAddedCount() uint32 {
@@ -543,7 +588,9 @@ const file_yourspotify_v1_playback_proto_rawDesc = "" +
 	"\x06public\x18\x02 \x01(\bH\x00R\x06public\x88\x01\x01B\t\n" +
 	"\a_public\"N\n" +
 	"\x16CreatePlaylistResponse\x124\n" +
-	"\bplaylist\x18\x01 \x01(\v2\x18.yourspotify.v1.PlaylistR\bplaylist\"Z\n" +
+	"\bplaylist\x18\x01 \x01(\v2\x18.yourspotify.v1.PlaylistR\bplaylist\"D\n" +
+	"\x15PlaylistCreateOutcome\x12+\n" +
+	"\x11outcome_uncertain\x18\x01 \x01(\bR\x10outcomeUncertain\"Z\n" +
 	"\x1aAddTracksToPlaylistRequest\x12\x1f\n" +
 	"\vplaylist_id\x18\x01 \x01(\tR\n" +
 	"playlistId\x12\x1b\n" +
@@ -574,7 +621,7 @@ func file_yourspotify_v1_playback_proto_rawDescGZIP() []byte {
 	return file_yourspotify_v1_playback_proto_rawDescData
 }
 
-var file_yourspotify_v1_playback_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_yourspotify_v1_playback_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_yourspotify_v1_playback_proto_goTypes = []any{
 	(*PlayTracksRequest)(nil),           // 0: yourspotify.v1.PlayTracksRequest
 	(*PlayTracksResponse)(nil),          // 1: yourspotify.v1.PlayTracksResponse
@@ -583,9 +630,10 @@ var file_yourspotify_v1_playback_proto_goTypes = []any{
 	(*ListPlaylistsResponse)(nil),       // 4: yourspotify.v1.ListPlaylistsResponse
 	(*CreatePlaylistRequest)(nil),       // 5: yourspotify.v1.CreatePlaylistRequest
 	(*CreatePlaylistResponse)(nil),      // 6: yourspotify.v1.CreatePlaylistResponse
-	(*AddTracksToPlaylistRequest)(nil),  // 7: yourspotify.v1.AddTracksToPlaylistRequest
-	(*AddTracksToPlaylistResponse)(nil), // 8: yourspotify.v1.AddTracksToPlaylistResponse
-	(*PlaylistAppendProgress)(nil),      // 9: yourspotify.v1.PlaylistAppendProgress
+	(*PlaylistCreateOutcome)(nil),       // 7: yourspotify.v1.PlaylistCreateOutcome
+	(*AddTracksToPlaylistRequest)(nil),  // 8: yourspotify.v1.AddTracksToPlaylistRequest
+	(*AddTracksToPlaylistResponse)(nil), // 9: yourspotify.v1.AddTracksToPlaylistResponse
+	(*PlaylistAppendProgress)(nil),      // 10: yourspotify.v1.PlaylistAppendProgress
 }
 var file_yourspotify_v1_playback_proto_depIdxs = []int32{
 	2, // 0: yourspotify.v1.ListPlaylistsResponse.playlists:type_name -> yourspotify.v1.Playlist
@@ -593,11 +641,11 @@ var file_yourspotify_v1_playback_proto_depIdxs = []int32{
 	0, // 2: yourspotify.v1.PlaybackService.PlayTracks:input_type -> yourspotify.v1.PlayTracksRequest
 	3, // 3: yourspotify.v1.PlaybackService.ListPlaylists:input_type -> yourspotify.v1.ListPlaylistsRequest
 	5, // 4: yourspotify.v1.PlaybackService.CreatePlaylist:input_type -> yourspotify.v1.CreatePlaylistRequest
-	7, // 5: yourspotify.v1.PlaybackService.AddTracksToPlaylist:input_type -> yourspotify.v1.AddTracksToPlaylistRequest
+	8, // 5: yourspotify.v1.PlaybackService.AddTracksToPlaylist:input_type -> yourspotify.v1.AddTracksToPlaylistRequest
 	1, // 6: yourspotify.v1.PlaybackService.PlayTracks:output_type -> yourspotify.v1.PlayTracksResponse
 	4, // 7: yourspotify.v1.PlaybackService.ListPlaylists:output_type -> yourspotify.v1.ListPlaylistsResponse
 	6, // 8: yourspotify.v1.PlaybackService.CreatePlaylist:output_type -> yourspotify.v1.CreatePlaylistResponse
-	8, // 9: yourspotify.v1.PlaybackService.AddTracksToPlaylist:output_type -> yourspotify.v1.AddTracksToPlaylistResponse
+	9, // 9: yourspotify.v1.PlaybackService.AddTracksToPlaylist:output_type -> yourspotify.v1.AddTracksToPlaylistResponse
 	6, // [6:10] is the sub-list for method output_type
 	2, // [2:6] is the sub-list for method input_type
 	2, // [2:2] is the sub-list for extension type_name
@@ -619,7 +667,7 @@ func file_yourspotify_v1_playback_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_yourspotify_v1_playback_proto_rawDesc), len(file_yourspotify_v1_playback_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

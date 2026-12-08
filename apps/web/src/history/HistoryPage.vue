@@ -484,6 +484,7 @@ onUnmounted(() => {
             : isSpotifyTrack(listen.trackId))
         "
         :playing="playback.playing.value"
+        @play-cover="playback.run('play', [listen.trackId])"
         @track-action="
           (action, opener) => runTrackAction(listen, action, opener)
         "

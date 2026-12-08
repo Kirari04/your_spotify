@@ -17,7 +17,7 @@ import {
   appendRequestSize,
   playbackClient,
   trackCount,
-  writeOutcomeUncertain,
+  createOutcomeUncertain,
   type ActionError,
   type PlaylistSelection,
 } from "./actions";
@@ -142,7 +142,7 @@ async function submit() {
         destination.value = playlist;
       } catch (error) {
         if (selection.isCurrent()) {
-          uncertain.value = writeOutcomeUncertain(error);
+          uncertain.value = createOutcomeUncertain(error);
           failure.value = actionError(
             error,
             "Spotify could not confirm the playlist was created.",
