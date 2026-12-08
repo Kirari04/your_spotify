@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package yourspotify.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1";
+
+service ImportService {
+  rpc ListImports(ListImportsRequest) returns (ListImportsResponse);
+  rpc PauseImport(PauseImportRequest) returns (PauseImportResponse);
+  rpc RetryImport(RetryImportRequest) returns (RetryImportResponse);
+  rpc DeleteImport(DeleteImportRequest) returns (DeleteImportResponse);
+}
+
+message HistoryImport {
+  string id = 1;
+  string format = 2;
+  string status = 3;
+  uint64 position = 4;
+  optional uint64 total = 5;
+  google.protobuf.Timestamp retry_at = 6;
+  string pause_reason = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+message ListImportsRequest {
+  uint32 limit = 1;
+  string before_id = 2;
+}
+
+message ListImportsResponse {
+  repeated HistoryImport imports = 1;
+  string next_before_id = 2;
+}
+
+message PauseImportRequest {
+  string id = 1;
+}
+
+message PauseImportResponse {
+  HistoryImport job = 1;
+}
+
+message RetryImportRequest {
+  string id = 1;
+}
+
+message RetryImportResponse {
+  HistoryImport job = 1;
+}
+
+message DeleteImportRequest {
+  string id = 1;
+}
+
+message DeleteImportResponse {}
