@@ -13,6 +13,9 @@ import {
 } from "./api";
 import AppShell from "./components/AppShell.vue";
 import { rememberHistory, takeHistoryReturn } from "./router";
+import { syncAccountTheme } from "./settings/account";
+
+syncAccountTheme();
 
 const route = useRoute();
 const router = useRouter();

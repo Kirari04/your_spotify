@@ -26,15 +26,29 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "reka-ui";
+import { ref } from "vue";
 import { useRoute } from "vue-router";
 
 import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
+import { useSaveTheme } from "../settings/account";
 import { theme } from "../theme";
 import Icon from "./Icon.vue";
 
 defineProps<{ user: SessionUser; loggingOut: boolean }>();
 const emit = defineEmits<{ logout: [] }>();
 const route = useRoute();
+const { saveTheme } = useSaveTheme();
+const themeError = ref("");
+
+async function changeTheme(choice: unknown) {
+  if (choice !== "system" && choice !== "light" && choice !== "dark") return;
+  themeError.value = "";
+  try {
+    await saveTheme(choice);
+  } catch {
+    themeError.value = "Could not save your theme. Try again.";
+  }
+}
 
 const groups = [
   {
@@ -163,10 +177,15 @@ const removedLocation = {
             align="start"
             :side-offset="6">
             <DropdownMenuItem as-child class="menu-item">
+              <RouterLink to="/settings">Settings</RouterLink>
+            </DropdownMenuItem>
+            <DropdownMenuItem as-child class="menu-item">
               <RouterLink :to="removedLocation">Removed listens</RouterLink>
             </DropdownMenuItem>
             <DropdownMenuSeparator class="menu-separator" />
-            <DropdownMenuRadioGroup v-model="theme">
+            <DropdownMenuRadioGroup
+              :model-value="theme"
+              @update:model-value="changeTheme">
               <DropdownMenuRadioItem
                 v-for="item in themes"
                 :key="item.value"
@@ -189,6 +208,7 @@ const removedLocation = {
   </aside>
 
   <main id="main" class="content" tabindex="-1">
+    <p v-if="themeError" class="status-strip" role="alert">{{ themeError }}</p>
     <slot />
   </main>
 
@@ -236,9 +256,14 @@ const removedLocation = {
           </template>
           <DropdownMenuSeparator class="menu-separator" />
           <DropdownMenuItem as-child class="menu-item">
+            <RouterLink to="/settings">Settings</RouterLink>
+          </DropdownMenuItem>
+          <DropdownMenuItem as-child class="menu-item">
             <RouterLink :to="removedLocation">Removed listens</RouterLink>
           </DropdownMenuItem>
-          <DropdownMenuRadioGroup v-model="theme">
+          <DropdownMenuRadioGroup
+            :model-value="theme"
+            @update:model-value="changeTheme">
             <DropdownMenuRadioItem
               v-for="item in themes"
               :key="item.value"

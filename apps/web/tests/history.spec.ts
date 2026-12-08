@@ -34,6 +34,7 @@ async function installFixture(
 ) {
   let authenticated = options.authenticated ?? true;
   let failList = options.failOnce ?? false;
+  let theme = "follow";
   const listens = options.empty ? [] : structuredClone(fixture);
   const updated: string[][] = [];
   // Keep the subclass prototype intact when date-fns constructs a TZDate.
@@ -86,6 +87,15 @@ async function installFixture(
         status: 401,
         json: { code: "unauthenticated", message: "Session expired" },
       });
+    }
+    if (method === "GetPreferences") {
+      return route.fulfill({
+        json: { preferences: { theme }, displayName: "Fixture Listener" },
+      });
+    }
+    if (method === "UpdatePreferences") {
+      if (request.theme) theme = request.theme;
+      return route.fulfill({ json: { preferences: { theme } } });
     }
     if (method === "ListHistory") {
       if (failList && request.pageSize !== 1) {

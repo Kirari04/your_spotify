@@ -294,9 +294,14 @@ function closeToast() {
 }
 
 function announce(text: string, undoIds: string[] = []) {
-  window.clearTimeout(toastTimer);
   undo.value = undoIds;
   message.value = text;
+  scheduleToastDismissal();
+}
+
+function scheduleToastDismissal() {
+  window.clearTimeout(toastTimer);
+  if (!message.value) return;
   toastTimer = window.setTimeout(() => {
     if (document.activeElement?.closest(".history-toast")) return;
     undo.value = [];
@@ -491,6 +496,7 @@ onUnmounted(() => {
   <div
     v-if="message || failure"
     class="history-toast"
+    @focusout="scheduleToastDismissal"
     @keydown.esc.stop="dismissToast">
     <div v-if="message" role="status">{{ message }}</div>
     <div v-if="failure" role="alert">{{ failure }}</div>
