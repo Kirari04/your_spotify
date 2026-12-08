@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -33,6 +34,7 @@ func TestListeningOverview(t *testing.T) {
 		Streaks: Streaks{Longest: &Streak{Start: sunday, End: monday, Days: 2}, Current: 2},
 		Clump:   1.5,
 	})
+	assertEqual(t, SummarizeListeningSeq(slices.Values(listens), loc, instant(t, "2024-10-29T12:00:00Z")), got)
 	assertEqual(t, SummarizeListening(nil, loc, time.Time{}), ListeningOverview{Clump: 1})
 }
 
@@ -84,6 +86,8 @@ func TestHalfHourZonesAndSpringForward(t *testing.T) {
 
 func TestWeekStartAndArtistOrder(t *testing.T) {
 	day := parseDay(t, "1969-12-28")
+	year, month, date := day.Date()
+	assertEqual(t, DateDay(year, month, date), day)
 	assertEqual(t, day.WeekStart(time.Wednesday).String(), "1969-12-24")
 	step := ArtistStep{
 		Day:    day,
@@ -103,6 +107,9 @@ func TestWeekStartAndArtistOrder(t *testing.T) {
 		{ArtistID: "A1", Counts: Counts{Plays: 1, DurationMS: 1}},
 		{ArtistID: "Z1", Counts: Counts{Plays: 1, DurationMS: 3}},
 	})
+	for _, limit := range []int{0, -1} {
+		assertEqual(t, weeks[0].TopArtists(limit), nil)
+	}
 }
 
 func TestSessionOverlapUsesImmediatelyPrecedingEnd(t *testing.T) {
@@ -116,6 +123,32 @@ func TestSessionOverlapUsesImmediatelyPrecedingEnd(t *testing.T) {
 		{Listens: listens[2:], ElapsedMS: 2 * 60_000},
 	}
 	assertEqual(t, LongestSessions(listens, 10*time.Minute, 5), want)
+}
+
+func TestLongestSessionsCutoff(t *testing.T) {
+	listens := []Listen{
+		{PlayedAt: time.Unix(0, 0), DurationMS: 1},
+		{PlayedAt: time.Unix(1, 0), DurationMS: 5},
+		{PlayedAt: time.Unix(2, 0), DurationMS: 5},
+		{PlayedAt: time.Unix(3, 0), DurationMS: 10},
+		{PlayedAt: time.Unix(4, 0), DurationMS: 5},
+	}
+	want := []Session{
+		{Listens: []Listen{listens[3]}, ElapsedMS: 10},
+		{Listens: []Listen{listens[1]}, ElapsedMS: 5},
+	}
+	got := LongestSessions(listens, 0, 2)
+	assertEqual(t, got, want)
+	assertEqual(t, LongestSessionsSeq(slices.Values(listens), 0, 2), want)
+	listens[3].DurationMS++
+	assertEqual(t, got, want)
+
+	for _, limit := range []int{0, -1} {
+		assertEqual(t, LongestSessions(listens, 0, limit), nil)
+		assertEqual(t, LongestSessionsSeq(func(func(Listen) bool) {
+			t.Fatal("consumed input with a nonpositive limit")
+		}, 0, limit), nil)
+	}
 }
 
 func TestRankCollaborative(t *testing.T) {
@@ -146,12 +179,25 @@ func TestRankCollaborative(t *testing.T) {
 	assertEqual(t, inactive[2].Average, 0.25)
 }
 
+func TestRankCollaborativeAverageTie(t *testing.T) {
+	ranks := RankCollaborative([]string{"u"}, map[string]int64{"u": 3}, []UserItemPlays{
+		{UserID: "u", ItemID: "a1", Plays: 1},
+		{UserID: "u", ItemID: "A1", Plays: 1},
+		{UserID: "u", ItemID: "", Plays: 1},
+	}, CollaborativeAverage, 2)
+	if len(ranks) != 2 {
+		t.Fatalf("got %d ranks, want 2", len(ranks))
+	}
+	assertEqual(t, ranks[0].ItemID, "")
+	assertEqual(t, ranks[1].ItemID, "A1")
+}
+
 func TestDiscoveriesUsesVisibleHistoryAndOpenRange(t *testing.T) {
 	at := func(day int) time.Time { return time.Date(2024, time.June, day, 0, 0, 0, 0, time.UTC) }
 	history := []Listen{
 		{PlayedAt: at(4), TrackID: "z", PrimaryArtistID: "new"},
-		{PlayedAt: at(2), TrackID: "old-song", PrimaryArtistID: "old"},
 		{PlayedAt: at(5), TrackID: "old-song", PrimaryArtistID: "old"},
+		{PlayedAt: at(2), TrackID: "old-song", PrimaryArtistID: "old"},
 		{PlayedAt: at(4), TrackID: "a", PrimaryArtistID: "new"},
 		{PlayedAt: at(3), TrackID: "start-song", PrimaryArtistID: "already"},
 		{PlayedAt: at(5), TrackID: "another", PrimaryArtistID: "already"},
@@ -159,11 +205,26 @@ func TestDiscoveriesUsesVisibleHistoryAndOpenRange(t *testing.T) {
 		{PlayedAt: at(6), TrackID: "end-song", PrimaryArtistID: "excluded"},
 		{PlayedAt: at(7), TrackID: "future", PrimaryArtistID: "excluded"},
 	}
-	assertEqual(t, Discoveries(history, at(3), at(6), 1), DiscoverySummary{
+	want := DiscoverySummary{
 		NewTracks:  4,
 		NewArtists: 2,
 		TopArtists: []DiscoveredArtist{{ArtistID: "new", FirstPlayed: at(4), FirstTrackID: "a", Plays: 2}},
+	}
+	assertEqual(t, Discoveries(history, at(3), at(6), 1), want)
+	assertEqual(t, DiscoveriesSeq(slices.Values(history), at(3), at(6), 1), want)
+
+	history = append(history,
+		Listen{PlayedAt: at(4), TrackID: "unknown-artist"},
+		Listen{PlayedAt: at(5), TrackID: "unknown-artist"},
+	)
+	assertEqual(t, Discoveries(history, at(3), at(6), 1), DiscoverySummary{
+		NewTracks:  5,
+		NewArtists: 3,
+		TopArtists: []DiscoveredArtist{{ArtistID: "", FirstPlayed: at(4), FirstTrackID: "unknown-artist", Plays: 2}},
 	})
+	for _, limit := range []int{0, -1} {
+		assertEqual(t, Discoveries(history, at(3), at(6), limit), DiscoverySummary{NewTracks: 5, NewArtists: 3})
+	}
 }
 
 func TestSummarizeTaste(t *testing.T) {

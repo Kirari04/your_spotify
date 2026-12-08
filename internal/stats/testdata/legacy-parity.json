@@ -3,7 +3,8 @@
     "apps/server/src/database/queries/sessions.test.ts",
     "apps/server/src/database/queries/insights.test.ts",
     "apps/server/src/database/queries/hooks.test.ts",
-    "apps/server/src/tools/date.test.ts"
+    "apps/server/src/tools/date.test.ts",
+    "apps/client/src/services/taste.ts"
   ],
   "sessions": [
     {
@@ -59,6 +60,13 @@
       "days": ["2024-03-30", "2024-03-31", "2024-04-01"],
       "asOf": "2024-04-01",
       "current": 3,
+      "longest": {"start": "2024-03-30", "end": "2024-04-01", "days": 3}
+    },
+    {
+      "name": "last day lies after as-of day",
+      "days": ["2024-03-30", "2024-03-31", "2024-04-01"],
+      "asOf": "2024-03-31",
+      "current": 0,
       "longest": {"start": "2024-03-30", "end": "2024-04-01", "days": 3}
     },
     {
@@ -136,6 +144,30 @@
         [{"id": "b", "plays": 3}, {"id": "a", "plays": 1}]
       ],
       "expectedPeriod": [{"id": "a", "plays": 6}, {"id": "b", "plays": 3}]
+    },
+    {
+      "name": "mixed-case alphanumeric ties and empty artist ID",
+      "steps": [{"day": "2026-03-01", "artists": {"Z1": 4, "A1": 4, "a1": 4, "1": 4, "": 9}}],
+      "limit": 4,
+      "expectedSteps": [[{"id": "1", "plays": 4}, {"id": "a1", "plays": 4}, {"id": "A1", "plays": 4}, {"id": "Z1", "plays": 4}]],
+      "expectedPeriod": [{"id": "1", "plays": 4}, {"id": "a1", "plays": 4}, {"id": "A1", "plays": 4}, {"id": "Z1", "plays": 4}]
     }
+  ],
+  "taste": [
+    {
+      "name": "earlier year at the exact half",
+      "years": [{"year": 2000, "plays": 5}, {"year": 2020, "plays": 5}],
+      "asOfYear": 2026,
+      "median": 2000,
+      "musicalAge": 43
+    },
+    {
+      "name": "odd total and minimum age",
+      "years": [{"year": 2000, "plays": 2}, {"year": 2020, "plays": 3}],
+      "asOfYear": 2018,
+      "median": 2020,
+      "musicalAge": 17
+    },
+    {"name": "no plays", "years": [], "asOfYear": 2026, "median": null, "musicalAge": null}
   ]
 }

@@ -70,6 +70,13 @@ func TestLegacyParity(t *testing.T) {
 			ExpectedSteps  [][]parityArtistRank
 			ExpectedPeriod []parityArtistRank
 		}
+		Taste []struct {
+			Name       string
+			Years      []ReleaseYear
+			AsOfYear   int
+			Median     *int
+			MusicalAge *int
+		}
 	}
 	data, err := os.ReadFile("testdata/legacy-parity.json")
 	if err != nil {
@@ -85,8 +92,11 @@ func TestLegacyParity(t *testing.T) {
 			for _, row := range test.PlaysMinutes {
 				listens = append(listens, Listen{PlayedAt: time.Unix(row[0]*60, 0), DurationMS: row[1] * 60_000})
 			}
+			gap := test.GapMinutes * time.Minute
+			sessions := LongestSessions(listens, gap, test.Limit)
+			assertEqual(t, LongestSessionsSeq(slices.Values(listens), gap, test.Limit), sessions)
 			var got [][3]int64
-			for _, session := range LongestSessions(listens, test.GapMinutes*time.Minute, test.Limit) {
+			for _, session := range sessions {
 				got = append(got, [3]int64{session.Listens[0].PlayedAt.Unix() / 60, session.ElapsedMS / 60_000, int64(len(session.Listens))})
 			}
 			if !slices.Equal(got, test.Expected) {
@@ -152,6 +162,16 @@ func TestLegacyParity(t *testing.T) {
 			checkArtistRanks(t, TopArtistsOfPeriod(steps, test.Limit), test.ExpectedPeriod)
 		})
 	}
+	for _, test := range fixture.Taste {
+		t.Run("taste/"+test.Name, func(t *testing.T) {
+			median, ok := MedianReleaseYear(test.Years)
+			assertEqual(t, ok, test.Median != nil)
+			if test.Median != nil {
+				assertEqual(t, median, *test.Median)
+				assertEqual(t, MusicalAge(median, test.AsOfYear), *test.MusicalAge)
+			}
+		})
+	}
 }
 
 func checkArtistRanks(t *testing.T, ranks []ArtistRank, want []parityArtistRank) {
@@ -188,7 +208,7 @@ func instant(t *testing.T, timestamp string) time.Time {
 	return at
 }
 
-func zone(t *testing.T, name string) *time.Location {
+func zone(t testing.TB, name string) *time.Location {
 	t.Helper()
 	loc, err := time.LoadLocation(name)
 	if err != nil {

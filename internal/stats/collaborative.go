@@ -35,7 +35,8 @@ type CollaborativeRank struct {
 // period, even when counts only includes the items being ranked. Selected
 // users are equally weighted, including users with no plays. The caller
 // groups by canonical track ID, recorded album ID, or recorded primary artist
-// ID as appropriate. Catalog enrichment can follow ranking.
+// ID as appropriate. An empty item ID represents missing metadata and may occupy
+// a rank. Catalog enrichment can follow ranking.
 func RankCollaborative(users []string, totals map[string]int64, counts []UserItemPlays, mode CollaborativeMode, limit int) []CollaborativeRank {
 	if len(users) == 0 || limit <= 0 {
 		return nil

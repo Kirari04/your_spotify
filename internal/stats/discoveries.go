@@ -2,6 +2,7 @@ package stats
 
 import (
 	"cmp"
+	"iter"
 	"slices"
 	"time"
 )
@@ -23,16 +24,24 @@ type DiscoverySummary struct {
 // start and end. Supply the user's entire visible history before end so earlier
 // listens can rule out a discovery. TopArtists is ranked by plays in that
 // period, then artist ID, before the caller looks up catalog metadata.
+// An empty artist ID represents a missing artist and may occupy a rank.
 func Discoveries(history []Listen, start, end time.Time, limit int) DiscoverySummary {
-	firstTracks := make(map[string]time.Time)
+	return DiscoveriesSeq(slices.Values(history), start, end, limit)
+}
+
+// DiscoveriesSeq is Discoveries over a single pass in any order. Space scales
+// with the number of distinct tracks and primary artists seen before end.
+func DiscoveriesSeq(history iter.Seq[Listen], start, end time.Time, limit int) DiscoverySummary {
+	heardByStart := make(map[string]bool)
 	artists := make(map[string]DiscoveredArtist)
-	for _, listen := range history {
+	for listen := range history {
 		at := listen.PlayedAt
 		if !at.Before(end) {
 			continue
 		}
-		if first, found := firstTracks[listen.TrackID]; !found || at.Before(first) {
-			firstTracks[listen.TrackID] = at
+		inPeriod := at.After(start)
+		if old, found := heardByStart[listen.TrackID]; !found || !inPeriod && !old {
+			heardByStart[listen.TrackID] = !inPeriod
 		}
 
 		artist, found := artists[listen.PrimaryArtistID]
@@ -41,15 +50,15 @@ func Discoveries(history []Listen, start, end time.Time, limit int) DiscoverySum
 			artist.FirstPlayed = at
 			artist.FirstTrackID = listen.TrackID
 		}
-		if at.After(start) {
+		if inPeriod {
 			artist.Plays++
 		}
 		artists[listen.PrimaryArtistID] = artist
 	}
 
 	var result DiscoverySummary
-	for _, first := range firstTracks {
-		if first.After(start) {
+	for _, old := range heardByStart {
+		if !old {
 			result.NewTracks++
 		}
 	}
@@ -65,6 +74,8 @@ func Discoveries(history []Listen, start, end time.Time, limit int) DiscoverySum
 	slices.SortFunc(result.TopArtists, func(a, b DiscoveredArtist) int {
 		return cmp.Or(cmp.Compare(b.Plays, a.Plays), cmp.Compare(a.ArtistID, b.ArtistID))
 	})
-	result.TopArtists = result.TopArtists[:min(max(limit, 0), len(result.TopArtists))]
+	if limit > 0 && len(result.TopArtists) > limit {
+		result.TopArtists = slices.Clone(result.TopArtists[:limit])
+	}
 	return result
 }

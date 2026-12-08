@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"iter"
 	"maps"
 	"slices"
 	"time"
@@ -68,26 +69,35 @@ type ListeningOverview struct {
 // listens. For the legacy current streak, pass the earlier of the period's
 // end and the current time as asOf. A repeated local hour is one bucket.
 func SummarizeListening(listens []Listen, loc *time.Location, asOf time.Time) ListeningOverview {
-	type localHour struct {
-		day  Day
-		hour int
+	return SummarizeListeningSeq(slices.Values(listens), loc, asOf)
+}
+
+// SummarizeListeningSeq is SummarizeListening over a single pass in any order.
+// Space scales with distinct IDs and local dates. loc must be non-nil.
+func SummarizeListeningSeq(listens iter.Seq[Listen], loc *time.Location, asOf time.Time) ListeningOverview {
+	type localDayCounts struct {
+		Counts
+		hourPlays [24]int64
 	}
-	days := make(map[Day]Counts)
-	hours := make(map[localHour]int64)
+	days := make(map[Day]*localDayCounts)
 	tracks := make(map[string]struct{})
 	albums := make(map[string]struct{})
 	artists := make(map[string]struct{})
 	var heatmap [7][24]Counts
 	var result ListeningOverview
-	for _, listen := range listens {
+	for listen := range listens {
 		local := listen.PlayedAt.In(loc)
 		day, hour := DateDay(local.Date()), local.Hour()
 		weekday := (int(local.Weekday()) + 6) % 7
 		counts := listen.counts()
-		days[day] = days[day].add(counts)
-		hours[localHour{day, hour}]++
+		bucket := days[day]
+		if bucket == nil {
+			bucket = &localDayCounts{}
+			days[day] = bucket
+		}
+		bucket.Counts = bucket.Counts.add(counts)
+		bucket.hourPlays[hour]++
 		heatmap[weekday][hour] = heatmap[weekday][hour].add(counts)
-		result.Counts = result.Counts.add(counts)
 		tracks[listen.TrackID] = struct{}{}
 		albums[listen.AlbumID] = struct{}{}
 		artists[listen.PrimaryArtistID] = struct{}{}
@@ -97,12 +107,25 @@ func SummarizeListening(listens []Listen, loc *time.Location, asOf time.Time) Li
 	result.DistinctAlbums = len(albums)
 	result.DistinctArtists = len(artists)
 	dates := slices.Sorted(maps.Keys(days))
-	for _, day := range dates {
-		row := DailyListening{Day: day, Counts: days[day]}
-		result.Days = append(result.Days, row)
-		if result.BusiestDay == nil || row.DurationMS > result.BusiestDay.DurationMS {
-			result.BusiestDay = &row
+	if len(dates) > 0 {
+		result.Days = make([]DailyListening, len(dates))
+	}
+	busiest := 0
+	var squares int64
+	for i, day := range dates {
+		bucket := days[day]
+		result.Days[i] = DailyListening{Day: day, Counts: bucket.Counts}
+		result.Counts = result.Counts.add(bucket.Counts)
+		if bucket.DurationMS > result.Days[busiest].DurationMS {
+			busiest = i
 		}
+		for _, plays := range bucket.hourPlays {
+			squares += plays * plays
+		}
+	}
+	if len(dates) > 0 {
+		day := result.Days[busiest]
+		result.BusiestDay = &day
 	}
 	result.Streaks = ComputeStreaks(dates, LocalDay(asOf, loc))
 	for weekday, day := range heatmap {
@@ -115,10 +138,6 @@ func SummarizeListening(listens []Listen, loc *time.Location, asOf time.Time) Li
 
 	result.Clump = 1
 	if result.Plays > 0 {
-		var squares int64
-		for _, plays := range hours {
-			squares += plays * plays
-		}
 		result.Clump = float64(squares) / float64(result.Plays)
 	}
 	return result

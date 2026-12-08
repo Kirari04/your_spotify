@@ -8,7 +8,7 @@ const secondsPerDay = 24 * 60 * 60
 // Consecutive dates differ by one even when the timezone changes offset.
 type Day int64
 
-// LocalDay labels an instant with its calendar date in loc.
+// LocalDay labels an instant with its calendar date in loc, which must be non-nil.
 func LocalDay(at time.Time, loc *time.Location) Day {
 	return DateDay(at.In(loc).Date())
 }
@@ -22,6 +22,7 @@ func (d Day) utcDate() time.Time {
 	return time.Unix(int64(d)*secondsPerDay, 0).UTC()
 }
 
+// Date returns the Gregorian year, month, and day of d.
 func (d Day) Date() (year int, month time.Month, day int) {
 	return d.utcDate().Date()
 }

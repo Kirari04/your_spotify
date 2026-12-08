@@ -118,7 +118,7 @@ func MedianReleaseYear(years []ReleaseYear) (int, bool) {
 	return 0, false
 }
 
-// MusicalAge estimates the age in year of someone who was 17 in medianYear.
+// MusicalAge estimates the age in the given year of someone who was 17 in medianYear.
 func MusicalAge(medianYear, year int) int {
 	return max(17, year-medianYear+17)
 }
