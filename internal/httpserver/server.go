@@ -2,6 +2,8 @@ package httpserver
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -20,14 +22,15 @@ import (
 	"github.com/Kirari04/your_spotify/internal/session"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
-	"google.golang.org/protobuf/types/known/emptypb"
 )
+
+var ErrUserNotFound = errors.New("user not found")
 
 // Repository reads app-facing data without exposing Spotify credentials.
 type Repository interface {
+	// SessionUser returns ErrUserNotFound if the account was deleted.
 	SessionUser(ctx context.Context, id int64) (User, error)
-	// History returns up to query.Limit+1 rows, newest first.
-	History(ctx context.Context, query HistoryQuery) ([]Listen, error)
+	History(ctx context.Context, query HistoryQuery) (HistoryPage, error)
 	// SetListensRemoved only changes rows owned by userID.
 	SetListensRemoved(ctx context.Context, userID int64, ids []int64, removed bool) error
 }
@@ -48,6 +51,8 @@ type Config struct {
 	OAuthStart  http.Handler
 	OAuthReturn http.Handler
 	Metrics     http.Handler
+	MetricsUser string
+	MetricsPass string
 	Logger      *slog.Logger
 }
 
@@ -60,8 +65,9 @@ type api struct {
 }
 
 func New(config Config) (http.Handler, error) {
-	if config.PublicURL == nil || config.PublicURL.Host == "" {
-		return nil, errors.New("HTTP server requires a public URL")
+	if config.PublicURL == nil || config.PublicURL.Host == "" ||
+		(config.PublicURL.Scheme != "http" && config.PublicURL.Scheme != "https") {
+		return nil, errors.New("HTTP server requires an HTTP or HTTPS public URL")
 	}
 	if config.Repository == nil || config.Sessions == nil || config.Assets == nil {
 		return nil, errors.New("HTTP server requires a repository, sessions, and built web assets")
@@ -87,12 +93,32 @@ func New(config Config) (http.Handler, error) {
 	e.GET("/healthz", func(c *echo.Context) error { return c.NoContent(http.StatusOK) })
 	e.GET("/oauth/spotify", optionalHandler(config.OAuthStart, http.StatusServiceUnavailable))
 	e.GET("/oauth/spotify/callback", optionalHandler(config.OAuthReturn, http.StatusServiceUnavailable))
-	e.GET("/metrics", optionalHandler(config.Metrics, http.StatusNotFound))
-	e.Any("/api", echo.WrapHandler(http.NotFoundHandler()))
+	e.GET("/metrics", metricsHandler(config))
+	e.Any("/api", echo.WrapHandler(rpcBoundary(config.PublicURL, http.NotFoundHandler())))
 	e.Any("/api/*", echo.WrapHandler(rpcBoundary(config.PublicURL, http.StripPrefix("/api", mux))))
 	e.GET("/*", echo.WrapHandler(shell))
 	e.HEAD("/*", echo.WrapHandler(shell))
 	return e, nil
+}
+
+func metricsHandler(config Config) echo.HandlerFunc {
+	if config.Metrics == nil || config.MetricsUser == "" || config.MetricsPass == "" {
+		return optionalHandler(nil, http.StatusNotFound)
+	}
+	userHash := sha256.Sum256([]byte(config.MetricsUser))
+	passHash := sha256.Sum256([]byte(config.MetricsPass))
+	return func(c *echo.Context) error {
+		user, pass, ok := c.Request().BasicAuth()
+		actualUser := sha256.Sum256([]byte(user))
+		actualPass := sha256.Sum256([]byte(pass))
+		matches := subtle.ConstantTimeCompare(userHash[:], actualUser[:]) & subtle.ConstantTimeCompare(passHash[:], actualPass[:])
+		if !ok || matches != 1 {
+			c.Response().Header().Set("WWW-Authenticate", `Basic realm="YourSpotify metrics"`)
+			return c.NoContent(http.StatusUnauthorized)
+		}
+		config.Metrics.ServeHTTP(c.Response(), c.Request())
+		return nil
+	}
 }
 
 func optionalHandler(handler http.Handler, status int) echo.HandlerFunc {
@@ -106,7 +132,10 @@ func rpcBoundary(publicURL *url.URL, handler http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
-			if origin := r.Header.Get("Origin"); origin != "" && !sameOrigin(origin, publicURL) {
+			origin := r.Header.Get("Origin")
+			site := r.Header.Get("Sec-Fetch-Site")
+			if (origin != "" && !sameOrigin(origin, publicURL)) ||
+				(origin == "" && site != "" && site != "same-origin" && site != "none") {
 				http.Error(w, "origin not allowed", http.StatusForbidden)
 				return
 			}
@@ -143,6 +172,13 @@ func uiHandler(assets fs.FS) (http.Handler, error) {
 	files := http.FileServerFS(assets)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		first, _, _ := strings.Cut(name, "/")
+		switch first {
+		case "api", "healthz", "metrics", "oauth":
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if name != "" && name != "index.html" {
 			if info, err := fs.Stat(assets, name); err == nil && info.Mode().IsRegular() {
 				if strings.HasPrefix(name, "assets/") {
@@ -151,12 +187,14 @@ func uiHandler(assets fs.FS) (http.Handler, error) {
 				files.ServeHTTP(w, r)
 				return
 			}
-			if path.Ext(name) != "" || strings.HasPrefix(name, "assets/") || name == "assets" {
+			if first == "assets" || (first == name && path.Ext(name) != "") {
 				http.NotFound(w, r)
 				return
 			}
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Content-Length", strconv.Itoa(len(index)))
 		if r.Method != http.MethodHead {
@@ -179,6 +217,9 @@ func (a *api) userID(ctx context.Context) (int64, error) {
 	if err != nil {
 		return 0, a.internalError(ctx, "read session", err)
 	}
+	if id == 0 && a.sessions.HasCookie(request) {
+		setResponseCookie(ctx, a.sessions.ClearCookie())
+	}
 	return id, nil
 }
 
@@ -193,7 +234,7 @@ func (a *api) requireUser(ctx context.Context) (int64, error) {
 	return id, nil
 }
 
-func (a *api) GetSession(ctx context.Context, _ *emptypb.Empty) (*yourspotifyv1.GetSessionResponse, error) {
+func (a *api) GetSession(ctx context.Context, _ *yourspotifyv1.GetSessionRequest) (*yourspotifyv1.GetSessionResponse, error) {
 	id, err := a.userID(ctx)
 	if err != nil {
 		return nil, err
@@ -202,6 +243,10 @@ func (a *api) GetSession(ctx context.Context, _ *emptypb.Empty) (*yourspotifyv1.
 		return &yourspotifyv1.GetSessionResponse{}, nil
 	}
 	user, err := a.repo.SessionUser(ctx, id)
+	if errors.Is(err, ErrUserNotFound) {
+		setResponseCookie(ctx, a.sessions.ClearCookie())
+		return &yourspotifyv1.GetSessionResponse{}, nil
+	}
 	if err != nil {
 		return nil, a.internalError(ctx, "load signed-in user", err)
 	}
@@ -211,19 +256,23 @@ func (a *api) GetSession(ctx context.Context, _ *emptypb.Empty) (*yourspotifyv1.
 	}}, nil
 }
 
-func (a *api) Logout(ctx context.Context, _ *emptypb.Empty) (*emptypb.Empty, error) {
+func (a *api) Logout(ctx context.Context, _ *yourspotifyv1.LogoutRequest) (*yourspotifyv1.LogoutResponse, error) {
 	request := browserRequest(ctx)
 	if request == nil {
-		return &emptypb.Empty{}, nil
+		return &yourspotifyv1.LogoutResponse{}, nil
 	}
 	cookie, err := a.sessions.Revoke(ctx, request)
 	if err != nil {
 		return nil, a.internalError(ctx, "revoke session", err)
 	}
+	setResponseCookie(ctx, cookie)
+	return &yourspotifyv1.LogoutResponse{}, nil
+}
+
+func setResponseCookie(ctx context.Context, cookie *http.Cookie) {
 	if call, ok := connect.CallInfoForServerContext(ctx); ok {
 		call.ResponseHeader().Add("Set-Cookie", cookie.String())
 	}
-	return &emptypb.Empty{}, nil
 }
 
 func (a *api) internalError(ctx context.Context, operation string, err error) error {

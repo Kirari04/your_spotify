@@ -4,15 +4,28 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { EmptySchema, Timestamp } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_empty, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file yourspotify/v1/app.proto.
  */
 export const file_yourspotify_v1_app: GenFile = /*@__PURE__*/
-  fileDesc("Chh5b3Vyc3BvdGlmeS92MS9hcHAucHJvdG8SDnlvdXJzcG90aWZ5LnYxIj8KEkdldFNlc3Npb25SZXNwb25zZRIpCgR1c2VyGAEgASgLMhsueW91cnNwb3RpZnkudjEuU2Vzc2lvblVzZXIicQoLU2Vzc2lvblVzZXISCgoCaWQYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEg0KBWFkbWluGAMgASgIEhAKCHRpbWV6b25lGAQgASgJEh8KF3Nwb3RpZnlfcmVhdXRoX3JlcXVpcmVkGAUgASgIIqUBChJMaXN0SGlzdG9yeVJlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgNEhIKCnBhZ2VfdG9rZW4YAiABKAkSKQoFc3RhcnQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKA2VuZBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMcmVtb3ZlZF9vbmx5GAUgASgIIl4KE0xpc3RIaXN0b3J5UmVzcG9uc2USLgoHbGlzdGVucxgBIAMoCzIdLnlvdXJzcG90aWZ5LnYxLkhpc3RvcnlMaXN0ZW4SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIv4BCg1IaXN0b3J5TGlzdGVuEgoKAmlkGAEgASgJEhAKCHRyYWNrX2lkGAIgASgJEhIKCnRyYWNrX25hbWUYAyABKAkSEAoIYWxidW1faWQYBCABKAkSEgoKYWxidW1fbmFtZRgFIAEoCRIRCgljb3Zlcl91cmwYBiABKAkSLQoHYXJ0aXN0cxgHIAMoCzIcLnlvdXJzcG90aWZ5LnYxLkFydGlzdENyZWRpdBItCglwbGF5ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC2R1cmF0aW9uX21zGAkgASgNEg8KB3JlbW92ZWQYCiABKAgiKAoMQXJ0aXN0Q3JlZGl0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkiKgoUVXBkYXRlTGlzdGVuc1JlcXVlc3QSEgoKbGlzdGVuX2lkcxgBIAMoCTKUAQoOU2Vzc2lvblNlcnZpY2USSAoKR2V0U2Vzc2lvbhIWLmdvb2dsZS5wcm90b2J1Zi5FbXB0eRoiLnlvdXJzcG90aWZ5LnYxLkdldFNlc3Npb25SZXNwb25zZRI4CgZMb2dvdXQSFi5nb29nbGUucHJvdG9idWYuRW1wdHkaFi5nb29nbGUucHJvdG9idWYuRW1wdHkyhwIKDkhpc3RvcnlTZXJ2aWNlElYKC0xpc3RIaXN0b3J5EiIueW91cnNwb3RpZnkudjEuTGlzdEhpc3RvcnlSZXF1ZXN0GiMueW91cnNwb3RpZnkudjEuTGlzdEhpc3RvcnlSZXNwb25zZRJNCg1SZW1vdmVMaXN0ZW5zEiQueW91cnNwb3RpZnkudjEuVXBkYXRlTGlzdGVuc1JlcXVlc3QaFi5nb29nbGUucHJvdG9idWYuRW1wdHkSTgoOUmVzdG9yZUxpc3RlbnMSJC55b3Vyc3BvdGlmeS52MS5VcGRhdGVMaXN0ZW5zUmVxdWVzdBoWLmdvb2dsZS5wcm90b2J1Zi5FbXB0eUJMWkpnaXRodWIuY29tL0tpcmFyaTA0L3lvdXJfc3BvdGlmeS9pbnRlcm5hbC9nZW4veW91cnNwb3RpZnkvdjE7eW91cnNwb3RpZnl2MWIGcHJvdG8z", [file_google_protobuf_empty, file_google_protobuf_timestamp]);
+  fileDesc("Chh5b3Vyc3BvdGlmeS92MS9hcHAucHJvdG8SDnlvdXJzcG90aWZ5LnYxIhMKEUdldFNlc3Npb25SZXF1ZXN0Ij8KEkdldFNlc3Npb25SZXNwb25zZRIpCgR1c2VyGAEgASgLMhsueW91cnNwb3RpZnkudjEuU2Vzc2lvblVzZXIicQoLU2Vzc2lvblVzZXISCgoCaWQYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEg0KBWFkbWluGAMgASgIEhAKCHRpbWV6b25lGAQgASgJEh8KF3Nwb3RpZnlfcmVhdXRoX3JlcXVpcmVkGAUgASgIIg8KDUxvZ291dFJlcXVlc3QiEAoOTG9nb3V0UmVzcG9uc2UipQEKEkxpc3RIaXN0b3J5UmVxdWVzdBIRCglwYWdlX3NpemUYASABKA0SEgoKcGFnZV90b2tlbhgCIAEoCRIpCgVzdGFydBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoDZW5kGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxyZW1vdmVkX29ubHkYBSABKAgiXgoTTGlzdEhpc3RvcnlSZXNwb25zZRIuCgdsaXN0ZW5zGAEgAygLMh0ueW91cnNwb3RpZnkudjEuSGlzdG9yeUxpc3RlbhIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAki/gEKDUhpc3RvcnlMaXN0ZW4SCgoCaWQYASABKAkSEAoIdHJhY2tfaWQYAiABKAkSEgoKdHJhY2tfbmFtZRgDIAEoCRIQCghhbGJ1bV9pZBgEIAEoCRISCgphbGJ1bV9uYW1lGAUgASgJEhEKCWNvdmVyX3VybBgGIAEoCRItCgdhcnRpc3RzGAcgAygLMhwueW91cnNwb3RpZnkudjEuQXJ0aXN0Q3JlZGl0Ei0KCXBsYXllZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLZHVyYXRpb25fbXMYCSABKA0SDwoHcmVtb3ZlZBgKIAEoCCIoCgxBcnRpc3RDcmVkaXQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCSIqChRSZW1vdmVMaXN0ZW5zUmVxdWVzdBISCgpsaXN0ZW5faWRzGAEgAygJIhcKFVJlbW92ZUxpc3RlbnNSZXNwb25zZSIrChVSZXN0b3JlTGlzdGVuc1JlcXVlc3QSEgoKbGlzdGVuX2lkcxgBIAMoCSIYChZSZXN0b3JlTGlzdGVuc1Jlc3BvbnNlMq4BCg5TZXNzaW9uU2VydmljZRJTCgpHZXRTZXNzaW9uEiEueW91cnNwb3RpZnkudjEuR2V0U2Vzc2lvblJlcXVlc3QaIi55b3Vyc3BvdGlmeS52MS5HZXRTZXNzaW9uUmVzcG9uc2USRwoGTG9nb3V0Eh0ueW91cnNwb3RpZnkudjEuTG9nb3V0UmVxdWVzdBoeLnlvdXJzcG90aWZ5LnYxLkxvZ291dFJlc3BvbnNlMqcCCg5IaXN0b3J5U2VydmljZRJWCgtMaXN0SGlzdG9yeRIiLnlvdXJzcG90aWZ5LnYxLkxpc3RIaXN0b3J5UmVxdWVzdBojLnlvdXJzcG90aWZ5LnYxLkxpc3RIaXN0b3J5UmVzcG9uc2USXAoNUmVtb3ZlTGlzdGVucxIkLnlvdXJzcG90aWZ5LnYxLlJlbW92ZUxpc3RlbnNSZXF1ZXN0GiUueW91cnNwb3RpZnkudjEuUmVtb3ZlTGlzdGVuc1Jlc3BvbnNlEl8KDlJlc3RvcmVMaXN0ZW5zEiUueW91cnNwb3RpZnkudjEuUmVzdG9yZUxpc3RlbnNSZXF1ZXN0GiYueW91cnNwb3RpZnkudjEuUmVzdG9yZUxpc3RlbnNSZXNwb25zZUJMWkpnaXRodWIuY29tL0tpcmFyaTA0L3lvdXJfc3BvdGlmeS9pbnRlcm5hbC9nZW4veW91cnNwb3RpZnkvdjE7eW91cnNwb3RpZnl2MWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+
+/**
+ * @generated from message yourspotify.v1.GetSessionRequest
+ */
+export type GetSessionRequest = Message<"yourspotify.v1.GetSessionRequest"> & {
+};
+
+/**
+ * Describes the message yourspotify.v1.GetSessionRequest.
+ * Use `create(GetSessionRequestSchema)` to create a new message.
+ */
+export const GetSessionRequestSchema: GenMessage<GetSessionRequest> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_app, 0);
 
 /**
  * @generated from message yourspotify.v1.GetSessionResponse
@@ -29,7 +42,7 @@ export type GetSessionResponse = Message<"yourspotify.v1.GetSessionResponse"> & 
  * Use `create(GetSessionResponseSchema)` to create a new message.
  */
 export const GetSessionResponseSchema: GenMessage<GetSessionResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_app, 0);
+  messageDesc(file_yourspotify_v1_app, 1);
 
 /**
  * @generated from message yourspotify.v1.SessionUser
@@ -66,23 +79,55 @@ export type SessionUser = Message<"yourspotify.v1.SessionUser"> & {
  * Use `create(SessionUserSchema)` to create a new message.
  */
 export const SessionUserSchema: GenMessage<SessionUser> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_app, 1);
+  messageDesc(file_yourspotify_v1_app, 2);
+
+/**
+ * @generated from message yourspotify.v1.LogoutRequest
+ */
+export type LogoutRequest = Message<"yourspotify.v1.LogoutRequest"> & {
+};
+
+/**
+ * Describes the message yourspotify.v1.LogoutRequest.
+ * Use `create(LogoutRequestSchema)` to create a new message.
+ */
+export const LogoutRequestSchema: GenMessage<LogoutRequest> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_app, 3);
+
+/**
+ * @generated from message yourspotify.v1.LogoutResponse
+ */
+export type LogoutResponse = Message<"yourspotify.v1.LogoutResponse"> & {
+};
+
+/**
+ * Describes the message yourspotify.v1.LogoutResponse.
+ * Use `create(LogoutResponseSchema)` to create a new message.
+ */
+export const LogoutResponseSchema: GenMessage<LogoutResponse> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_app, 4);
 
 /**
  * @generated from message yourspotify.v1.ListHistoryRequest
  */
 export type ListHistoryRequest = Message<"yourspotify.v1.ListHistoryRequest"> & {
   /**
+   * Defaults to 50. The maximum is 100.
+   *
    * @generated from field: uint32 page_size = 1;
    */
   pageSize: number;
 
   /**
+   * Opaque token from the previous page. Keep the date and visibility filters.
+   *
    * @generated from field: string page_token = 2;
    */
   pageToken: string;
 
   /**
+   * Exclusive date bounds. Leave either unset to omit that bound.
+   *
    * @generated from field: google.protobuf.Timestamp start = 3;
    */
   start?: Timestamp | undefined;
@@ -93,6 +138,8 @@ export type ListHistoryRequest = Message<"yourspotify.v1.ListHistoryRequest"> & 
   end?: Timestamp | undefined;
 
   /**
+   * Show only user-removed plays. When false, exclude removed and artist-blacklisted plays.
+   *
    * @generated from field: bool removed_only = 5;
    */
   removedOnly: boolean;
@@ -103,13 +150,15 @@ export type ListHistoryRequest = Message<"yourspotify.v1.ListHistoryRequest"> & 
  * Use `create(ListHistoryRequestSchema)` to create a new message.
  */
 export const ListHistoryRequestSchema: GenMessage<ListHistoryRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_app, 2);
+  messageDesc(file_yourspotify_v1_app, 5);
 
 /**
  * @generated from message yourspotify.v1.ListHistoryResponse
  */
 export type ListHistoryResponse = Message<"yourspotify.v1.ListHistoryResponse"> & {
   /**
+   * Newest first, with descending listen ID breaking timestamp ties.
+   *
    * @generated from field: repeated yourspotify.v1.HistoryListen listens = 1;
    */
   listens: HistoryListen[];
@@ -125,7 +174,7 @@ export type ListHistoryResponse = Message<"yourspotify.v1.ListHistoryResponse"> 
  * Use `create(ListHistoryResponseSchema)` to create a new message.
  */
 export const ListHistoryResponseSchema: GenMessage<ListHistoryResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_app, 3);
+  messageDesc(file_yourspotify_v1_app, 6);
 
 /**
  * @generated from message yourspotify.v1.HistoryListen
@@ -187,7 +236,7 @@ export type HistoryListen = Message<"yourspotify.v1.HistoryListen"> & {
  * Use `create(HistoryListenSchema)` to create a new message.
  */
 export const HistoryListenSchema: GenMessage<HistoryListen> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_app, 4);
+  messageDesc(file_yourspotify_v1_app, 7);
 
 /**
  * @generated from message yourspotify.v1.ArtistCredit
@@ -209,24 +258,71 @@ export type ArtistCredit = Message<"yourspotify.v1.ArtistCredit"> & {
  * Use `create(ArtistCreditSchema)` to create a new message.
  */
 export const ArtistCreditSchema: GenMessage<ArtistCredit> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_app, 5);
+  messageDesc(file_yourspotify_v1_app, 8);
 
 /**
- * @generated from message yourspotify.v1.UpdateListensRequest
+ * @generated from message yourspotify.v1.RemoveListensRequest
  */
-export type UpdateListensRequest = Message<"yourspotify.v1.UpdateListensRequest"> & {
+export type RemoveListensRequest = Message<"yourspotify.v1.RemoveListensRequest"> & {
   /**
+   * IDs belonging to another user are ignored.
+   *
    * @generated from field: repeated string listen_ids = 1;
    */
   listenIds: string[];
 };
 
 /**
- * Describes the message yourspotify.v1.UpdateListensRequest.
- * Use `create(UpdateListensRequestSchema)` to create a new message.
+ * Describes the message yourspotify.v1.RemoveListensRequest.
+ * Use `create(RemoveListensRequestSchema)` to create a new message.
  */
-export const UpdateListensRequestSchema: GenMessage<UpdateListensRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_app, 6);
+export const RemoveListensRequestSchema: GenMessage<RemoveListensRequest> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_app, 9);
+
+/**
+ * @generated from message yourspotify.v1.RemoveListensResponse
+ */
+export type RemoveListensResponse = Message<"yourspotify.v1.RemoveListensResponse"> & {
+};
+
+/**
+ * Describes the message yourspotify.v1.RemoveListensResponse.
+ * Use `create(RemoveListensResponseSchema)` to create a new message.
+ */
+export const RemoveListensResponseSchema: GenMessage<RemoveListensResponse> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_app, 10);
+
+/**
+ * @generated from message yourspotify.v1.RestoreListensRequest
+ */
+export type RestoreListensRequest = Message<"yourspotify.v1.RestoreListensRequest"> & {
+  /**
+   * IDs belonging to another user are ignored.
+   *
+   * @generated from field: repeated string listen_ids = 1;
+   */
+  listenIds: string[];
+};
+
+/**
+ * Describes the message yourspotify.v1.RestoreListensRequest.
+ * Use `create(RestoreListensRequestSchema)` to create a new message.
+ */
+export const RestoreListensRequestSchema: GenMessage<RestoreListensRequest> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_app, 11);
+
+/**
+ * @generated from message yourspotify.v1.RestoreListensResponse
+ */
+export type RestoreListensResponse = Message<"yourspotify.v1.RestoreListensResponse"> & {
+};
+
+/**
+ * Describes the message yourspotify.v1.RestoreListensResponse.
+ * Use `create(RestoreListensResponseSchema)` to create a new message.
+ */
+export const RestoreListensResponseSchema: GenMessage<RestoreListensResponse> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_app, 12);
 
 /**
  * @generated from service yourspotify.v1.SessionService
@@ -237,7 +333,7 @@ export const SessionService: GenService<{
    */
   getSession: {
     methodKind: "unary";
-    input: typeof EmptySchema;
+    input: typeof GetSessionRequestSchema;
     output: typeof GetSessionResponseSchema;
   },
   /**
@@ -245,8 +341,8 @@ export const SessionService: GenService<{
    */
   logout: {
     methodKind: "unary";
-    input: typeof EmptySchema;
-    output: typeof EmptySchema;
+    input: typeof LogoutRequestSchema;
+    output: typeof LogoutResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_yourspotify_v1_app, 0);
@@ -268,16 +364,16 @@ export const HistoryService: GenService<{
    */
   removeListens: {
     methodKind: "unary";
-    input: typeof UpdateListensRequestSchema;
-    output: typeof EmptySchema;
+    input: typeof RemoveListensRequestSchema;
+    output: typeof RemoveListensResponseSchema;
   },
   /**
    * @generated from rpc yourspotify.v1.HistoryService.RestoreListens
    */
   restoreListens: {
     methodKind: "unary";
-    input: typeof UpdateListensRequestSchema;
-    output: typeof EmptySchema;
+    input: typeof RestoreListensRequestSchema;
+    output: typeof RestoreListensResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_yourspotify_v1_app, 1);

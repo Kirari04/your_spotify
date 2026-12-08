@@ -8,7 +8,6 @@ import (
 	connect "connectrpc.com/connect/v2"
 	context "context"
 	v1 "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1"
-	emptypb "google.golang.org/protobuf/types/known/emptypb"
 	sync "sync"
 )
 
@@ -60,8 +59,8 @@ var (
 
 // SessionServiceClient is a client for the yourspotify.v1.SessionService service.
 type SessionServiceClient interface {
-	GetSession(context.Context, *emptypb.Empty) (*v1.GetSessionResponse, error)
-	Logout(context.Context, *emptypb.Empty) (*emptypb.Empty, error)
+	GetSession(context.Context, *v1.GetSessionRequest) (*v1.GetSessionResponse, error)
+	Logout(context.Context, *v1.LogoutRequest) (*v1.LogoutResponse, error)
 }
 
 // NewSessionServiceClient constructs a client for the yourspotify.v1.SessionService service.
@@ -72,8 +71,8 @@ func NewSessionServiceClient(client *connect.Client) SessionServiceClient {
 
 // SessionServiceHandler is an implementation of the yourspotify.v1.SessionService service.
 type SessionServiceHandler interface {
-	GetSession(context.Context, *emptypb.Empty) (*v1.GetSessionResponse, error)
-	Logout(context.Context, *emptypb.Empty) (*emptypb.Empty, error)
+	GetSession(context.Context, *v1.GetSessionRequest) (*v1.GetSessionResponse, error)
+	Logout(context.Context, *v1.LogoutRequest) (*v1.LogoutResponse, error)
 }
 
 // RegisterSessionServiceHandler registers svc as the yourspotify.v1.SessionService implementation
@@ -89,11 +88,11 @@ func RegisterSessionServiceHandler(server *connect.Server, svc SessionServiceHan
 // UnimplementedSessionServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedSessionServiceHandler struct{}
 
-func (UnimplementedSessionServiceHandler) GetSession(context.Context, *emptypb.Empty) (*v1.GetSessionResponse, error) {
+func (UnimplementedSessionServiceHandler) GetSession(context.Context, *v1.GetSessionRequest) (*v1.GetSessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.SessionService.GetSession is not implemented")
 }
 
-func (UnimplementedSessionServiceHandler) Logout(context.Context, *emptypb.Empty) (*emptypb.Empty, error) {
+func (UnimplementedSessionServiceHandler) Logout(context.Context, *v1.LogoutRequest) (*v1.LogoutResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.SessionService.Logout is not implemented")
 }
 
@@ -101,7 +100,7 @@ type sessionServiceClient struct {
 	client *connect.Client
 }
 
-func (c *sessionServiceClient) GetSession(ctx context.Context, req *emptypb.Empty) (*v1.GetSessionResponse, error) {
+func (c *sessionServiceClient) GetSession(ctx context.Context, req *v1.GetSessionRequest) (*v1.GetSessionResponse, error) {
 	var res v1.GetSessionResponse
 	if err := c.client.CallUnary(ctx, sessionServiceGetSessionSpec(), req, &res); err != nil {
 		return nil, err
@@ -109,8 +108,8 @@ func (c *sessionServiceClient) GetSession(ctx context.Context, req *emptypb.Empt
 	return &res, nil
 }
 
-func (c *sessionServiceClient) Logout(ctx context.Context, req *emptypb.Empty) (*emptypb.Empty, error) {
-	var res emptypb.Empty
+func (c *sessionServiceClient) Logout(ctx context.Context, req *v1.LogoutRequest) (*v1.LogoutResponse, error) {
+	var res v1.LogoutResponse
 	if err := c.client.CallUnary(ctx, sessionServiceLogoutSpec(), req, &res); err != nil {
 		return nil, err
 	}
@@ -120,7 +119,7 @@ func (c *sessionServiceClient) Logout(ctx context.Context, req *emptypb.Empty) (
 type sessionServiceHandler struct{ svc SessionServiceHandler }
 
 func (h sessionServiceHandler) getSession(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req emptypb.Empty
+	var req v1.GetSessionRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
@@ -132,7 +131,7 @@ func (h sessionServiceHandler) getSession(ctx context.Context, _ connect.Spec, s
 }
 
 func (h sessionServiceHandler) logout(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req emptypb.Empty
+	var req v1.LogoutRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
@@ -170,8 +169,8 @@ var (
 // HistoryServiceClient is a client for the yourspotify.v1.HistoryService service.
 type HistoryServiceClient interface {
 	ListHistory(context.Context, *v1.ListHistoryRequest) (*v1.ListHistoryResponse, error)
-	RemoveListens(context.Context, *v1.UpdateListensRequest) (*emptypb.Empty, error)
-	RestoreListens(context.Context, *v1.UpdateListensRequest) (*emptypb.Empty, error)
+	RemoveListens(context.Context, *v1.RemoveListensRequest) (*v1.RemoveListensResponse, error)
+	RestoreListens(context.Context, *v1.RestoreListensRequest) (*v1.RestoreListensResponse, error)
 }
 
 // NewHistoryServiceClient constructs a client for the yourspotify.v1.HistoryService service.
@@ -183,8 +182,8 @@ func NewHistoryServiceClient(client *connect.Client) HistoryServiceClient {
 // HistoryServiceHandler is an implementation of the yourspotify.v1.HistoryService service.
 type HistoryServiceHandler interface {
 	ListHistory(context.Context, *v1.ListHistoryRequest) (*v1.ListHistoryResponse, error)
-	RemoveListens(context.Context, *v1.UpdateListensRequest) (*emptypb.Empty, error)
-	RestoreListens(context.Context, *v1.UpdateListensRequest) (*emptypb.Empty, error)
+	RemoveListens(context.Context, *v1.RemoveListensRequest) (*v1.RemoveListensResponse, error)
+	RestoreListens(context.Context, *v1.RestoreListensRequest) (*v1.RestoreListensResponse, error)
 }
 
 // RegisterHistoryServiceHandler registers svc as the yourspotify.v1.HistoryService implementation
@@ -205,11 +204,11 @@ func (UnimplementedHistoryServiceHandler) ListHistory(context.Context, *v1.ListH
 	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.HistoryService.ListHistory is not implemented")
 }
 
-func (UnimplementedHistoryServiceHandler) RemoveListens(context.Context, *v1.UpdateListensRequest) (*emptypb.Empty, error) {
+func (UnimplementedHistoryServiceHandler) RemoveListens(context.Context, *v1.RemoveListensRequest) (*v1.RemoveListensResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.HistoryService.RemoveListens is not implemented")
 }
 
-func (UnimplementedHistoryServiceHandler) RestoreListens(context.Context, *v1.UpdateListensRequest) (*emptypb.Empty, error) {
+func (UnimplementedHistoryServiceHandler) RestoreListens(context.Context, *v1.RestoreListensRequest) (*v1.RestoreListensResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.HistoryService.RestoreListens is not implemented")
 }
 
@@ -225,16 +224,16 @@ func (c *historyServiceClient) ListHistory(ctx context.Context, req *v1.ListHist
 	return &res, nil
 }
 
-func (c *historyServiceClient) RemoveListens(ctx context.Context, req *v1.UpdateListensRequest) (*emptypb.Empty, error) {
-	var res emptypb.Empty
+func (c *historyServiceClient) RemoveListens(ctx context.Context, req *v1.RemoveListensRequest) (*v1.RemoveListensResponse, error) {
+	var res v1.RemoveListensResponse
 	if err := c.client.CallUnary(ctx, historyServiceRemoveListensSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *historyServiceClient) RestoreListens(ctx context.Context, req *v1.UpdateListensRequest) (*emptypb.Empty, error) {
-	var res emptypb.Empty
+func (c *historyServiceClient) RestoreListens(ctx context.Context, req *v1.RestoreListensRequest) (*v1.RestoreListensResponse, error) {
+	var res v1.RestoreListensResponse
 	if err := c.client.CallUnary(ctx, historyServiceRestoreListensSpec(), req, &res); err != nil {
 		return nil, err
 	}
@@ -256,7 +255,7 @@ func (h historyServiceHandler) listHistory(ctx context.Context, _ connect.Spec, 
 }
 
 func (h historyServiceHandler) removeListens(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.UpdateListensRequest
+	var req v1.RemoveListensRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
@@ -268,7 +267,7 @@ func (h historyServiceHandler) removeListens(ctx context.Context, _ connect.Spec
 }
 
 func (h historyServiceHandler) restoreListens(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.UpdateListensRequest
+	var req v1.RestoreListensRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}

@@ -11,10 +11,11 @@ import (
 
 const (
 	tokenSize = 32
-	lifetime  = 7 * 24 * time.Hour
+	lifetime  = 30 * 24 * time.Hour
 )
 
-// Store persists token digests and can revoke all sessions when a user is deleted.
+// Store persists token digests. SessionUserID returns (0, nil) for missing,
+// expired or revoked sessions, including those belonging to deleted accounts.
 type Store interface {
 	InsertSession(ctx context.Context, digest [32]byte, userID int64, expires time.Time) error
 	SessionUserID(ctx context.Context, digest [32]byte, now time.Time) (int64, error)
@@ -59,10 +60,19 @@ func (m *Manager) Revoke(ctx context.Context, r *http.Request) (*http.Cookie, er
 			return nil, err
 		}
 	}
+	return m.ClearCookie(), nil
+}
+
+func (m *Manager) HasCookie(r *http.Request) bool {
+	_, err := r.Cookie(m.cookieName())
+	return err == nil
+}
+
+func (m *Manager) ClearCookie() *http.Cookie {
 	cookie := m.cookie("")
 	cookie.MaxAge = -1
 	cookie.Expires = time.Unix(1, 0).UTC()
-	return cookie, nil
+	return cookie
 }
 
 func (m *Manager) cookie(value string) *http.Cookie {

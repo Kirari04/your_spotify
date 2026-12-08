@@ -25,10 +25,19 @@ func (r *testRepository) SessionUser(_ context.Context, id int64) (User, error) 
 	return User{ID: id, DisplayName: "Listener", Timezone: "Europe/Helsinki"}, nil
 }
 
-func (r *testRepository) History(_ context.Context, query HistoryQuery) ([]Listen, error) {
+func (r *testRepository) History(_ context.Context, query HistoryQuery) (HistoryPage, error) {
 	r.query = query
 	timestamp := time.Date(2026, 12, 8, 1, 2, 3, 0, time.UTC)
-	return []Listen{{ID: 8, TrackName: "First", PlayedAt: timestamp}, {ID: 7, TrackName: "Second", PlayedAt: timestamp}}, nil
+	if query.Before != nil {
+		return HistoryPage{Listens: []Listen{{ID: 7, TrackName: "Second", PlayedAt: timestamp}}}, nil
+	}
+	if query.Limit == 1 {
+		return HistoryPage{
+			Listens: []Listen{{ID: 8, TrackName: "First", PlayedAt: timestamp}},
+			Next:    &HistoryPosition{ListenID: 8, PlayedAt: timestamp},
+		}, nil
+	}
+	return HistoryPage{Listens: []Listen{{ID: 8, TrackName: "First", PlayedAt: timestamp}, {ID: 7, TrackName: "Second", PlayedAt: timestamp}}}, nil
 }
 
 func (r *testRepository) SetListensRemoved(_ context.Context, userID int64, ids []int64, _ bool) error {
@@ -93,7 +102,8 @@ func TestServerRoutesAndHistory(t *testing.T) {
 
 	for path, status := range map[string]int{
 		"/history": http.StatusOK, "/assets/app.js": http.StatusOK, "/assets/missing.js": http.StatusNotFound,
-		"/api/unknown": http.StatusNotFound, "/healthz": http.StatusOK,
+		"/api/unknown": http.StatusNotFound, "/healthz": http.StatusOK, "/healthz/": http.StatusNotFound,
+		"/artist/a.b": http.StatusOK, "/metrics": http.StatusNotFound,
 	} {
 		t.Run(path, func(t *testing.T) {
 			if result := request(http.MethodGet, path, "", "", false); result.Code != status {
@@ -127,12 +137,24 @@ func TestServerRoutesAndHistory(t *testing.T) {
 	if result := request(http.MethodPost, history, `{"pageToken":"bad"}`, publicURL.String(), true); result.Code != http.StatusBadRequest {
 		t.Fatalf("invalid cursor: %d %s", result.Code, result.Body)
 	}
+	if strings.Contains(result.Body.String(), "nextPageToken") {
+		t.Fatalf("last page has another cursor: %s", result.Body)
+	}
 
 	const removal = "/api/yourspotify.v1.HistoryService/RemoveListens"
 	if result := request(http.MethodPost, removal, `{"listenIds":["8"]}`, "https://elsewhere.example.test", true); result.Code != http.StatusForbidden {
 		t.Fatalf("cross-site removal: %d %s", result.Code, result.Body)
 	}
-	result = request(http.MethodPost, removal, `{"listenIds":["8"]}`, publicURL.String(), true)
+	crossSite := httptest.NewRequest(http.MethodPost, removal, strings.NewReader(`{"listenIds":["8"]}`))
+	crossSite.AddCookie(cookie)
+	crossSite.Header.Set("Sec-Fetch-Site", "cross-site")
+	crossSite.Header.Set("Content-Type", "application/json")
+	blocked := httptest.NewRecorder()
+	server.ServeHTTP(blocked, crossSite)
+	if blocked.Code != http.StatusForbidden {
+		t.Fatalf("cross-site request without Origin: %d", blocked.Code)
+	}
+	result = request(http.MethodPost, removal, `{"listenIds":["8"]}`, publicURL.String()+":443", true)
 	if result.Code != http.StatusOK || repo.ownerID != 5 || !slices.Equal(repo.updated, []int64{8}) {
 		t.Fatalf("owned removal: %d %s, owner %d, IDs %v", result.Code, result.Body, repo.ownerID, repo.updated)
 	}
@@ -143,5 +165,13 @@ func TestServerRoutesAndHistory(t *testing.T) {
 	}
 	if result := request(http.MethodPost, history, "{}", publicURL.String(), true); result.Code != http.StatusUnauthorized {
 		t.Fatalf("revoked session still authorized: %d", result.Code)
+	}
+}
+
+func TestHistoryCursorRoundTrip(t *testing.T) {
+	position := HistoryPosition{PlayedAt: time.Unix(-15, 123456789).UTC(), ListenID: 11}
+	actual, err := decodeHistoryPosition(encodeHistoryPosition(position))
+	if err != nil || actual.ListenID != position.ListenID || !actual.PlayedAt.Equal(position.PlayedAt) {
+		t.Fatalf("round trip got %+v, %v; want %+v", actual, err, position)
 	}
 }
