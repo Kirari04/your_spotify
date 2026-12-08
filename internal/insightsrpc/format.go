@@ -92,6 +92,19 @@ func (s snapshot) stepDay(at time.Time, step readstats.BucketSize) stats.Day {
 	}
 }
 
+func trendStep(step readstats.BucketSize) v1.InsightStep {
+	switch step {
+	case readstats.Year:
+		return v1.InsightStep_INSIGHT_STEP_YEAR
+	case readstats.Month:
+		return v1.InsightStep_INSIGHT_STEP_MONTH
+	case readstats.Week:
+		return v1.InsightStep_INSIGHT_STEP_WEEK
+	default:
+		return v1.InsightStep_INSIGHT_STEP_DAY
+	}
+}
+
 func (s snapshot) phases(rows []listeningstory.ListedPhase, kind readstats.ItemKind) ([]*v1.ListeningPhase, error) {
 	out := make([]*v1.ListeningPhase, 0, len(rows))
 	for _, row := range rows {

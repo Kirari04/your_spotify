@@ -183,46 +183,6 @@ func TestAuthorizationAndInvalidFilters(t *testing.T) {
 	}
 }
 
-func BenchmarkInsightViews(b *testing.B) {
-	f := fixture(b)
-	_, err := f.db.ExecContext(b.Context(), `
-WITH RECURSIVE n(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM n WHERE i < 999)
-INSERT INTO tracks (id, spotify_id, name, album_id, duration_ms)
-SELECT i + 100, 'synthetic-track-' || i, 'Song ' || i, 1 + i % 2, 120000 FROM n;
-WITH RECURSIVE n(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM n WHERE i < 159999)
-INSERT INTO listens (user_id, track_id, original_track_id, album_id, primary_artist_id, played_at_ms,
-                     duration_ms, removed, artist_blacklisted, legacy_hidden)
-SELECT i / 80000 + 1, 100 + i % 1000, 100 + i % 1000, 1 + i % 2, 1 + i % 2,
-       1609459200000 + i * 150000, 120000, i % 47 = 0, i % 59 = 0, i % 71 = 0 FROM n;
-ANALYZE;`)
-	must(b, err)
-	views := map[string]func(context.Context) error{
-		"anniversaries": func(ctx context.Context) error {
-			_, err := f.svc.GetOnThisDay(ctx, &v1.GetOnThisDayRequest{})
-			return err
-		},
-		"story":  func(ctx context.Context) error { _, err := f.svc.GetStory(ctx, &v1.GetStoryRequest{}); return err },
-		"habits": func(ctx context.Context) error { _, err := f.svc.GetHabits(ctx, &v1.GetHabitsRequest{}); return err },
-		"taste":  func(ctx context.Context) error { _, err := f.svc.GetTaste(ctx, &v1.GetTasteRequest{}); return err },
-		"discoveries": func(ctx context.Context) error {
-			_, err := f.svc.GetDiscoveries(ctx, &v1.GetDiscoveriesRequest{})
-			return err
-		},
-		"recap": func(ctx context.Context) error {
-			_, err := f.svc.GetRecap(ctx, &v1.GetRecapRequest{Year: 2021})
-			return err
-		},
-	}
-	for name, view := range views {
-		b.Run(name, func(b *testing.B) {
-			b.ReportAllocs()
-			for b.Loop() {
-				must(b, view(b.Context()))
-			}
-		})
-	}
-}
-
 func TestDiscoveriesComebackAndWeeklyBuckets(t *testing.T) {
 	f := fixture(t)
 	for i := range 10 {
@@ -242,6 +202,34 @@ func TestDiscoveriesComebackAndWeeklyBuckets(t *testing.T) {
 		rows[0].LastPlayedBeforePeriod.AsTime() != at(t, "2024-01-02T12:00:00Z") ||
 		len(steps) != 1 || steps[0].Date != "2025-01-05" || steps[0].NewTrackListens != 2 {
 		t.Fatalf("weekly discovery or comeback = %v", got)
+	}
+}
+
+func TestTrendGranularityAndUncreditedPlays(t *testing.T) {
+	f := fixture(t)
+	ctx := t.Context()
+	f.play(t, 1, 1, 1, 1, at(t, "2010-01-12T12:00:00Z"), 45_000, false, false, false)
+	_, err := f.db.ExecContext(ctx, `
+		INSERT INTO listens (user_id, track_id, original_track_id, album_id, played_at_ms, duration_ms)
+		VALUES (1, 2, 2, 1, ?, 45000)`, at(t, "2025-03-12T12:00:00Z").UnixMilli())
+	must(t, err)
+	requested, expected := v1.InsightStep_INSIGHT_STEP_DAY, v1.InsightStep_INSIGHT_STEP_MONTH
+	habits, err := f.svc.GetHabits(ctx, &v1.GetHabitsRequest{Step: requested})
+	must(t, err)
+	if habits.TrendStep != expected || habits.NewTracks != 2 || habits.NewArtists != 1 ||
+		len(habits.Variety) != 2 || habits.Variety[1].DistinctArtists != 0 {
+		t.Fatalf("habits granularity or uncredited plays = %v", habits)
+	}
+	taste, err := f.svc.GetTaste(ctx, &v1.GetTasteRequest{Step: requested})
+	must(t, err)
+	if taste.TrendStep != expected {
+		t.Fatalf("taste granularity = %v", taste.TrendStep)
+	}
+	discoveries, err := f.svc.GetDiscoveries(ctx, &v1.GetDiscoveriesRequest{Step: requested})
+	must(t, err)
+	if discoveries.TrendStep != expected || discoveries.Discoveries.NewArtists != 1 ||
+		discoveries.Discoveries.NewTracks != 2 || len(discoveries.Discoveries.Steps) != 2 {
+		t.Fatalf("discoveries granularity or uncredited plays = %v", discoveries)
 	}
 }
 

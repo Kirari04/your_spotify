@@ -1506,6 +1506,7 @@ type GetHabitsResponse struct {
 	LongestStreak             *InsightStreak         `protobuf:"bytes,10,opt,name=longest_streak,json=longestStreak,proto3" json:"longest_streak,omitempty"`
 	NewTracks                 uint64                 `protobuf:"varint,11,opt,name=new_tracks,json=newTracks,proto3" json:"new_tracks,omitempty"`
 	NewArtists                uint64                 `protobuf:"varint,12,opt,name=new_artists,json=newArtists,proto3" json:"new_artists,omitempty"`
+	TrendStep                 InsightStep            `protobuf:"varint,13,opt,name=trend_step,json=trendStep,proto3,enum=yourspotify.v1.InsightStep" json:"trend_step,omitempty"` // Actual granularity of variety buckets.
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -1622,6 +1623,13 @@ func (x *GetHabitsResponse) GetNewArtists() uint64 {
 		return x.NewArtists
 	}
 	return 0
+}
+
+func (x *GetHabitsResponse) GetTrendStep() InsightStep {
+	if x != nil {
+		return x.TrendStep
+	}
+	return InsightStep_INSIGHT_STEP_UNSPECIFIED
 }
 
 type InsightStreak struct {
@@ -2128,6 +2136,7 @@ type GetTasteResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Taste         *TasteSummary          `protobuf:"bytes,1,opt,name=taste,proto3" json:"taste,omitempty"`
 	Timezone      string                 `protobuf:"bytes,2,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	TrendStep     InsightStep            `protobuf:"varint,3,opt,name=trend_step,json=trendStep,proto3,enum=yourspotify.v1.InsightStep" json:"trend_step,omitempty"` // Actual granularity of taste buckets.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2174,6 +2183,13 @@ func (x *GetTasteResponse) GetTimezone() string {
 		return x.Timezone
 	}
 	return ""
+}
+
+func (x *GetTasteResponse) GetTrendStep() InsightStep {
+	if x != nil {
+		return x.TrendStep
+	}
+	return InsightStep_INSIGHT_STEP_UNSPECIFIED
 }
 
 type DiscoveryItem struct {
@@ -2551,6 +2567,7 @@ type GetDiscoveriesResponse struct {
 	ArtistPhases  []*ListeningPhase      `protobuf:"bytes,3,rep,name=artist_phases,json=artistPhases,proto3" json:"artist_phases,omitempty"`
 	Hooks         *HookSummary           `protobuf:"bytes,4,opt,name=hooks,proto3" json:"hooks,omitempty"`
 	Timezone      string                 `protobuf:"bytes,5,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	TrendStep     InsightStep            `protobuf:"varint,6,opt,name=trend_step,json=trendStep,proto3,enum=yourspotify.v1.InsightStep" json:"trend_step,omitempty"` // Actual granularity of discovery buckets.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2618,6 +2635,13 @@ func (x *GetDiscoveriesResponse) GetTimezone() string {
 		return x.Timezone
 	}
 	return ""
+}
+
+func (x *GetDiscoveriesResponse) GetTrendStep() InsightStep {
+	if x != nil {
+		return x.TrendStep
+	}
+	return InsightStep_INSIGHT_STEP_UNSPECIFIED
 }
 
 type RecapRank struct {
@@ -3131,7 +3155,7 @@ const file_yourspotify_v1_insights_proto_rawDesc = "" +
 	"\x10GetHabitsRequest\x127\n" +
 	"\x06period\x18\x01 \x01(\v2\x1f.yourspotify.v1.ListeningPeriodR\x06period\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\rR\x05limit\x12/\n" +
-	"\x04step\x18\x03 \x01(\x0e2\x1b.yourspotify.v1.InsightStepR\x04step\"\x95\x05\n" +
+	"\x04step\x18\x03 \x01(\x0e2\x1b.yourspotify.v1.InsightStepR\x04step\"\xd1\x05\n" +
 	"\x11GetHabitsResponse\x12?\n" +
 	"\boverview\x18\x01 \x01(\v2#.yourspotify.v1.GetOverviewResponseR\boverview\x129\n" +
 	"\x05usual\x18\x02 \x01(\v2#.yourspotify.v1.GetOverviewResponseR\x05usual\x128\n" +
@@ -3147,7 +3171,9 @@ const file_yourspotify_v1_insights_proto_rawDesc = "" +
 	"\n" +
 	"new_tracks\x18\v \x01(\x04R\tnewTracks\x12\x1f\n" +
 	"\vnew_artists\x18\f \x01(\x04R\n" +
-	"newArtists\"]\n" +
+	"newArtists\x12:\n" +
+	"\n" +
+	"trend_step\x18\r \x01(\x0e2\x1b.yourspotify.v1.InsightStepR\ttrendStep\"]\n" +
 	"\rInsightStreak\x12\x1d\n" +
 	"\n" +
 	"start_date\x18\x01 \x01(\tR\tstartDate\x12\x19\n" +
@@ -3193,10 +3219,12 @@ const file_yourspotify_v1_insights_proto_rawDesc = "" +
 	"\x0fGetTasteRequest\x127\n" +
 	"\x06period\x18\x01 \x01(\v2\x1f.yourspotify.v1.ListeningPeriodR\x06period\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\rR\x05limit\x12/\n" +
-	"\x04step\x18\x03 \x01(\x0e2\x1b.yourspotify.v1.InsightStepR\x04step\"b\n" +
+	"\x04step\x18\x03 \x01(\x0e2\x1b.yourspotify.v1.InsightStepR\x04step\"\x9e\x01\n" +
 	"\x10GetTasteResponse\x122\n" +
 	"\x05taste\x18\x01 \x01(\v2\x1c.yourspotify.v1.TasteSummaryR\x05taste\x12\x1a\n" +
-	"\btimezone\x18\x02 \x01(\tR\btimezone\"\xe1\x02\n" +
+	"\btimezone\x18\x02 \x01(\tR\btimezone\x12:\n" +
+	"\n" +
+	"trend_step\x18\x03 \x01(\x0e2\x1b.yourspotify.v1.InsightStepR\ttrendStep\"\xe1\x02\n" +
 	"\rDiscoveryItem\x12.\n" +
 	"\x04item\x18\x01 \x01(\v2\x1a.yourspotify.v1.RankedItemR\x04item\x12B\n" +
 	"\x0ffirst_played_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\rfirstPlayedAt\x12#\n" +
@@ -3233,13 +3261,15 @@ const file_yourspotify_v1_insights_proto_rawDesc = "" +
 	"\x15GetDiscoveriesRequest\x127\n" +
 	"\x06period\x18\x01 \x01(\v2\x1f.yourspotify.v1.ListeningPeriodR\x06period\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\rR\x05limit\x12/\n" +
-	"\x04step\x18\x03 \x01(\x0e2\x1b.yourspotify.v1.InsightStepR\x04step\"\xb3\x02\n" +
+	"\x04step\x18\x03 \x01(\x0e2\x1b.yourspotify.v1.InsightStepR\x04step\"\xef\x02\n" +
 	"\x16GetDiscoveriesResponse\x12B\n" +
 	"\vdiscoveries\x18\x01 \x01(\v2 .yourspotify.v1.DiscoverySummaryR\vdiscoveries\x12A\n" +
 	"\ftrack_phases\x18\x02 \x03(\v2\x1e.yourspotify.v1.ListeningPhaseR\vtrackPhases\x12C\n" +
 	"\rartist_phases\x18\x03 \x03(\v2\x1e.yourspotify.v1.ListeningPhaseR\fartistPhases\x121\n" +
 	"\x05hooks\x18\x04 \x01(\v2\x1b.yourspotify.v1.HookSummaryR\x05hooks\x12\x1a\n" +
-	"\btimezone\x18\x05 \x01(\tR\btimezone\"t\n" +
+	"\btimezone\x18\x05 \x01(\tR\btimezone\x12:\n" +
+	"\n" +
+	"trend_step\x18\x06 \x01(\x0e2\x1b.yourspotify.v1.InsightStepR\ttrendStep\"t\n" +
 	"\tRecapRank\x12.\n" +
 	"\x04item\x18\x01 \x01(\v2\x1a.yourspotify.v1.RankedItemR\x04item\x12\x12\n" +
 	"\x04rank\x18\x02 \x01(\rR\x04rank\x12#\n" +
@@ -3409,73 +3439,76 @@ var file_yourspotify_v1_insights_proto_depIdxs = []int32{
 	20, // 37: yourspotify.v1.GetHabitsResponse.variety:type_name -> yourspotify.v1.VarietyStep
 	6,  // 38: yourspotify.v1.GetHabitsResponse.hooks:type_name -> yourspotify.v1.HookSummary
 	23, // 39: yourspotify.v1.GetHabitsResponse.longest_streak:type_name -> yourspotify.v1.InsightStreak
-	44, // 40: yourspotify.v1.ReleaseYearListening.total:type_name -> yourspotify.v1.ListeningTotal
-	40, // 41: yourspotify.v1.ReleaseYearListening.top_track:type_name -> yourspotify.v1.RankedItem
-	44, // 42: yourspotify.v1.GenreListening.total:type_name -> yourspotify.v1.ListeningTotal
-	40, // 43: yourspotify.v1.GenreListening.artists:type_name -> yourspotify.v1.RankedItem
-	24, // 44: yourspotify.v1.TasteStep.release_years:type_name -> yourspotify.v1.ReleaseYearListening
-	40, // 45: yourspotify.v1.TasteStep.artists:type_name -> yourspotify.v1.RankedItem
-	24, // 46: yourspotify.v1.TasteSummary.release_years:type_name -> yourspotify.v1.ReleaseYearListening
-	25, // 47: yourspotify.v1.TasteSummary.genres:type_name -> yourspotify.v1.GenreListening
-	26, // 48: yourspotify.v1.TasteSummary.release_types:type_name -> yourspotify.v1.ReleaseTypeListening
-	27, // 49: yourspotify.v1.TasteSummary.steps:type_name -> yourspotify.v1.TasteStep
-	40, // 50: yourspotify.v1.TasteSummary.top_artists:type_name -> yourspotify.v1.RankedItem
-	45, // 51: yourspotify.v1.GetTasteRequest.period:type_name -> yourspotify.v1.ListeningPeriod
-	2,  // 52: yourspotify.v1.GetTasteRequest.step:type_name -> yourspotify.v1.InsightStep
-	28, // 53: yourspotify.v1.GetTasteResponse.taste:type_name -> yourspotify.v1.TasteSummary
-	40, // 54: yourspotify.v1.DiscoveryItem.item:type_name -> yourspotify.v1.RankedItem
-	41, // 55: yourspotify.v1.DiscoveryItem.first_played_at:type_name -> google.protobuf.Timestamp
-	41, // 56: yourspotify.v1.DiscoveryItem.last_played_before_period:type_name -> google.protobuf.Timestamp
-	40, // 57: yourspotify.v1.DiscoveryItem.first_track:type_name -> yourspotify.v1.RankedItem
-	31, // 58: yourspotify.v1.DiscoverySummary.new_artist_tracks:type_name -> yourspotify.v1.DiscoveryItem
-	31, // 59: yourspotify.v1.DiscoverySummary.known_artist_tracks:type_name -> yourspotify.v1.DiscoveryItem
-	31, // 60: yourspotify.v1.DiscoverySummary.new_artists_ranked:type_name -> yourspotify.v1.DiscoveryItem
-	31, // 61: yourspotify.v1.DiscoverySummary.artist_comebacks:type_name -> yourspotify.v1.DiscoveryItem
-	31, // 62: yourspotify.v1.DiscoverySummary.kept_tracks:type_name -> yourspotify.v1.DiscoveryItem
-	31, // 63: yourspotify.v1.DiscoverySummary.kept_artists:type_name -> yourspotify.v1.DiscoveryItem
-	31, // 64: yourspotify.v1.DiscoverySummary.sticking_artists:type_name -> yourspotify.v1.DiscoveryItem
-	32, // 65: yourspotify.v1.DiscoverySummary.steps:type_name -> yourspotify.v1.DiscoveryStep
-	45, // 66: yourspotify.v1.GetDiscoveriesRequest.period:type_name -> yourspotify.v1.ListeningPeriod
-	2,  // 67: yourspotify.v1.GetDiscoveriesRequest.step:type_name -> yourspotify.v1.InsightStep
-	33, // 68: yourspotify.v1.GetDiscoveriesResponse.discoveries:type_name -> yourspotify.v1.DiscoverySummary
-	3,  // 69: yourspotify.v1.GetDiscoveriesResponse.track_phases:type_name -> yourspotify.v1.ListeningPhase
-	3,  // 70: yourspotify.v1.GetDiscoveriesResponse.artist_phases:type_name -> yourspotify.v1.ListeningPhase
-	6,  // 71: yourspotify.v1.GetDiscoveriesResponse.hooks:type_name -> yourspotify.v1.HookSummary
-	40, // 72: yourspotify.v1.RecapRank.item:type_name -> yourspotify.v1.RankedItem
-	1,  // 73: yourspotify.v1.RecapRhythm.part:type_name -> yourspotify.v1.DayPart
-	45, // 74: yourspotify.v1.GetRecapResponse.period:type_name -> yourspotify.v1.ListeningPeriod
-	45, // 75: yourspotify.v1.GetRecapResponse.previous_period:type_name -> yourspotify.v1.ListeningPeriod
-	46, // 76: yourspotify.v1.GetRecapResponse.current:type_name -> yourspotify.v1.GetOverviewResponse
-	46, // 77: yourspotify.v1.GetRecapResponse.previous:type_name -> yourspotify.v1.GetOverviewResponse
-	37, // 78: yourspotify.v1.GetRecapResponse.rhythm:type_name -> yourspotify.v1.RecapRhythm
-	36, // 79: yourspotify.v1.GetRecapResponse.tracks:type_name -> yourspotify.v1.RecapRank
-	36, // 80: yourspotify.v1.GetRecapResponse.artists:type_name -> yourspotify.v1.RecapRank
-	36, // 81: yourspotify.v1.GetRecapResponse.dropped_tracks:type_name -> yourspotify.v1.RecapRank
-	36, // 82: yourspotify.v1.GetRecapResponse.dropped_artists:type_name -> yourspotify.v1.RecapRank
-	40, // 83: yourspotify.v1.GetRecapResponse.albums:type_name -> yourspotify.v1.RankedItem
-	42, // 84: yourspotify.v1.GetRecapResponse.months:type_name -> yourspotify.v1.ListeningDay
-	33, // 85: yourspotify.v1.GetRecapResponse.discoveries:type_name -> yourspotify.v1.DiscoverySummary
-	3,  // 86: yourspotify.v1.GetRecapResponse.track_phases:type_name -> yourspotify.v1.ListeningPhase
-	3,  // 87: yourspotify.v1.GetRecapResponse.artist_phases:type_name -> yourspotify.v1.ListeningPhase
-	28, // 88: yourspotify.v1.GetRecapResponse.taste:type_name -> yourspotify.v1.TasteSummary
-	23, // 89: yourspotify.v1.GetRecapResponse.longest_streak:type_name -> yourspotify.v1.InsightStreak
-	12, // 90: yourspotify.v1.InsightsService.GetStory:input_type -> yourspotify.v1.GetStoryRequest
-	15, // 91: yourspotify.v1.InsightsService.GetOnThisDay:input_type -> yourspotify.v1.GetOnThisDayRequest
-	21, // 92: yourspotify.v1.InsightsService.GetHabits:input_type -> yourspotify.v1.GetHabitsRequest
-	29, // 93: yourspotify.v1.InsightsService.GetTaste:input_type -> yourspotify.v1.GetTasteRequest
-	34, // 94: yourspotify.v1.InsightsService.GetDiscoveries:input_type -> yourspotify.v1.GetDiscoveriesRequest
-	38, // 95: yourspotify.v1.InsightsService.GetRecap:input_type -> yourspotify.v1.GetRecapRequest
-	13, // 96: yourspotify.v1.InsightsService.GetStory:output_type -> yourspotify.v1.GetStoryResponse
-	16, // 97: yourspotify.v1.InsightsService.GetOnThisDay:output_type -> yourspotify.v1.GetOnThisDayResponse
-	22, // 98: yourspotify.v1.InsightsService.GetHabits:output_type -> yourspotify.v1.GetHabitsResponse
-	30, // 99: yourspotify.v1.InsightsService.GetTaste:output_type -> yourspotify.v1.GetTasteResponse
-	35, // 100: yourspotify.v1.InsightsService.GetDiscoveries:output_type -> yourspotify.v1.GetDiscoveriesResponse
-	39, // 101: yourspotify.v1.InsightsService.GetRecap:output_type -> yourspotify.v1.GetRecapResponse
-	96, // [96:102] is the sub-list for method output_type
-	90, // [90:96] is the sub-list for method input_type
-	90, // [90:90] is the sub-list for extension type_name
-	90, // [90:90] is the sub-list for extension extendee
-	0,  // [0:90] is the sub-list for field type_name
+	2,  // 40: yourspotify.v1.GetHabitsResponse.trend_step:type_name -> yourspotify.v1.InsightStep
+	44, // 41: yourspotify.v1.ReleaseYearListening.total:type_name -> yourspotify.v1.ListeningTotal
+	40, // 42: yourspotify.v1.ReleaseYearListening.top_track:type_name -> yourspotify.v1.RankedItem
+	44, // 43: yourspotify.v1.GenreListening.total:type_name -> yourspotify.v1.ListeningTotal
+	40, // 44: yourspotify.v1.GenreListening.artists:type_name -> yourspotify.v1.RankedItem
+	24, // 45: yourspotify.v1.TasteStep.release_years:type_name -> yourspotify.v1.ReleaseYearListening
+	40, // 46: yourspotify.v1.TasteStep.artists:type_name -> yourspotify.v1.RankedItem
+	24, // 47: yourspotify.v1.TasteSummary.release_years:type_name -> yourspotify.v1.ReleaseYearListening
+	25, // 48: yourspotify.v1.TasteSummary.genres:type_name -> yourspotify.v1.GenreListening
+	26, // 49: yourspotify.v1.TasteSummary.release_types:type_name -> yourspotify.v1.ReleaseTypeListening
+	27, // 50: yourspotify.v1.TasteSummary.steps:type_name -> yourspotify.v1.TasteStep
+	40, // 51: yourspotify.v1.TasteSummary.top_artists:type_name -> yourspotify.v1.RankedItem
+	45, // 52: yourspotify.v1.GetTasteRequest.period:type_name -> yourspotify.v1.ListeningPeriod
+	2,  // 53: yourspotify.v1.GetTasteRequest.step:type_name -> yourspotify.v1.InsightStep
+	28, // 54: yourspotify.v1.GetTasteResponse.taste:type_name -> yourspotify.v1.TasteSummary
+	2,  // 55: yourspotify.v1.GetTasteResponse.trend_step:type_name -> yourspotify.v1.InsightStep
+	40, // 56: yourspotify.v1.DiscoveryItem.item:type_name -> yourspotify.v1.RankedItem
+	41, // 57: yourspotify.v1.DiscoveryItem.first_played_at:type_name -> google.protobuf.Timestamp
+	41, // 58: yourspotify.v1.DiscoveryItem.last_played_before_period:type_name -> google.protobuf.Timestamp
+	40, // 59: yourspotify.v1.DiscoveryItem.first_track:type_name -> yourspotify.v1.RankedItem
+	31, // 60: yourspotify.v1.DiscoverySummary.new_artist_tracks:type_name -> yourspotify.v1.DiscoveryItem
+	31, // 61: yourspotify.v1.DiscoverySummary.known_artist_tracks:type_name -> yourspotify.v1.DiscoveryItem
+	31, // 62: yourspotify.v1.DiscoverySummary.new_artists_ranked:type_name -> yourspotify.v1.DiscoveryItem
+	31, // 63: yourspotify.v1.DiscoverySummary.artist_comebacks:type_name -> yourspotify.v1.DiscoveryItem
+	31, // 64: yourspotify.v1.DiscoverySummary.kept_tracks:type_name -> yourspotify.v1.DiscoveryItem
+	31, // 65: yourspotify.v1.DiscoverySummary.kept_artists:type_name -> yourspotify.v1.DiscoveryItem
+	31, // 66: yourspotify.v1.DiscoverySummary.sticking_artists:type_name -> yourspotify.v1.DiscoveryItem
+	32, // 67: yourspotify.v1.DiscoverySummary.steps:type_name -> yourspotify.v1.DiscoveryStep
+	45, // 68: yourspotify.v1.GetDiscoveriesRequest.period:type_name -> yourspotify.v1.ListeningPeriod
+	2,  // 69: yourspotify.v1.GetDiscoveriesRequest.step:type_name -> yourspotify.v1.InsightStep
+	33, // 70: yourspotify.v1.GetDiscoveriesResponse.discoveries:type_name -> yourspotify.v1.DiscoverySummary
+	3,  // 71: yourspotify.v1.GetDiscoveriesResponse.track_phases:type_name -> yourspotify.v1.ListeningPhase
+	3,  // 72: yourspotify.v1.GetDiscoveriesResponse.artist_phases:type_name -> yourspotify.v1.ListeningPhase
+	6,  // 73: yourspotify.v1.GetDiscoveriesResponse.hooks:type_name -> yourspotify.v1.HookSummary
+	2,  // 74: yourspotify.v1.GetDiscoveriesResponse.trend_step:type_name -> yourspotify.v1.InsightStep
+	40, // 75: yourspotify.v1.RecapRank.item:type_name -> yourspotify.v1.RankedItem
+	1,  // 76: yourspotify.v1.RecapRhythm.part:type_name -> yourspotify.v1.DayPart
+	45, // 77: yourspotify.v1.GetRecapResponse.period:type_name -> yourspotify.v1.ListeningPeriod
+	45, // 78: yourspotify.v1.GetRecapResponse.previous_period:type_name -> yourspotify.v1.ListeningPeriod
+	46, // 79: yourspotify.v1.GetRecapResponse.current:type_name -> yourspotify.v1.GetOverviewResponse
+	46, // 80: yourspotify.v1.GetRecapResponse.previous:type_name -> yourspotify.v1.GetOverviewResponse
+	37, // 81: yourspotify.v1.GetRecapResponse.rhythm:type_name -> yourspotify.v1.RecapRhythm
+	36, // 82: yourspotify.v1.GetRecapResponse.tracks:type_name -> yourspotify.v1.RecapRank
+	36, // 83: yourspotify.v1.GetRecapResponse.artists:type_name -> yourspotify.v1.RecapRank
+	36, // 84: yourspotify.v1.GetRecapResponse.dropped_tracks:type_name -> yourspotify.v1.RecapRank
+	36, // 85: yourspotify.v1.GetRecapResponse.dropped_artists:type_name -> yourspotify.v1.RecapRank
+	40, // 86: yourspotify.v1.GetRecapResponse.albums:type_name -> yourspotify.v1.RankedItem
+	42, // 87: yourspotify.v1.GetRecapResponse.months:type_name -> yourspotify.v1.ListeningDay
+	33, // 88: yourspotify.v1.GetRecapResponse.discoveries:type_name -> yourspotify.v1.DiscoverySummary
+	3,  // 89: yourspotify.v1.GetRecapResponse.track_phases:type_name -> yourspotify.v1.ListeningPhase
+	3,  // 90: yourspotify.v1.GetRecapResponse.artist_phases:type_name -> yourspotify.v1.ListeningPhase
+	28, // 91: yourspotify.v1.GetRecapResponse.taste:type_name -> yourspotify.v1.TasteSummary
+	23, // 92: yourspotify.v1.GetRecapResponse.longest_streak:type_name -> yourspotify.v1.InsightStreak
+	12, // 93: yourspotify.v1.InsightsService.GetStory:input_type -> yourspotify.v1.GetStoryRequest
+	15, // 94: yourspotify.v1.InsightsService.GetOnThisDay:input_type -> yourspotify.v1.GetOnThisDayRequest
+	21, // 95: yourspotify.v1.InsightsService.GetHabits:input_type -> yourspotify.v1.GetHabitsRequest
+	29, // 96: yourspotify.v1.InsightsService.GetTaste:input_type -> yourspotify.v1.GetTasteRequest
+	34, // 97: yourspotify.v1.InsightsService.GetDiscoveries:input_type -> yourspotify.v1.GetDiscoveriesRequest
+	38, // 98: yourspotify.v1.InsightsService.GetRecap:input_type -> yourspotify.v1.GetRecapRequest
+	13, // 99: yourspotify.v1.InsightsService.GetStory:output_type -> yourspotify.v1.GetStoryResponse
+	16, // 100: yourspotify.v1.InsightsService.GetOnThisDay:output_type -> yourspotify.v1.GetOnThisDayResponse
+	22, // 101: yourspotify.v1.InsightsService.GetHabits:output_type -> yourspotify.v1.GetHabitsResponse
+	30, // 102: yourspotify.v1.InsightsService.GetTaste:output_type -> yourspotify.v1.GetTasteResponse
+	35, // 103: yourspotify.v1.InsightsService.GetDiscoveries:output_type -> yourspotify.v1.GetDiscoveriesResponse
+	39, // 104: yourspotify.v1.InsightsService.GetRecap:output_type -> yourspotify.v1.GetRecapResponse
+	99, // [99:105] is the sub-list for method output_type
+	93, // [93:99] is the sub-list for method input_type
+	93, // [93:93] is the sub-list for extension type_name
+	93, // [93:93] is the sub-list for extension extendee
+	0,  // [0:93] is the sub-list for field type_name
 }
 
 func init() { file_yourspotify_v1_insights_proto_init() }

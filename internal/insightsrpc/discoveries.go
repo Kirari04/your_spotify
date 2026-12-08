@@ -3,8 +3,8 @@ package insightsrpc
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"maps"
-	"math"
 	"slices"
 	"strings"
 	"time"
@@ -13,7 +13,6 @@ import (
 	"github.com/Kirari04/your_spotify/internal/listeningstory"
 	"github.com/Kirari04/your_spotify/internal/readstats"
 	"github.com/Kirari04/your_spotify/internal/stats"
-	"github.com/Kirari04/your_spotify/internal/storage/storedb"
 )
 
 const dayMS = int64(24 * time.Hour / time.Millisecond)
@@ -24,25 +23,22 @@ func (svc *Service) GetDiscoveries(ctx context.Context, req *v1.GetDiscoveriesRe
 		if err != nil {
 			return nil, err
 		}
-		step, err := stepFor(req.GetStep(), v1.InsightStep_INSIGHT_STEP_MONTH)
+		step, err := s.stepFor(p, req.GetStep(), v1.InsightStep_INSIGHT_STEP_MONTH)
 		if err != nil {
 			return nil, err
 		}
 		limit := limitFor(req.GetLimit())
-		out := &v1.GetDiscoveriesResponse{Timezone: s.opts.Now.Location().String()}
-		out.Discoveries, err = s.discoveries(p, step, limit)
-		if err != nil {
-			return nil, err
-		}
-		start, end := timeOrZero(p.Start), timeOrZero(p.End)
+		out := &v1.GetDiscoveriesResponse{Timezone: s.opts.Now.Location().String(), TrendStep: trendStep(step)}
 		hookStep, err := s.hookStep(p, step)
 		if err != nil {
 			return nil, err
 		}
-		tracks, hooks, err := s.story.HooksAndSummary(s.ctx, s.opts, start, end, hookStep, limit)
+		tracks, hooks, discoveries, err := s.discoveriesAndHooks(p, step, hookStep, limit)
 		if err != nil {
 			return nil, err
 		}
+		out.Discoveries = discoveries
+		start, end := timeOrZero(p.Start), timeOrZero(p.End)
 		out.TrackPhases, err = s.phases(tracks, readstats.Song)
 		if err != nil {
 			return nil, err
@@ -58,29 +54,32 @@ func (svc *Service) GetDiscoveries(ctx context.Context, req *v1.GetDiscoveriesRe
 }
 
 type discoveryRecord struct {
-	id, firstRelated      string
+	firstRelated          int64
+	id                    string
+	tiedRelated           []int64
 	first, last, firstIn  int64
 	lastBefore, before    int64
 	inPeriod, total, late int64
 	months                int
 	lastMonth             listeningstory.Month
+	firstStep             stats.Day
 }
 
 // Streams an owner's history in chronological order. Earlier listens
 // establish first-heard and comeback dates, and later listens can show that a
 // discovery stuck. Only selected-period listens contribute to period totals.
-func (s snapshot) discoveries(p period, step readstats.BucketSize, limit int) (*v1.DiscoverySummary, error) {
-	tracks := make(map[string]*discoveryRecord)
-	artists := make(map[string]*discoveryRecord)
+func (s snapshot) discoveriesAndHooks(p period, step readstats.BucketSize, hookStep listeningstory.SummaryStep, limit int) ([]listeningstory.ListedPhase, listeningstory.HookSummary, *v1.DiscoverySummary, error) {
+	tracks := make(map[int64]*discoveryRecord)
+	artists := make(map[int64]*discoveryRecord)
 	steps := make(map[stats.Day]*v1.DiscoveryStep)
 	loc := s.opts.Now.Location()
-	record := func(records map[string]*discoveryRecord, id, firstRelated string, at int64, local time.Time) *discoveryRecord {
-		entry := records[id]
+	record := func(records map[int64]*discoveryRecord, key, related, at int64, month listeningstory.Month) *discoveryRecord {
+		entry := records[key]
 		if entry == nil {
-			entry = &discoveryRecord{id: id, first: at, firstRelated: firstRelated}
-			records[id] = entry
-		} else if at == entry.first && firstRelated < entry.firstRelated {
-			entry.firstRelated = firstRelated
+			entry = &discoveryRecord{first: at, firstRelated: related}
+			records[key] = entry
+		} else if at == entry.first && related != entry.firstRelated && !slices.Contains(entry.tiedRelated, related) {
+			entry.tiedRelated = append(entry.tiedRelated, related)
 		}
 		entry.total++
 		entry.last = at
@@ -96,7 +95,6 @@ func (s snapshot) discoveries(p period, step readstats.BucketSize, limit int) (*
 				entry.firstIn = at
 			}
 			entry.inPeriod++
-			month := listeningstory.DateMonth(local.Year(), local.Month())
 			if entry.months == 0 || month != entry.lastMonth {
 				entry.months++
 				entry.lastMonth = month
@@ -105,29 +103,47 @@ func (s snapshot) discoveries(p period, step readstats.BucketSize, limit int) (*
 		return entry
 	}
 	out := &v1.DiscoverySummary{}
-	err := s.q.StreamStoryListens(s.ctx, s.opts.UserID, math.MinInt64, math.MaxInt64, func(row storedb.StoryListenRow) {
-		at := row.PlayedAtMS
-		local := time.UnixMilli(at).In(loc)
-		track := record(tracks, row.TrackID, row.ArtistID, at, local)
-		record(artists, row.ArtistID, row.TrackID, at, local)
-		if at < p.firstMS || at > p.lastMS {
-			return
-		}
-		out.Listens++
-		day := s.stepDay(local, step)
-		bucket := steps[day]
-		if bucket == nil {
-			bucket = &v1.DiscoveryStep{Date: day.String()}
-			steps[day] = bucket
-		}
-		bucket.Listens++
-		if track.first >= p.firstMS && (at == track.first || day == s.stepDay(time.UnixMilli(track.first).In(loc), step)) {
-			bucket.NewTrackListens++
-		}
-	})
+	phases, hooks, err := s.story.HooksAndSummaryObserved(
+		s.ctx, s.opts, timeOrZero(p.Start), timeOrZero(p.End), hookStep, limit,
+		func(at, trackID int64, artistID sql.NullInt64) {
+			local := time.UnixMilli(at).In(loc)
+			month := listeningstory.DateMonth(local.Year(), local.Month())
+			track := record(tracks, trackID, artistID.Int64, at, month)
+			if artistID.Valid {
+				record(artists, artistID.Int64, trackID, at, month)
+			}
+			if at < p.firstMS || at > p.lastMS {
+				return
+			}
+			out.Listens++
+			day := s.stepDay(local, step)
+			bucket := steps[day]
+			if bucket == nil {
+				bucket = &v1.DiscoveryStep{Date: day.String()}
+				steps[day] = bucket
+			}
+			bucket.Listens++
+			if at == track.first {
+				track.firstStep = day
+			}
+			if track.first >= p.firstMS && day == track.firstStep {
+				bucket.NewTrackListens++
+			}
+		})
 	if err != nil {
-		return nil, err
+		return nil, listeningstory.HookSummary{}, nil, err
 	}
+
+	trackIDs, err := s.q.StatsSpotifyIDs(s.ctx, "song", slices.Collect(maps.Keys(tracks)))
+	if err != nil {
+		return nil, listeningstory.HookSummary{}, nil, err
+	}
+	artistIDs, err := s.q.StatsSpotifyIDs(s.ctx, "artist", slices.Collect(maps.Keys(artists)))
+	if err != nil {
+		return nil, listeningstory.HookSummary{}, nil, err
+	}
+	resolveDiscoveryIDs(tracks, trackIDs, artistIDs)
+	resolveDiscoveryIDs(artists, artistIDs, trackIDs)
 
 	var known, newTracks, newArtists, keptTracks, keptArtists, comebacks, stuck []*discoveryRecord
 	for _, track := range tracks {
@@ -193,18 +209,18 @@ func (s snapshot) discoveries(p period, step readstats.BucketSize, limit int) (*
 		if group.byLate {
 			groupLimit = min(20, limit)
 		}
-		*group.dest, err = s.discoveryList(group.rows, group.kind, groupLimit, group.byLate, group.comeback, group.withTrack)
+		*group.dest, err = s.discoveryList(group.rows, group.kind, groupLimit, group.byLate, group.comeback, group.withTrack, trackIDs)
 		if err != nil {
-			return nil, err
+			return nil, listeningstory.HookSummary{}, nil, err
 		}
 	}
 	for _, day := range slices.Sorted(maps.Keys(steps)) {
 		out.Steps = append(out.Steps, steps[day])
 	}
-	return out, nil
+	return phases, hooks, out, nil
 }
 
-func (s snapshot) discoveryList(rows []*discoveryRecord, kind readstats.ItemKind, limit int, byLate, comeback, withTrack bool) ([]*v1.DiscoveryItem, error) {
+func (s snapshot) discoveryList(rows []*discoveryRecord, kind readstats.ItemKind, limit int, byLate, comeback, withTrack bool, trackIDs map[int64]string) ([]*v1.DiscoveryItem, error) {
 	slices.SortFunc(rows, func(a, b *discoveryRecord) int {
 		x, y := a.inPeriod, b.inPeriod
 		if byLate {
@@ -225,7 +241,7 @@ func (s snapshot) discoveryList(rows []*discoveryRecord, kind readstats.ItemKind
 			Item: item, FirstPlayedAt: timestamp(row.first), ActiveMonths: uint32(row.months), LaterListens: uint64(row.late),
 		}
 		if withTrack {
-			result.FirstTrack, err = s.rank(readstats.Song, row.firstRelated, stats.Counts{})
+			result.FirstTrack, err = s.rank(readstats.Song, trackIDs[row.firstRelated], stats.Counts{})
 			if err != nil {
 				return nil, err
 			}
@@ -236,4 +252,15 @@ func (s snapshot) discoveryList(rows []*discoveryRecord, kind readstats.ItemKind
 		out = append(out, result)
 	}
 	return out, nil
+}
+
+func resolveDiscoveryIDs(records map[int64]*discoveryRecord, ids, relatedIDs map[int64]string) {
+	for key, record := range records {
+		record.id = ids[key]
+		for _, related := range record.tiedRelated {
+			if relatedIDs[related] < relatedIDs[record.firstRelated] {
+				record.firstRelated = related
+			}
+		}
+	}
 }

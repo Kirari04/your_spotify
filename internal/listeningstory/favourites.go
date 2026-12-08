@@ -180,20 +180,11 @@ type monthlyItem struct {
 
 func monthlyItems(ctx context.Context, q *storedb.Queries, userID int64, loc *time.Location) (tracks, artists map[string]*monthlyItem, err error) {
 	tracks, artists = make(map[string]*monthlyItem), make(map[string]*monthlyItem)
-	add := func(items map[string]*monthlyItem, id string, month Month, at int64) {
-		if items[id] == nil {
-			items[id] = &monthlyItem{months: make(map[Month]int64)}
-		}
-		item := items[id]
-		item.total++
-		item.lastMS = at
-		item.months[month]++
-	}
 	err = q.StreamStoryListens(ctx, userID, math.MinInt64, math.MaxInt64, func(row storedb.StoryListenRow) {
 		date := time.UnixMilli(row.PlayedAtMS).In(loc)
 		month := DateMonth(date.Year(), date.Month())
-		add(tracks, row.TrackID, month, row.PlayedAtMS)
-		add(artists, row.ArtistID, month, row.PlayedAtMS)
+		addMonthly(tracks, row.TrackID, month, row.PlayedAtMS)
+		addMonthly(artists, row.ArtistID, month, row.PlayedAtMS)
 	})
 	return
 }
@@ -271,4 +262,14 @@ func (r *Repository) Favorites(ctx context.Context, opts Options, days, limit in
 		return nil
 	})
 	return forgotten, loyalty, err
+}
+
+func addMonthly[K comparable](items map[K]*monthlyItem, id K, month Month, at int64) {
+	if items[id] == nil {
+		items[id] = &monthlyItem{months: make(map[Month]int64)}
+	}
+	item := items[id]
+	item.total++
+	item.lastMS = at
+	item.months[month]++
 }

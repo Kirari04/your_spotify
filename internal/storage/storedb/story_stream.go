@@ -15,8 +15,8 @@ type StoryListenRow struct {
 func (q *Queries) StreamStoryListens(ctx context.Context, userID, firstMS, lastMS int64, yield func(StoryListenRow)) error {
 	const query = `
 SELECT l.played_at_ms, t.spotify_id, COALESCE(a.spotify_id, '')
-FROM listens AS l
-JOIN tracks AS t ON t.id = l.track_id
+FROM listens AS l INDEXED BY listens_visible_history
+CROSS JOIN tracks AS t ON t.id = l.track_id
 LEFT JOIN artists AS a ON a.id = l.primary_artist_id
 WHERE l.user_id = ? AND l.removed = FALSE AND l.artist_blacklisted = FALSE AND l.legacy_hidden = FALSE
   AND l.played_at_ms BETWEEN ? AND ?
@@ -26,8 +26,8 @@ ORDER BY l.played_at_ms, l.id`
 		return err
 	}
 	defer rows.Close()
+	var row StoryListenRow
 	for rows.Next() {
-		var row StoryListenRow
 		if err := rows.Scan(&row.PlayedAtMS, &row.TrackID, &row.ArtistID); err != nil {
 			return err
 		}
@@ -37,12 +37,11 @@ ORDER BY l.played_at_ms, l.id`
 }
 
 // StreamStoryArtistCredits reads one row per recorded credit on a visible listen.
-func (q *Queries) StreamStoryArtistCredits(ctx context.Context, userID int64, yield func(int64, string)) error {
+func (q *Queries) StreamStoryArtistCredits(ctx context.Context, userID int64, yield func(int64, int64)) error {
 	const query = `
-SELECT l.played_at_ms, a.spotify_id
-FROM listens AS l
-JOIN listen_artists AS c ON c.listen_id = l.id
-JOIN artists AS a ON a.id = c.artist_id
+SELECT l.played_at_ms, c.artist_id
+FROM listens AS l INDEXED BY listens_visible_history
+CROSS JOIN listen_artists AS c ON c.listen_id = l.id
 WHERE l.user_id = ? AND l.removed = FALSE AND l.artist_blacklisted = FALSE AND l.legacy_hidden = FALSE
 ORDER BY l.played_at_ms, l.id, c.position`
 	rows, err := q.db.QueryContext(ctx, query, userID)
@@ -50,9 +49,8 @@ ORDER BY l.played_at_ms, l.id, c.position`
 		return err
 	}
 	defer rows.Close()
+	var at, artist int64
 	for rows.Next() {
-		var at int64
-		var artist string
 		if err := rows.Scan(&at, &artist); err != nil {
 			return err
 		}

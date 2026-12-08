@@ -179,6 +179,7 @@ func (p AnnualPeriod) bounds() (int64, int64) {
 func recapOverview(ctx context.Context, q *storedb.Queries, userID int64, period AnnualPeriod) (stats.ListeningOverview, error) {
 	first, last := period.bounds()
 	var scanErr error
+	missingArtist := false
 	keys := make(map[int64]string)
 	key := func(id int64) string {
 		if id == 0 {
@@ -193,6 +194,7 @@ func recapOverview(ctx context.Context, q *storedb.Queries, userID int64, period
 	}
 	listens := iter.Seq[stats.Listen](func(yield func(stats.Listen) bool) {
 		scanErr = q.StreamVisibleStatsListens(ctx, userID, first, last, func(row storedb.StatsListenRow) bool {
+			missingArtist = missingArtist || !row.PrimaryArtistID.Valid
 			return yield(stats.Listen{
 				PlayedAt: time.UnixMilli(row.PlayedAtMS), DurationMS: row.DurationMS,
 				TrackID: key(row.TrackID), AlbumID: key(row.AlbumID.Int64), PrimaryArtistID: key(row.PrimaryArtistID.Int64),
@@ -200,6 +202,9 @@ func recapOverview(ctx context.Context, q *storedb.Queries, userID int64, period
 		})
 	})
 	overview := stats.SummarizeListeningSeq(listens, period.Start.Location(), period.End)
+	if missingArtist {
+		overview.DistinctArtists--
+	}
 	return overview, scanErr
 }
 

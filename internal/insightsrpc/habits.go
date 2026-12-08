@@ -3,9 +3,7 @@ package insightsrpc
 import (
 	"cmp"
 	"context"
-	"iter"
 	"maps"
-	"math"
 	"slices"
 	"time"
 
@@ -24,40 +22,12 @@ func (svc *Service) GetHabits(ctx context.Context, req *v1.GetHabitsRequest) (*v
 		if err != nil {
 			return nil, err
 		}
-		step, err := stepFor(req.GetStep(), v1.InsightStep_INSIGHT_STEP_MONTH)
+		step, err := s.stepFor(p, req.GetStep(), v1.InsightStep_INSIGHT_STEP_MONTH)
 		if err != nil {
 			return nil, err
 		}
 		loc := s.opts.Now.Location()
 		limit := limitFor(req.GetLimit())
-		options := readstats.OverviewOptions{Size: readstats.Day, Now: s.opts.Now, InstanceTimezone: loc, SessionLimit: min(50, limit)}
-		data, err := s.stats.Overview(s.ctx, s.scope(p), options)
-		if err != nil {
-			return nil, err
-		}
-		usual := data
-		all, err := periodFor(&v1.ListeningPeriod{Start: timestamppb.New(time.Unix(0, 0)), End: timestamppb.New(s.opts.Now)})
-		if err != nil {
-			return nil, err
-		}
-		if p.firstMS != all.firstMS || p.lastMS != all.lastMS {
-			options.SessionLimit = 0
-			usual, err = s.stats.Overview(s.ctx, s.scope(all), options)
-			if err != nil {
-				return nil, err
-			}
-		}
-		weekStart := (int(s.settings.WeekStartsOn)+6)%7 + 1
-		out := &v1.GetHabitsResponse{
-			Overview: overview(data.ListeningOverview, data.Timezone), Usual: overview(usual.ListeningOverview, usual.Timezone),
-			WeekStartsOn:         uint32(weekStart),
-			PlaysPerListenedHour: data.Clump, UsualPlaysPerListenedHour: usual.Clump,
-			LongestStreak: formatStreak(data.Streaks.Longest),
-		}
-		out.Sessions, err = s.sessionPreviews(p, data.Sessions)
-		if err != nil {
-			return nil, err
-		}
 		parts := [4]struct {
 			total   stats.Counts
 			tracks  map[int64]stats.Counts
@@ -72,12 +42,18 @@ func (svc *Service) GetHabits(ctx context.Context, req *v1.GetHabitsRequest) (*v
 			plays           uint64
 		}
 		buckets := make(map[stats.Day]*variety)
-		err = s.q.StreamVisibleStatsListens(s.ctx, s.opts.UserID, p.firstMS, p.lastMS, func(row storedb.StatsListenRow) bool {
+		options := readstats.OverviewOptions{
+			Size: readstats.Day, Now: s.opts.Now, InstanceTimezone: loc,
+			SessionLimit: min(50, limit), CountCreditedOnly: true,
+		}
+		options.Observe = func(row storedb.StatsListenRow) {
 			local := time.UnixMilli(row.PlayedAtMS).In(loc)
 			part := &parts[dayPart(local.Hour())-1]
 			part.total = addPlay(part.total, row.DurationMS)
 			addRank(part.tracks, row.TrackID, row.DurationMS)
-			addRank(part.artists, row.PrimaryArtistID.Int64, row.DurationMS)
+			if row.PrimaryArtistID.Valid {
+				addRank(part.artists, row.PrimaryArtistID.Int64, row.DurationMS)
+			}
 
 			day := s.stepDay(local, step)
 			bucket := buckets[day]
@@ -87,9 +63,41 @@ func (svc *Service) GetHabits(ctx context.Context, req *v1.GetHabitsRequest) (*v
 			}
 			bucket.plays++
 			bucket.tracks[row.TrackID] = struct{}{}
-			bucket.artists[row.PrimaryArtistID.Int64] = struct{}{}
-			return true
-		})
+			if row.PrimaryArtistID.Valid {
+				bucket.artists[row.PrimaryArtistID.Int64] = struct{}{}
+			}
+		}
+		data, err := s.stats.Overview(s.ctx, s.scope(p), options)
+		if err != nil {
+			return nil, err
+		}
+		usual := data
+		all, err := periodFor(&v1.ListeningPeriod{Start: timestamppb.New(time.Unix(0, 0)), End: timestamppb.New(s.opts.Now)})
+		if err != nil {
+			return nil, err
+		}
+		history, err := s.stats.VisibleDateRange(s.ctx, readstats.Scope{UserID: s.opts.UserID})
+		if err != nil {
+			return nil, err
+		}
+		if history != nil && (max(p.firstMS, history.First.UnixMilli()) != max(all.firstMS, history.First.UnixMilli()) ||
+			min(p.lastMS, history.Last.UnixMilli()) != min(all.lastMS, history.Last.UnixMilli())) {
+			options.Observe = nil
+			options.SessionLimit = 0
+			usual, err = s.stats.Overview(s.ctx, s.scope(all), options)
+			if err != nil {
+				return nil, err
+			}
+		}
+		weekStart := (int(s.settings.WeekStartsOn)+6)%7 + 1
+		out := &v1.GetHabitsResponse{
+			Overview: overview(data.ListeningOverview, data.Timezone), Usual: overview(usual.ListeningOverview, usual.Timezone),
+			WeekStartsOn:         uint32(weekStart),
+			PlaysPerListenedHour: data.Clump, UsualPlaysPerListenedHour: usual.Clump,
+			LongestStreak: formatStreak(data.Streaks.Longest),
+			TrendStep:     trendStep(step),
+		}
+		out.Sessions, err = s.sessionPreviews(p, data.Sessions)
 		if err != nil {
 			return nil, err
 		}
@@ -119,27 +127,15 @@ func (svc *Service) GetHabits(ctx context.Context, req *v1.GetHabitsRequest) (*v
 		if err != nil {
 			return nil, err
 		}
-		hooks, err := s.story.HookSummary(s.ctx, s.opts, timeOrZero(p.Start), timeOrZero(p.End), hookStep)
+		hooks, newTracks, newArtists, err := s.story.HookSummaryAndFirstPlays(
+			s.ctx, s.opts, timeOrZero(p.Start), timeOrZero(p.End), hookStep, p.firstMS, p.lastMS,
+		)
 		if err != nil {
 			return nil, err
 		}
 		out.Hooks = hookSummary(hooks)
-		var scanErr error
-		listens := iter.Seq[stats.Listen](func(yield func(stats.Listen) bool) {
-			scanErr = s.q.StreamStoryListens(s.ctx, s.opts.UserID, math.MinInt64, p.lastMS, func(row storedb.StoryListenRow) {
-				yield(stats.Listen{PlayedAt: time.UnixMilli(row.PlayedAtMS), TrackID: row.TrackID, PrimaryArtistID: row.ArtistID})
-			})
-		})
-		start, end := timeOrZero(p.Start), timeOrZero(p.End)
-		if p.Start == nil {
-			start = time.Time{}
-		}
-		if p.End == nil {
-			end = time.UnixMilli(253402300800000)
-		}
-		discoveries := stats.DiscoveriesSeq(listens, start, end, 0)
-		out.NewTracks, out.NewArtists = uint64(discoveries.NewTracks), uint64(discoveries.NewArtists)
-		return out, scanErr
+		out.NewTracks, out.NewArtists = newTracks, newArtists
+		return out, nil
 	})
 }
 

@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"iter"
 	"maps"
 	"slices"
 	"strconv"
@@ -39,13 +40,30 @@ type Taste struct {
 // SummarizeTaste combines track aggregates and returns release years in
 // ascending order. Equal top-track play counts use the lower track ID.
 func SummarizeTaste(rows []TasteRow) Taste {
+	result, _ := SummarizeTasteSteps(func(yield func(Day, TasteRow) bool) {
+		for _, row := range rows {
+			if !yield(0, row) {
+				return
+			}
+		}
+	})
+	return result
+}
+
+// SummarizeTasteSteps accumulates the overall taste and per-step release-year
+// counts in one pass. Only the overall summary needs a top track per year.
+func SummarizeTasteSteps(rows iter.Seq2[Day, TasteRow]) (Taste, map[Day][]ReleaseYear) {
 	type yearGroup struct {
 		Counts
 		tracks map[string]int64
 	}
 	years := make(map[int]yearGroup)
 	result := Taste{AlbumTypes: make(map[string]int64)}
-	for _, row := range rows {
+	steps := make(map[Day]map[int]Counts)
+	for day, row := range rows {
+		if steps[day] == nil {
+			steps[day] = make(map[int]Counts)
+		}
 		if year := releaseYear(row.ReleaseDate); year > 1900 {
 			age := row.PlayedYear - year
 			if age == 0 || age == 1 {
@@ -60,6 +78,7 @@ func SummarizeTaste(rows []TasteRow) Taste {
 			group.Counts = group.Counts.add(row.Counts)
 			group.tracks[row.TrackID] += row.Plays
 			years[year] = group
+			steps[day][year] = steps[day][year].add(row.Counts)
 		}
 
 		albumType := row.AlbumType
@@ -90,7 +109,15 @@ func SummarizeTaste(rows []TasteRow) Taste {
 		}
 		result.Years = append(result.Years, out)
 	}
-	return result
+	byDay := make(map[Day][]ReleaseYear, len(steps))
+	for day, counts := range steps {
+		list := make([]ReleaseYear, 0, len(counts))
+		for _, year := range slices.Sorted(maps.Keys(counts)) {
+			list = append(list, ReleaseYear{Year: year, Counts: counts[year]})
+		}
+		byDay[day] = list
+	}
+	return result, byDay
 }
 
 func releaseYear(date string) int {

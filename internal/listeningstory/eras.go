@@ -3,8 +3,10 @@ package listeningstory
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"time"
@@ -132,41 +134,50 @@ func (r *Repository) Eras(ctx context.Context, opts Options) (ErasResult, error)
 		if err != nil || len(totals) == 0 {
 			return err
 		}
-		genres, err := artistGenres(ctx, q, opts.UserID)
-		if err != nil {
-			return err
-		}
-		out.First, out.Last = &first, &last
-		artistMonths := make([]EraMonth, 0, last-first+1)
-		genreMonths := make([]EraMonth, 0, last-first+1)
-		for month := first; month <= last; month++ {
-			artistMonths = append(artistMonths, EraMonth{month, totals[month], artists[month]})
-			genreCounts := make(map[string]int64)
-			for id, plays := range artists[month] {
-				if genre := genres[id]; genre != "" {
-					genreCounts[genre] += plays
-				}
-			}
-			genreMonths = append(genreMonths, EraMonth{month, totals[month], genreCounts})
-		}
-		for _, era := range FindEras(genreMonths, 0.05) {
-			counts := make(map[string]int64)
-			for month := era.From; month <= era.To; month++ {
-				for id, plays := range artists[month] {
-					if genres[id] == era.Key {
-						counts[id] += plays
-					}
-				}
-			}
-			out.Genres = append(out.Genres, GenreEra{era, topIDs(counts, 3)})
-		}
-		out.Artists, err = artistEraTracks(ctx, q, opts.UserID, c.loc, FindEras(artistMonths, 0.03))
+		out, err = erasOf(ctx, q, opts.UserID, c.loc, first, last, totals, artists)
 		return err
 	})
 	if err != nil {
 		return ErasResult{}, err
 	}
 	return out, nil
+}
+
+func erasOf(ctx context.Context, q *storedb.Queries, userID int64, loc *time.Location, first, last Month, totals map[Month]int64, artists map[Month]map[string]int64) (ErasResult, error) {
+	if len(totals) == 0 {
+		return ErasResult{}, nil
+	}
+	var out ErasResult
+	genres, err := artistGenres(ctx, q, userID)
+	if err != nil {
+		return ErasResult{}, err
+	}
+	out.First, out.Last = &first, &last
+	artistMonths := make([]EraMonth, 0, last-first+1)
+	genreMonths := make([]EraMonth, 0, last-first+1)
+	for month := first; month <= last; month++ {
+		artistMonths = append(artistMonths, EraMonth{month, totals[month], artists[month]})
+		genreCounts := make(map[string]int64)
+		for id, plays := range artists[month] {
+			if genre := genres[id]; genre != "" {
+				genreCounts[genre] += plays
+			}
+		}
+		genreMonths = append(genreMonths, EraMonth{month, totals[month], genreCounts})
+	}
+	for _, era := range FindEras(genreMonths, 0.05) {
+		counts := make(map[string]int64)
+		for month := era.From; month <= era.To; month++ {
+			for id, plays := range artists[month] {
+				if genres[id] == era.Key {
+					counts[id] += plays
+				}
+			}
+		}
+		out.Genres = append(out.Genres, GenreEra{era, topIDs(counts, 3)})
+	}
+	out.Artists, err = artistEraTracks(ctx, q, userID, loc, FindEras(artistMonths, 0.03))
+	return out, err
 }
 
 func artistGenres(ctx context.Context, q *storedb.Queries, userID int64) (map[string]string, error) {
@@ -194,21 +205,25 @@ func artistEraTracks(ctx context.Context, q *storedb.Queries, userID int64, loc 
 		return nil, nil
 	}
 	type key struct {
-		id    string
+		id    int64
 		month Month
 	}
 	index := make(map[key]int)
-	tracks := make([]map[string]int64, len(eras))
+	tracks := make([]map[int64]int64, len(eras))
 	for i, era := range eras {
-		tracks[i] = make(map[string]int64)
+		artist, err := q.GetArtistBySpotifyID(ctx, era.Key)
+		if err != nil {
+			return nil, err
+		}
+		tracks[i] = make(map[int64]int64)
 		for month := era.From; month <= era.To; month++ {
-			index[key{era.Key, month}] = i
+			index[key{artist.ID, month}] = i
 		}
 	}
-	err := q.StreamStoryListens(ctx, userID, math.MinInt64, math.MaxInt64, func(row storedb.StoryListenRow) {
-		local := time.UnixMilli(row.PlayedAtMS).In(loc)
-		if i, ok := index[key{row.ArtistID, DateMonth(local.Year(), local.Month())}]; ok {
-			tracks[i][row.TrackID]++
+	err := q.StreamVisibleStoryKeys(ctx, userID, math.MinInt64, math.MaxInt64, func(at, track int64, artist sql.NullInt64) {
+		local := time.UnixMilli(at).In(loc)
+		if i, ok := index[key{artist.Int64, DateMonth(local.Year(), local.Month())}]; artist.Valid && ok {
+			tracks[i][track]++
 		}
 	})
 	if err != nil {
@@ -216,7 +231,23 @@ func artistEraTracks(ctx context.Context, q *storedb.Queries, userID int64, loc 
 	}
 	out := make([]ArtistEra, 0, len(eras))
 	for i, era := range eras {
-		out = append(out, ArtistEra{era, topIDs(tracks[i], 1)[0]})
+		var winners []int64
+		var highest int64
+		for id, plays := range tracks[i] {
+			if plays > highest {
+				highest = plays
+				winners = winners[:0]
+			}
+			if plays == highest {
+				winners = append(winners, id)
+			}
+		}
+		ids, err := q.StatsSpotifyIDs(ctx, "song", winners)
+		if err != nil {
+			return nil, err
+		}
+		top := slices.MinFunc(slices.Collect(maps.Values(ids)), compareIDs)
+		out = append(out, ArtistEra{era, top})
 	}
 	return out, nil
 }

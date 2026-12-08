@@ -150,6 +150,10 @@ func hooksPerYear(phases []ListedPhase, limit int) []YearHooks {
 }
 
 func (r *Repository) listPhases(ctx context.Context, opts Options, start, end time.Time, artist, hooksOnly bool) ([]ListedPhase, error) {
+	return r.listPhasesAndObserve(ctx, opts, start, end, artist, hooksOnly, nil)
+}
+
+func (r *Repository) listPhasesAndObserve(ctx context.Context, opts Options, start, end time.Time, artist, hooksOnly bool, observe func(int64, int64, sql.NullInt64)) ([]ListedPhase, error) {
 	if !start.IsZero() && !end.IsZero() && !start.Before(end) {
 		return nil, ErrInvalidQuery
 	}
@@ -157,11 +161,13 @@ func (r *Repository) listPhases(ctx context.Context, opts Options, start, end ti
 	err := r.read(ctx, opts, func(q *storedb.Queries, c calendar) error {
 		today := stats.LocalDay(c.now, c.loc)
 		first, last := stats.PeriodDays(start, end, c.loc)
-		items, all, err := phaseItems(ctx, q, opts.UserID, c.loc, artist)
+		items, all, err := phaseItems(ctx, q, opts.UserID, c.loc, artist, observe)
 		if err != nil {
 			return err
 		}
 		listening := ListeningOf(all, today, c.weekStart)
+		var scratch phaseScratch
+		var keys []int64
 		for id, item := range items {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -172,9 +178,9 @@ func (r *Repository) listPhases(ctx context.Context, opts Options, start, end ti
 
 			var phases *ItemPhases
 			if artist {
-				phases = FindDives(item.sortedDays(), listening, today, c.weekStart)
+				phases = scratch.phasesOf(item.sortedDays(), today, c.weekStart, &listening)
 			} else {
-				phases = FindPhases(item.sortedDays(), today, c.weekStart)
+				phases = scratch.phasesOf(item.sortedDays(), today, c.weekStart, nil)
 			}
 			for _, phase := range phases.Phases {
 				if phase.Kind == Again || (hooksOnly && phase.Kind != Hook) {
@@ -183,7 +189,21 @@ func (r *Repository) listPhases(ctx context.Context, opts Options, start, end ti
 				if (!start.IsZero() && phase.Start < first) || (!end.IsZero() && phase.Start > last) {
 					continue
 				}
-				out = append(out, ListedPhase{phase, id, phases.KnownDays, phases.YearLater})
+				out = append(out, ListedPhase{phase, "", phases.KnownDays, phases.YearLater})
+				keys = append(keys, id)
+			}
+		}
+		kind := "song"
+		if artist {
+			kind = "artist"
+		}
+		if len(keys) > 0 {
+			ids, err := q.StatsSpotifyIDs(ctx, kind, keys)
+			if err != nil {
+				return err
+			}
+			for i, key := range keys {
+				out[i].ID = ids[key]
 			}
 		}
 		return nil
@@ -214,21 +234,27 @@ func (item *dailyItem) add(day stats.Day) {
 func (item *dailyItem) sortedDays() []DayPlays {
 	// Some historical timezone transitions can move the clock backwards
 	// across midnight. A UTC-sorted cursor may then revisit a civil date.
-	slices.SortFunc(item.days, func(a, b DayPlays) int { return cmp.Compare(a.Day, b.Day) })
+	compare := func(a, b DayPlays) int { return cmp.Compare(a.Day, b.Day) }
+	if !slices.IsSortedFunc(item.days, compare) {
+		slices.SortFunc(item.days, compare)
+	}
 	return item.days
 }
 
-func phaseItems(ctx context.Context, q *storedb.Queries, userID int64, loc *time.Location, artist bool) (map[string]*dailyItem, []DayPlays, error) {
-	items := make(map[string]*dailyItem)
-	add := func(at int64, id string) {
+func phaseItems(ctx context.Context, q *storedb.Queries, userID int64, loc *time.Location, artist bool, observe func(int64, int64, sql.NullInt64)) (map[int64]*dailyItem, []DayPlays, error) {
+	items := make(map[int64]*dailyItem)
+	add := func(at, id int64) {
 		if items[id] == nil {
 			items[id] = new(dailyItem)
 		}
 		items[id].add(stats.LocalDay(time.UnixMilli(at), loc))
 	}
 	if !artist {
-		err := q.StreamStoryListens(ctx, userID, math.MinInt64, math.MaxInt64, func(row storedb.StoryListenRow) {
-			add(row.PlayedAtMS, row.TrackID)
+		err := q.StreamVisibleStoryKeys(ctx, userID, math.MinInt64, math.MaxInt64, func(at, track int64, artist sql.NullInt64) {
+			add(at, track)
+			if observe != nil {
+				observe(at, track, artist)
+			}
 		})
 		return items, nil, err
 	}
@@ -243,9 +269,8 @@ func phaseItems(ctx context.Context, q *storedb.Queries, userID int64, loc *time
 
 func visibleDays(ctx context.Context, q *storedb.Queries, userID int64, loc *time.Location) ([]DayPlays, error) {
 	var all dailyItem
-	err := q.StreamVisibleStatsListens(ctx, userID, math.MinInt64, math.MaxInt64, func(row storedb.StatsListenRow) bool {
-		all.add(stats.LocalDay(time.UnixMilli(row.PlayedAtMS), loc))
-		return true
+	err := q.StreamVisiblePlayTimes(ctx, userID, func(at int64) {
+		all.add(stats.LocalDay(time.UnixMilli(at), loc))
 	})
 	return all.days, err
 }
@@ -322,12 +347,48 @@ func (r *Repository) StoryHooks(ctx context.Context, opts Options, limit int) ([
 
 // HooksAndSummary reuses a single song-phase pass for the ranked and aggregate views.
 func (r *Repository) HooksAndSummary(ctx context.Context, opts Options, start, end time.Time, step SummaryStep, limit int) ([]ListedPhase, HookSummary, error) {
+	return r.HooksAndSummaryObserved(ctx, opts, start, end, step, limit, nil)
+}
+
+// HooksAndSummaryObserved lets the caller aggregate other insights from the
+// chronological history used for song phases.
+func (r *Repository) HooksAndSummaryObserved(ctx context.Context, opts Options, start, end time.Time, step SummaryStep, limit int, observe func(int64, int64, sql.NullInt64)) ([]ListedPhase, HookSummary, error) {
 	if limit <= 0 || (step != ByMonth && step != ByYear) {
 		return nil, HookSummary{}, ErrInvalidQuery
 	}
-	phases, err := r.listPhases(ctx, opts, start, end, false, false)
+	phases, err := r.listPhasesAndObserve(ctx, opts, start, end, false, false, observe)
 	if err != nil {
 		return nil, HookSummary{}, err
 	}
 	return phases[:min(limit, len(phases))], summarizeHooks(phases, step), nil
+}
+
+// HookSummaryAndFirstPlays counts discoveries during the chronological hook scan.
+func (r *Repository) HookSummaryAndFirstPlays(ctx context.Context, opts Options, start, end time.Time, step SummaryStep, firstMS, lastMS int64) (HookSummary, uint64, uint64, error) {
+	if step != ByMonth && step != ByYear {
+		return HookSummary{}, 0, 0, ErrInvalidQuery
+	}
+	tracks, artists := make(map[int64]struct{}), make(map[int64]struct{})
+	var newTracks, newArtists uint64
+	count := func(seen map[int64]struct{}, id int64, inPeriod bool, target *uint64) {
+		if _, ok := seen[id]; !ok {
+			seen[id] = struct{}{}
+			if inPeriod {
+				(*target)++
+			}
+		}
+	}
+	phases, err := r.listPhasesAndObserve(ctx, opts, start, end, false, false, func(at, track int64, artist sql.NullInt64) {
+		if at <= lastMS {
+			inPeriod := at >= firstMS
+			count(tracks, track, inPeriod, &newTracks)
+			if artist.Valid {
+				count(artists, artist.Int64, inPeriod, &newArtists)
+			}
+		}
+	})
+	if err != nil {
+		return HookSummary{}, 0, 0, err
+	}
+	return summarizeHooks(phases, step), newTracks, newArtists, nil
 }

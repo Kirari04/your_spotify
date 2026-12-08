@@ -81,14 +81,11 @@ func (svc *Service) GetRecap(ctx context.Context, req *v1.GetRecapRequest) (*v1.
 		if err != nil {
 			return nil, err
 		}
-		out.Discoveries, err = s.discoveries(p, readstats.Month, limit)
+		tracks, _, discoveries, err := s.discoveriesAndHooks(p, readstats.Month, listeningstory.ByYear, limit)
 		if err != nil {
 			return nil, err
 		}
-		tracks, err := s.story.HookedSongs(s.ctx, s.opts, window.Current.Start, window.Current.End, limit, false)
-		if err != nil {
-			return nil, err
-		}
+		out.Discoveries = discoveries
 		out.TrackPhases, err = s.phases(tracks, readstats.Song)
 		if err != nil {
 			return nil, err

@@ -29,10 +29,12 @@ const (
 const DefaultSessionGap = 10 * time.Minute
 
 type OverviewOptions struct {
-	Size             BucketSize // Defaults to Day.
-	InstanceTimezone *time.Location
-	Now              time.Time // Defaults to the current time.
-	SessionLimit     int       // Include summaries of the longest sessions when positive.
+	Size              BucketSize // Defaults to Day.
+	InstanceTimezone  *time.Location
+	Now               time.Time                    // Defaults to the current time.
+	SessionLimit      int                          // Include summaries of the longest sessions when positive.
+	Observe           func(storedb.StatsListenRow) // Optional consumer of the same visible rows.
+	CountCreditedOnly bool                         // Exclude missing primary artists from the distinct artist count.
 }
 
 // TimeBucket uses a civil date and wall-clock hour in the selected timezone.
@@ -109,11 +111,17 @@ func (r *Repository) Overview(ctx context.Context, scope Scope, options Overview
 		out.Timezone = loc.String()
 		buckets := make(map[bucketKey]stats.Counts)
 		var scanErr error
-		listens := streamListens(ctx, q, scope.UserID, b, true, &scanErr)
+		listens := streamListens(ctx, q, scope.UserID, b, true, options.Observe, &scanErr)
 		sessions := stats.NewSessionRanking(DefaultSessionGap, options.SessionLimit)
+		missingArtist := false
 		out.ListeningOverview = stats.SummarizeListeningSeq(func(yield func(stats.Listen) bool) {
 			for listen := range listens {
-				sessions.Add(listen)
+				if options.CountCreditedOnly && listen.PrimaryArtistID == "" {
+					missingArtist = true
+				}
+				if options.SessionLimit > 0 {
+					sessions.Add(listen)
+				}
 				if options.Size == Hour {
 					addBucket(buckets, options.Size.key(listen.PlayedAt.In(loc), 0),
 						stats.Counts{Plays: 1, DurationMS: listen.DurationMS})
@@ -125,6 +133,9 @@ func (r *Repository) Overview(ctx context.Context, scope Scope, options Overview
 		}, loc, asOf)
 		if scanErr != nil {
 			return fmt.Errorf("stream overview listens: %w", scanErr)
+		}
+		if missingArtist {
+			out.DistinctArtists--
 		}
 		out.Sessions = sessions.Finish()
 		if options.Size != Hour {
@@ -167,7 +178,7 @@ func addBucket(buckets map[bucketKey]stats.Counts, key bucketKey, amount stats.C
 
 // streamListens uses compact database keys as opaque identity strings for the
 // overview. Session ranking only needs timestamps and durations.
-func streamListens(ctx context.Context, q *storedb.Queries, userID int64, b bounds, withIdentity bool, scanErr *error) iter.Seq[stats.Listen] {
+func streamListens(ctx context.Context, q *storedb.Queries, userID int64, b bounds, withIdentity bool, observe func(storedb.StatsListenRow), scanErr *error) iter.Seq[stats.Listen] {
 	return func(yield func(stats.Listen) bool) {
 		keys := make(map[int64]string)
 		key := func(id int64) string {
@@ -179,6 +190,9 @@ func streamListens(ctx context.Context, q *storedb.Queries, userID int64, b boun
 			return value
 		}
 		*scanErr = q.StreamVisibleStatsListens(ctx, userID, b.firstMS, b.lastMS, func(row storedb.StatsListenRow) bool {
+			if observe != nil {
+				observe(row)
+			}
 			listen := stats.Listen{PlayedAt: time.UnixMilli(row.PlayedAtMS).UTC(), DurationMS: row.DurationMS}
 			if withIdentity {
 				listen.TrackID = key(row.TrackID)
@@ -216,7 +230,7 @@ func (r *Repository) Sessions(ctx context.Context, scope Scope, maxGap time.Dura
 	var out []Session
 	err = r.readStats(ctx, func(q *storedb.Queries) error {
 		var scanErr error
-		ranked := stats.LongestSessionsSeq(streamListens(ctx, q, scope.UserID, b, false, &scanErr), maxGap, limit)
+		ranked := stats.LongestSessionsSeq(streamListens(ctx, q, scope.UserID, b, false, nil, &scanErr), maxGap, limit)
 		if scanErr != nil {
 			return fmt.Errorf("stream session listens: %w", scanErr)
 		}

@@ -20,7 +20,7 @@ func (svc *Service) GetTaste(ctx context.Context, req *v1.GetTasteRequest) (*v1.
 		if err != nil {
 			return nil, err
 		}
-		step, err := stepFor(req.GetStep(), v1.InsightStep_INSIGHT_STEP_YEAR)
+		step, err := s.stepFor(p, req.GetStep(), v1.InsightStep_INSIGHT_STEP_YEAR)
 		if err != nil {
 			return nil, err
 		}
@@ -28,7 +28,7 @@ func (svc *Service) GetTaste(ctx context.Context, req *v1.GetTasteRequest) (*v1.
 		if err != nil {
 			return nil, err
 		}
-		return &v1.GetTasteResponse{Taste: taste, Timezone: s.opts.Now.Location().String()}, nil
+		return &v1.GetTasteResponse{Taste: taste, Timezone: s.opts.Now.Location().String(), TrendStep: trendStep(step)}, nil
 	})
 }
 
@@ -53,10 +53,15 @@ func (s snapshot) taste(p period, step readstats.BucketSize, limit int) (*v1.Tas
 	byRecording := make(map[tasteKey]stats.Counts)
 	artistSteps := make(map[stats.Day]map[int64]stats.Counts)
 	artistTotals := make(map[int64]stats.Counts)
+	trackKeys, albumKeys := make(map[int64]struct{}), make(map[int64]struct{})
 	loc := s.opts.Now.Location()
 	err := s.q.StreamVisibleStatsListens(s.ctx, s.opts.UserID, p.firstMS, p.lastMS, func(row storedb.StatsListenRow) bool {
 		local := time.UnixMilli(row.PlayedAtMS).In(loc)
 		day := s.stepDay(local, step)
+		trackKeys[row.TrackID] = struct{}{}
+		if row.AlbumID.Valid {
+			albumKeys[row.AlbumID.Int64] = struct{}{}
+		}
 		key := tasteKey{row.TrackID, row.AlbumID.Int64, day, local.Year()}
 		byRecording[key] = addPlay(byRecording[key], row.DurationMS)
 		if row.PrimaryArtistID.Valid {
@@ -72,40 +77,33 @@ func (s snapshot) taste(p period, step readstats.BucketSize, limit int) (*v1.Tas
 		return nil, err
 	}
 
-	albums := map[int64]albumFacts{0: {}}
-	tracks := make(map[int64]trackFacts)
-	// Metadata is read once per catalog key, after closing the listen cursor.
-	rows := make([]stats.TasteRow, 0, len(byRecording))
-	stepRows := make(map[stats.Day][]stats.TasteRow)
-	for key, counts := range byRecording {
-		track, ok := tracks[key.track]
-		if !ok {
-			row, err := s.q.GetTrack(s.ctx, key.track)
-			if err != nil {
-				return nil, err
-			}
-			var flags struct{ Explicit bool }
-			_ = json.Unmarshal([]byte(row.MetadataJSON), &flags)
-			track = trackFacts{row.SpotifyID, row.DurationMS, flags.Explicit}
-			tracks[key.track] = track
-		}
-		album, ok := albums[key.album]
-		if !ok {
-			row, err := s.q.GetStatsAlbumByID(s.ctx, key.album)
-			if err != nil {
-				return nil, err
-			}
-			_ = json.Unmarshal([]byte(row.MetadataJSON), &album)
-			albums[key.album] = album
-		}
-		row := stats.TasteRow{
-			TrackID: track.id, PlayedYear: key.playedYear, ReleaseDate: album.ReleaseDate, AlbumType: album.Type,
-			Explicit: track.explicit, TrackDurationMS: &track.duration, Counts: counts,
-		}
-		rows = append(rows, row)
-		stepRows[key.day] = append(stepRows[key.day], row)
+	rawTracks, rawAlbums, err := s.q.TasteMetadata(s.ctx, slices.Collect(maps.Keys(trackKeys)), slices.Collect(maps.Keys(albumKeys)))
+	if err != nil {
+		return nil, err
 	}
-	summary := stats.SummarizeTaste(rows)
+	tracks := make(map[int64]trackFacts, len(rawTracks))
+	for key, track := range rawTracks {
+		var flags struct{ Explicit bool }
+		_ = json.Unmarshal([]byte(track.Metadata), &flags)
+		tracks[key] = trackFacts{track.ID, track.DurationMS, flags.Explicit}
+	}
+	albums := make(map[int64]albumFacts, len(rawAlbums))
+	for key, raw := range rawAlbums {
+		var album albumFacts
+		_ = json.Unmarshal([]byte(raw), &album)
+		albums[key] = album
+	}
+	summary, stepYears := stats.SummarizeTasteSteps(func(yield func(stats.Day, stats.TasteRow) bool) {
+		for key, counts := range byRecording {
+			track, album := tracks[key.track], albums[key.album]
+			if !yield(key.day, stats.TasteRow{
+				TrackID: track.id, PlayedYear: key.playedYear, ReleaseDate: album.ReleaseDate, AlbumType: album.Type,
+				Explicit: track.explicit, TrackDurationMS: &track.duration, Counts: counts,
+			}) {
+				return
+			}
+		}
+	})
 	out := &v1.TasteSummary{
 		ExplicitListens: uint64(summary.Explicit), CleanListens: uint64(summary.Clean),
 		FreshListens: uint64(summary.Fresh), NostalgicListens: uint64(summary.Nostalgic),
@@ -136,11 +134,11 @@ func (s snapshot) taste(p period, step readstats.BucketSize, limit int) (*v1.Tas
 	for _, count := range summary.Lengths {
 		out.LengthBucketListens = append(out.LengthBucketListens, uint64(count))
 	}
-	for _, day := range slices.Sorted(maps.Keys(stepRows)) {
+	for _, day := range slices.Sorted(maps.Keys(stepYears)) {
 		group := &v1.TasteStep{Date: day.String()}
-		result := stats.SummarizeTaste(stepRows[day])
-		group.ReleaseYears, _ = s.releaseYears(result.Years, false)
-		if median, ok := stats.MedianReleaseYear(result.Years); ok {
+		years := stepYears[day]
+		group.ReleaseYears, _ = s.releaseYears(years, false)
+		if median, ok := stats.MedianReleaseYear(years); ok {
 			year, _, _ := day.Date()
 			group.MusicalAge = new(int32(stats.MusicalAge(median, year)))
 		}

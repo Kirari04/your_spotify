@@ -18,9 +18,10 @@ import (
 )
 
 const (
-	queryTimeout = 15 * time.Second
-	defaultLimit = 10
-	maxLimit     = 500
+	queryTimeout    = 15 * time.Second
+	defaultLimit    = 10
+	maxLimit        = 500
+	maxInsightReads = 2
 )
 
 type Service struct {
@@ -29,6 +30,7 @@ type Service struct {
 	instanceTimezone *time.Location
 	logger           *slog.Logger
 	now              func() time.Time
+	reads            chan struct{}
 }
 
 var _ yourspotifyv1connect.InsightsServiceHandler = (*Service)(nil)
@@ -37,7 +39,8 @@ func New(db *storage.Store, requireUser func(context.Context) (int64, error), ti
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Service{db: db, requireUser: requireUser, instanceTimezone: timezone, logger: logger, now: time.Now}
+	return &Service{db: db, requireUser: requireUser, instanceTimezone: timezone, logger: logger, now: time.Now,
+		reads: make(chan struct{}, maxInsightReads)}
 }
 
 type snapshot struct {
@@ -59,6 +62,16 @@ func readInsight[T any](ctx context.Context, svc *Service, name string, build fu
 	}
 	if userID <= 0 {
 		return nil, connect.NewError(connect.CodeUnauthenticated, "sign in to continue")
+	}
+	// Wait outside the shared SQLite pool so standard browsing can still read.
+	select {
+	case svc.reads <- struct{}{}:
+		defer func() { <-svc.reads }()
+	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return nil, connect.NewError(connect.CodeCanceled, ctx.Err().Error())
+		}
+		return nil, connect.NewError(connect.CodeDeadlineExceeded, ctx.Err().Error())
 	}
 	var out *T
 	err = svc.db.ReadStats(ctx, func(q *storedb.Queries) error {
@@ -144,22 +157,47 @@ func timeOrZero(at *time.Time) time.Time {
 	return *at
 }
 
-func stepFor(input, fallback v1.InsightStep) (readstats.BucketSize, error) {
+// Keep trend payloads bounded while retaining the whole requested period.
+const maxTrendSteps = 400
+
+func (s snapshot) stepFor(p period, input, fallback v1.InsightStep) (readstats.BucketSize, error) {
 	if input == v1.InsightStep_INSIGHT_STEP_UNSPECIFIED {
 		input = fallback
 	}
+	var step readstats.BucketSize
 	switch input {
-	case v1.InsightStep_INSIGHT_STEP_MONTH:
-		return readstats.Month, nil
-	case v1.InsightStep_INSIGHT_STEP_YEAR:
-		return readstats.Year, nil
 	case v1.InsightStep_INSIGHT_STEP_DAY:
-		return readstats.Day, nil
+		step = readstats.Day
 	case v1.InsightStep_INSIGHT_STEP_WEEK:
-		return readstats.Week, nil
+		step = readstats.Week
+	case v1.InsightStep_INSIGHT_STEP_MONTH:
+		step = readstats.Month
+	case v1.InsightStep_INSIGHT_STEP_YEAR:
+		step = readstats.Year
 	default:
 		return "", invalid("step must be day, week, month, or year")
 	}
+	dates, err := s.stats.VisibleDateRange(s.ctx, s.scope(p))
+	if err != nil || dates == nil {
+		return step, err
+	}
+	loc := s.opts.Now.Location()
+	first, last := dates.First.In(loc), dates.Last.In(loc)
+	// Pad for historical offset changes that can cross a calendar boundary.
+	if step == readstats.Day && s.stepDay(last, step)-s.stepDay(first, step)+3 > maxTrendSteps {
+		step = readstats.Week
+	}
+	if step == readstats.Week && (s.stepDay(last, step)-s.stepDay(first, step))/7+3 > maxTrendSteps {
+		step = readstats.Month
+	}
+	months := 12*(last.Year()-first.Year()) + int(last.Month()-first.Month())
+	if step == readstats.Month && months+3 > maxTrendSteps {
+		step = readstats.Year
+	}
+	if last.Year()-first.Year()+3 > maxTrendSteps {
+		return "", invalid("select a listening period spanning at most 398 years of history")
+	}
+	return step, nil
 }
 
 func (s snapshot) scope(p period) readstats.Scope {

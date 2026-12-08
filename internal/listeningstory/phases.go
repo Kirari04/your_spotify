@@ -79,23 +79,32 @@ func ListeningOf(days []DayPlays, today stats.Day, weekStart time.Weekday) Liste
 // FindPhases finds song hooks, comebacks and shorter returns. Days must be
 // in ascending civil-date order and each entry must have positive plays.
 func FindPhases(days []DayPlays, today stats.Day, weekStart time.Weekday) *ItemPhases {
-	return phasesOf(days, today, weekStart, nil)
+	return new(phaseScratch).phasesOf(days, today, weekStart, nil)
 }
 
 // FindDives finds the same phase kinds using listener-relative artist
 // thresholds. It takes the same sorted daily inputs as FindPhases.
 func FindDives(days []DayPlays, listening Listening, today stats.Day, weekStart time.Weekday) *ItemPhases {
-	return phasesOf(days, today, weekStart, &listening)
+	return new(phaseScratch).phasesOf(days, today, weekStart, &listening)
 }
 
-func phasesOf(days []DayPlays, today stats.Day, weekStart time.Weekday, listening *Listening) *ItemPhases {
+type phaseScratch struct {
+	weeks     []int64
+	firstDays []stats.Day
+}
+
+func (scratch *phaseScratch) phasesOf(days []DayPlays, today stats.Day, weekStart time.Weekday, listening *Listening) *ItemPhases {
 	if len(days) == 0 {
 		return nil
 	}
 	first := days[0].Day.WeekStart(weekStart)
 	weekOf := func(day stats.Day) int { return int(day.WeekStart(weekStart)-first) / 7 }
-	weeks := make([]int64, weekOf(max(today, days[len(days)-1].Day))+1)
-	firstDays := make([]stats.Day, len(weeks))
+	n := weekOf(max(today, days[len(days)-1].Day)) + 1
+	scratch.weeks = slices.Grow(scratch.weeks[:0], n)[:n]
+	weeks := scratch.weeks
+	clear(weeks)
+	scratch.firstDays = slices.Grow(scratch.firstDays[:0], n)[:n]
+	firstDays := scratch.firstDays
 	for _, day := range days {
 		i := weekOf(day.Day)
 		if weeks[i] == 0 {

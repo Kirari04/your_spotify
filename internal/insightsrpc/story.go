@@ -21,18 +21,11 @@ func (svc *Service) GetStory(ctx context.Context, req *v1.GetStoryRequest) (*v1.
 			return nil, invalid("forgotten_days must be at most 36500")
 		}
 		limit := limitFor(req.GetLimit())
-		forgotten, loyal, err := s.story.Favorites(s.ctx, s.opts, int(days), limit)
+		story, err := s.story.Story(s.ctx, s.opts, int(days), limit)
 		if err != nil {
 			return nil, err
 		}
-		eras, err := s.story.Eras(s.ctx, s.opts)
-		if err != nil {
-			return nil, err
-		}
-		hooks, years, err := s.story.StoryHooks(s.ctx, s.opts, limit)
-		if err != nil {
-			return nil, err
-		}
+		eras := story.Eras
 		out := &v1.GetStoryResponse{Timezone: s.opts.Now.Location().String()}
 		if eras.First != nil {
 			out.FirstMonth, out.LastMonth = eras.First.String(), eras.Last.String()
@@ -59,27 +52,27 @@ func (svc *Service) GetStory(ctx context.Context, req *v1.GetStoryRequest) (*v1.
 			}
 			out.GenreEras = append(out.GenreEras, group)
 		}
-		out.ForgottenTracks, err = s.forgotten(readstats.Song, forgotten.Tracks)
+		out.ForgottenTracks, err = s.forgotten(readstats.Song, story.Forgotten.Tracks)
 		if err != nil {
 			return nil, err
 		}
-		out.ForgottenArtists, err = s.forgotten(readstats.Artist, forgotten.Artists)
+		out.ForgottenArtists, err = s.forgotten(readstats.Artist, story.Forgotten.Artists)
 		if err != nil {
 			return nil, err
 		}
-		out.LoyalTracks, err = s.loyal(readstats.Song, loyal.Tracks)
+		out.LoyalTracks, err = s.loyal(readstats.Song, story.Loyal.Tracks)
 		if err != nil {
 			return nil, err
 		}
-		out.LoyalArtists, err = s.loyal(readstats.Artist, loyal.Artists)
+		out.LoyalArtists, err = s.loyal(readstats.Artist, story.Loyal.Artists)
 		if err != nil {
 			return nil, err
 		}
-		out.Hooks, err = s.phases(hooks, readstats.Song)
+		out.Hooks, err = s.phases(story.Hooks, readstats.Song)
 		if err != nil {
 			return nil, err
 		}
-		for _, year := range years {
+		for _, year := range story.Years {
 			hooks, err := s.phases(year.Hooks, readstats.Song)
 			if err != nil {
 				return nil, err
