@@ -4,11 +4,13 @@ import 'photoswipe/style.css'
 import { withBase } from 'vitepress'
 import { onMounted, onUnmounted, useTemplateRef } from 'vue'
 
-defineProps<{
+const { columns = 2, narrowColumns = 1 } = defineProps<{
   screenshots: { file: string; caption: string; alt: string }[]
   width: number
   height: number
   lead?: boolean
+  columns?: number
+  narrowColumns?: number
 }>()
 
 const gallery = useTemplateRef<HTMLDivElement>('gallery')
@@ -28,7 +30,11 @@ onUnmounted(() => lightbox?.destroy())
 </script>
 
 <template>
-  <div ref="gallery" class="screenshot-gallery">
+  <div
+    ref="gallery"
+    class="screenshot-gallery"
+    :style="{ '--columns': columns, '--narrow-columns': narrowColumns }"
+  >
     <figure
       v-for="({ file, caption, alt }, index) in screenshots"
       :key="file"
@@ -56,7 +62,7 @@ onUnmounted(() => lightbox?.destroy())
 <style scoped>
 .screenshot-gallery {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
   gap: 1.5rem;
   margin-block: 1.5rem;
 }
@@ -88,7 +94,7 @@ figcaption {
 
 @media (max-width: 480px) {
   .screenshot-gallery {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(var(--narrow-columns), minmax(0, 1fr));
   }
 }
 </style>

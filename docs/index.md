@@ -7,7 +7,7 @@ hero:
   tagline: Record every song you play on Spotify, explore your stats, revisit old favorites, and create yearly recaps. It runs on your own computer or server, so your history stays with you.
   image:
     src: /screenshots/overview-dark.png
-    alt: Listening overview showing play counts, trends, and top tracks
+    alt: Overview with the top artist of the year, listening totals, listening over time, and the top songs
   actions:
     - theme: brand
       text: Get started
