@@ -48,6 +48,9 @@ WHERE user_id = ?;
 -- name: GetSpotifyCredentials :one
 SELECT * FROM spotify_credentials WHERE user_id = ?;
 
+-- name: GetSpotifyAuthorizedAt :one
+SELECT authorized_at_ms FROM spotify_credentials WHERE user_id = ?;
+
 -- name: PutSpotifyCredentials :one
 INSERT INTO spotify_credentials (user_id, access_token, refresh_token, token_type, expires_at_ms, authorized_at_ms)
 VALUES (?, ?, ?, ?, ?, ?)

@@ -124,10 +124,7 @@ func (r *Repository) Detail(ctx context.Context, query DetailQuery) (Detail, err
 			if query.Period == (Period{}) {
 				return sql.ErrNoRows
 			}
-			allTime := d.scope()
-			allBounds, _ := (Period{}).bounds()
-			allTime.FirstMS, allTime.LastMS = allBounds.firstMS, allBounds.lastMS
-			exists, err := q.HasStatsDetailListens(ctx, allTime)
+			exists, err := d.hasHistory(ctx, q)
 			if err != nil {
 				return err
 			}
@@ -188,6 +185,13 @@ func (r *Repository) Detail(ctx context.Context, query DetailQuery) (Detail, err
 		return Detail{}, fmt.Errorf("read %s detail: %w", query.Kind, err)
 	}
 	return out, nil
+}
+
+func (d detailSelection) hasHistory(ctx context.Context, q *storedb.Queries) (bool, error) {
+	allTime := d.scope()
+	allBounds, _ := (Period{}).bounds()
+	allTime.FirstMS, allTime.LastMS = allBounds.firstMS, allBounds.lastMS
+	return q.HasStatsDetailListens(ctx, allTime)
 }
 
 func (d detailSelection) days(ctx context.Context, q *storedb.Queries, instanceTimezone *time.Location) ([]stats.DailyListening, error) {

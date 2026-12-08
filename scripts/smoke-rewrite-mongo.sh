@@ -48,7 +48,7 @@ for (const name of Object.keys(schemas)) {
 JS
 
 check_overview() {
-  local address overview calendar
+  local address overview calendar pattern
   address="http://$(docker port "$app" 8080/tcp)"
   for _ in {1..30}; do
     if curl --fail --silent "$address/healthz" >/dev/null; then
@@ -71,6 +71,20 @@ check_overview() {
     --header 'X-YourSpotify-Share-Token: fixture-share' \
     --data '{}' "$address/api/yourspotify.v1.StatisticsService/GetOverview")
   python3 -c 'import json, sys; data = json.load(sys.stdin); assert data["total"]["listens"] == "2"' <<< "$overview"
+  pattern=$(curl --fail --silent --show-error \
+    --header 'Content-Type: application/json' --header 'Connect-Protocol-Version: 1' \
+    --header 'X-YourSpotify-Share-Token: fixture-share' \
+    --data '{"kind":"CATALOG_KIND_TRACK","id":"track"}' \
+    "$address/api/yourspotify.v1.StatisticsService/GetItemListeningPattern")
+  python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+for series in ("item", "overall"):
+    for buckets, size in (("weekdays", 7), ("hours", 24)):
+        rows = data[series][buckets]
+        assert len(rows) == size
+        assert sum(int(row.get("listens", 0)) for row in rows) == 3
+' <<< "$pattern"
 }
 
 for edition in upstream hanuta; do

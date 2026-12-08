@@ -3,15 +3,20 @@ import { computed } from "vue";
 
 const props = defineProps<{
   labels: string[];
-  series: { label: string; values: (number | bigint | undefined)[] }[];
+  series: {
+    label: string;
+    values: (number | bigint | undefined)[];
+    color?: string;
+  }[];
   locale?: string;
   suffix?: string;
   percent?: boolean;
+  fitPercent?: boolean;
   empty?: string;
 }>();
 
 const scale = computed(() => {
-  if (props.percent) return 100;
+  if (props.percent && !props.fitPercent) return 100;
   const max = props.series.reduce(
     (largest, { values }) =>
       values.reduce<number>(
@@ -23,7 +28,8 @@ const scale = computed(() => {
   const step = Math.max(1, max / 4);
   const magnitude = 10 ** Math.floor(Math.log10(step));
   const interval = [1, 2, 5, 10].find((factor) => factor >= step / magnitude)!;
-  return 4 * interval * magnitude;
+  const top = 4 * interval * magnitude;
+  return props.percent ? Math.min(100, top) : top;
 });
 const yTicks = computed(() =>
   Array.from({ length: 5 }, (_, index) => (scale.value * (4 - index)) / 4),
@@ -34,6 +40,8 @@ const xTicks = computed(() => {
   return Array.from({ length: 5 }, (_, tick) => Math.round((last * tick) / 4));
 });
 function seriesColor(index: number) {
+  const color = props.series[index]?.color;
+  if (color) return color;
   return props.series.length === 1
     ? "var(--tint)"
     : `var(--series-${(index % 5) + 1}, var(--tint))`;

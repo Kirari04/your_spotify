@@ -19,6 +19,63 @@ import (
 
 const itemHistoryPageSize = 50
 
+func (s *Service) itemQuery(ctx context.Context, catalogKind v1.CatalogKind, id string, period *v1.ListeningPeriod) (readstats.DetailQuery, error) {
+	user, shared, err := s.statisticsUser(ctx)
+	if err != nil {
+		return readstats.DetailQuery{}, err
+	}
+	scope, err := scopeFor(user, period)
+	if err != nil {
+		return readstats.DetailQuery{}, err
+	}
+	kind, err := itemKind(catalogKind)
+	if err != nil {
+		return readstats.DetailQuery{}, err
+	}
+	if strings.TrimSpace(id) == "" {
+		return readstats.DetailQuery{}, connect.NewError(connect.CodeInvalidArgument, "item ID is required")
+	}
+	return readstats.DetailQuery{
+		Scope: scope, Kind: kind, SpotifyID: id, InstanceTimezone: s.instanceTimezone, RequireHistory: shared,
+	}, nil
+}
+
+func (s *Service) GetItemListeningPattern(ctx context.Context, req *v1.GetItemListeningPatternRequest) (*v1.GetItemListeningPatternResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	query, err := s.itemQuery(ctx, req.GetKind(), req.GetId(), req.GetPeriod())
+	if err != nil {
+		return nil, err
+	}
+	comparison, err := s.stats.ItemPattern(ctx, query)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, connect.NewError(connect.CodeNotFound, "item not found")
+	}
+	if err != nil {
+		return nil, queryError(ctx, "read item listening pattern", err)
+	}
+	out := &v1.GetItemListeningPatternResponse{}
+	if comparison != nil {
+		out.Item = listeningPattern(comparison.Item)
+		out.Overall = listeningPattern(comparison.Overall)
+	}
+	return out, nil
+}
+
+func listeningPattern(pattern readstats.ListeningPattern) *v1.ListeningPattern {
+	out := &v1.ListeningPattern{
+		Weekdays: make([]*v1.ListeningTotal, len(pattern.Weekdays)),
+		Hours:    make([]*v1.ListeningTotal, len(pattern.Hours)),
+	}
+	for i, counts := range pattern.Weekdays {
+		out.Weekdays[i] = listeningTotal(counts)
+	}
+	for i, counts := range pattern.Hours {
+		out.Hours[i] = listeningTotal(counts)
+	}
+	return out
+}
+
 func addItemDetails(out *v1.GetItemResponse, detail readstats.Detail, shared bool) {
 	out.DistinctTracks = uint64(detail.DistinctSongs)
 	out.PrimaryPlays, out.FeaturedPlays = uint64(detail.PrimaryPlays), uint64(detail.FeaturedPlays)

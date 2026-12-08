@@ -133,6 +133,17 @@ func (q *Queries) GetSessionUser(ctx context.Context, arg GetSessionUserParams) 
 	return i, err
 }
 
+const getSpotifyAuthorizedAt = `-- name: GetSpotifyAuthorizedAt :one
+SELECT authorized_at_ms FROM spotify_credentials WHERE user_id = ?
+`
+
+func (q *Queries) GetSpotifyAuthorizedAt(ctx context.Context, userID int64) (sql.NullInt64, error) {
+	row := q.db.QueryRowContext(ctx, getSpotifyAuthorizedAt, userID)
+	var authorized_at_ms sql.NullInt64
+	err := row.Scan(&authorized_at_ms)
+	return authorized_at_ms, err
+}
+
 const getSpotifyCredentials = `-- name: GetSpotifyCredentials :one
 SELECT user_id, access_token, refresh_token, token_type, expires_at_ms, authorized_at_ms, revision FROM spotify_credentials WHERE user_id = ?
 `

@@ -92,7 +92,19 @@ func (q *Queries) StreamStatsDetailListens(ctx context.Context, args StatsDetail
 	if err != nil {
 		return err
 	}
-	rows, err := q.db.QueryContext(ctx, streamStatsDetailListens+selection, args.UserID, args.ItemID, args.FirstMS, args.LastMS)
+	return q.streamStatsTimes(ctx, streamStatsDetailListens+selection, yield, args.UserID, args.ItemID, args.FirstMS, args.LastMS)
+}
+
+func (q *Queries) StreamStatsComparisonListens(ctx context.Context, userID, firstMS, lastMS int64, yield func(playedAtMS, durationMS int64)) error {
+	const query = `
+SELECT played_at_ms, duration_ms
+FROM listens
+WHERE user_id = ? AND played_at_ms BETWEEN ? AND ? AND removed = FALSE`
+	return q.streamStatsTimes(ctx, query, yield, userID, firstMS, lastMS)
+}
+
+func (q *Queries) streamStatsTimes(ctx context.Context, query string, yield func(playedAtMS, durationMS int64), args ...any) error {
+	rows, err := q.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}

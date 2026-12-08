@@ -12,6 +12,7 @@ import {
   sessionKey,
 } from "./api";
 import AppShell from "./components/AppShell.vue";
+import SpotifyReconnectReminder from "./components/SpotifyReconnectReminder.vue";
 import { rememberReturn, takeReturn } from "./router";
 import { syncAccountTheme } from "./settings/account";
 
@@ -90,6 +91,7 @@ const logout = useMutation({
     <p v-if="logoutError" class="status-strip" role="alert">
       Could not log out. Please try again.
     </p>
+    <SpotifyReconnectReminder :user="user" />
     <RouterView v-slot="{ Component }">
       <component
         :is="Component"

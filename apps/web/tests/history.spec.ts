@@ -30,6 +30,9 @@ async function installFixture(
     dateFormat?: string;
     weekStartsOn?: number;
     spotifyBlockedUntil?: string;
+    spotifyAuthorizedAt?: string;
+    spotifyOauthAvailable?: boolean;
+    userID?: string;
   } = {},
 ) {
   let authenticated = options.authenticated ?? true;
@@ -66,13 +69,15 @@ async function installFixture(
         json: authenticated
           ? {
               user: {
-                id: "fixture",
+                id: options.userID ?? "fixture",
                 displayName: "Fixture Listener",
                 timezone: "UTC",
                 spotifyReauthRequired: options.reauth,
                 dateFormat: options.dateFormat,
                 weekStartsOn: options.weekStartsOn,
                 spotifyBlockedUntil: options.spotifyBlockedUntil,
+                spotifyAuthorizedAt: options.spotifyAuthorizedAt,
+                spotifyOauthAvailable: options.spotifyOauthAvailable,
               },
             }
           : {},
@@ -498,4 +503,85 @@ test.describe("touch history", () => {
     await page.getByRole("menuitem", { name: "Remove listen" }).click();
     await expect(first).toHaveCount(0);
   });
+});
+
+test("offers proactive Spotify reconnection at 30 days and returns to the selected period", async ({
+  page,
+}) => {
+  const options = {
+    spotifyOauthAvailable: true,
+    spotifyAuthorizedAt: new Date(+now - 29 * 86_400_000).toISOString(),
+  };
+  await installFixture(page, options);
+  const destination = "/history?period=month&at=2026-10-10";
+  const dialog = page.getByRole("dialog", {
+    name: "Refresh your Spotify authorization",
+  });
+  await page.goto(destination);
+  await expect(page.getByRole("grid")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+
+  options.spotifyAuthorizedAt = new Date(+now - 30 * 86_400_000).toISOString();
+  await page.reload();
+  await expect(dialog).toContainText("30 days ago");
+  await expect(
+    dialog.getByRole("button", { name: "Remind me later" }),
+  ).toBeFocused();
+  await page.route("**/oauth/spotify", (route) => {
+    options.spotifyAuthorizedAt = now.toISOString();
+    return route.fulfill({ status: 303, headers: { location: "/" } });
+  });
+  await dialog.getByRole("link", { name: "Refresh authorization" }).click();
+  await expect(page).toHaveURL(destination);
+  await expect(page.getByRole("grid")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("Spotify reminder dismissal stays with the current account and grant", async ({
+  page,
+}) => {
+  const options = {
+    userID: "original",
+    spotifyOauthAvailable: true,
+    spotifyAuthorizedAt: "2026-08-01T12:00:00Z",
+    reauth: false,
+  };
+  await installFixture(page, options);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/history");
+  const dialog = page.getByRole("dialog", {
+    name: "Refresh your Spotify authorization",
+  });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("main")).toBeFocused();
+  await page.reload();
+  await expect(page.getByRole("grid")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+
+  options.reauth = true;
+  await page.reload();
+  await expect(dialog).toContainText("before it can record new plays");
+  await dialog.getByRole("button", { name: "Remind me later" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  options.userID = "another";
+  options.reauth = false;
+  await page.reload();
+  await expect(dialog).toBeVisible();
+});
+
+test("older authorization metadata stays quiet when Spotify sign-in is unavailable", async ({
+  page,
+}) => {
+  await installFixture(page, {
+    spotifyOauthAvailable: false,
+    spotifyAuthorizedAt: "2026-08-01T12:00:00Z",
+  });
+  await page.goto("/history");
+  await expect(page.getByRole("grid")).toBeVisible();
+  await expect(
+    page.getByRole("dialog", { name: "Refresh your Spotify authorization" }),
+  ).toHaveCount(0);
 });

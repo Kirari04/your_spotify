@@ -2,7 +2,8 @@
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery } from "@tanstack/vue-query";
-import { computed } from "vue";
+import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
+import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
 
 import ArtistBlacklistAction from "../catalog/ArtistBlacklistAction.vue";
@@ -13,6 +14,7 @@ import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
 import TrackActionMenu from "../playback/TrackActionMenu.vue";
 import AlbumTracks from "./AlbumTracks.vue";
 import ItemHistory from "./ItemHistory.vue";
+import ItemPatternChart from "./ItemPatternChart.vue";
 import {
   asListeningPeriod,
   catalog,
@@ -65,10 +67,51 @@ const result = computed(() => data.value?.item);
 const notFound = computed(
   () => isError.value && ConnectError.from(error.value).code === Code.NotFound,
 );
-const monthLabel = computed(
+const historyLabel = computed(
   () => `${category.value.singular} listening history`,
 );
 const series = computed(() => timeline(data.value?.days ?? [], true));
+const tabs = [
+  { value: "months", label: "Months", title: "Monthly listening" },
+  { value: "weekdays", label: "Weekdays", title: "Day of the week" },
+  { value: "hours", label: "Hours", title: "Time of day" },
+] as const;
+const selectedTab = ref<(typeof tabs)[number]["value"]>("months");
+const chartTitle = computed(
+  () =>
+    tabs.find((tab) => tab.value === selectedTab.value)?.title ?? tabs[0].title,
+);
+const hasPlays = computed(() => series.value.points.length > 0);
+const pattern = useQuery(
+  computed(() => {
+    const [start, end] = context.requestBounds.value;
+    const { kind } = category.value;
+    const id = String(route.params.id);
+    return {
+      queryKey: [
+        ...context.sessionScope.value,
+        "item-pattern",
+        start,
+        end,
+        kind,
+        id,
+      ],
+      enabled:
+        context.enabled.value &&
+        hasPlays.value &&
+        selectedTab.value !== "months",
+      staleTime: 30_000,
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        context.request(
+          signal,
+          context.client.getItemListeningPattern(
+            { period: asListeningPeriod(start, end), kind, id },
+            { signal },
+          ),
+        ),
+    };
+  }),
+);
 
 function formatDate(value?: Timestamp) {
   return value
@@ -177,8 +220,8 @@ const strip = computed(() => {
       </template>
     </PageHero>
     <StatStrip v-if="result" :stats="strip" :locale="locale" />
-    <StatsSection title="Monthly listening">
-      <template v-if="result && series.points.length" #controls>
+    <StatsSection :title="chartTitle">
+      <template v-if="result && hasPlays" #controls>
         <div class="item-metric" role="group" aria-label="Timeline metric">
           <button
             type="button"
@@ -195,7 +238,7 @@ const strip = computed(() => {
         </div>
       </template>
       <QueryState
-        :subject="monthLabel.toLowerCase()"
+        :subject="historyLabel.toLowerCase()"
         :pending="isPending"
         :failed="isError && !notFound"
         :empty="!result"
@@ -205,7 +248,40 @@ const strip = computed(() => {
             : 'This item could not be found in your listening history.'
         "
         @retry="refetch()">
-        <Timeline v-bind="series" :locale="locale" :metric="metric" bars />
+        <TabsRoot v-model="selectedTab" activation-mode="manual">
+          <TabsList
+            v-if="hasPlays || selectedTab !== 'months'"
+            class="item-metric item-intervals"
+            aria-label="Listening chart interval">
+            <TabsTrigger
+              v-for="tab in tabs"
+              :key="tab.value"
+              :value="tab.value">
+              {{ tab.label }}
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="months">
+            <Timeline v-bind="series" :locale="locale" :metric="metric" bars />
+          </TabsContent>
+          <template v-for="tab in tabs" :key="tab.value">
+            <TabsContent v-if="tab.value !== 'months'" :value="tab.value">
+              <QueryState
+                subject="listening patterns"
+                :pending="hasPlays && pattern.isPending.value"
+                :failed="hasPlays && pattern.isError.value"
+                :empty="!hasPlays || !pattern.data.value?.item"
+                @retry="pattern.refetch()">
+                <ItemPatternChart
+                  v-if="pattern.data.value?.item"
+                  :pattern="pattern.data.value"
+                  :category="tab.value"
+                  :week-starts-on="context.weekStartsOn.value"
+                  :locale="locale"
+                  :metric="metric" />
+              </QueryState>
+            </TabsContent>
+          </template>
+        </TabsRoot>
       </QueryState>
     </StatsSection>
     <AlbumTracks
@@ -332,9 +408,15 @@ const strip = computed(() => {
   color: var(--muted);
 }
 
-.item-metric button[aria-pressed="true"] {
+.item-metric button[aria-pressed="true"],
+.item-intervals button[data-state="active"] {
   background: var(--surface);
   color: var(--text);
+}
+
+.item-intervals {
+  flex-wrap: wrap;
+  margin-block-end: 10px;
 }
 
 .stats-related {

@@ -28,6 +28,9 @@ message SessionUser {
   // Sunday is 0. Unset means Monday.
   optional uint32 week_starts_on = 7;
   google.protobuf.Timestamp spotify_blocked_until = 8;
+  // The last Spotify sign-in, independent of automatic access token refreshes.
+  google.protobuf.Timestamp spotify_authorized_at = 9;
+  bool spotify_oauth_available = 10;
 }
 
 message LogoutRequest {}

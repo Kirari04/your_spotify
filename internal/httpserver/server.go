@@ -46,6 +46,7 @@ type User struct {
 	DateFormat            string
 	WeekStartsOn          uint32
 	SpotifyBlockedUntil   time.Time
+	SpotifyAuthorizedAt   time.Time
 }
 
 type Config struct {
@@ -67,9 +68,10 @@ type Config struct {
 type requestContextKey struct{}
 
 type api struct {
-	repo     Repository
-	sessions *session.Manager
-	logger   *slog.Logger
+	repo                  Repository
+	sessions              *session.Manager
+	logger                *slog.Logger
+	spotifyOAuthAvailable bool
 }
 
 func New(config Config) (http.Handler, error) {
@@ -88,7 +90,10 @@ func New(config Config) (http.Handler, error) {
 		return nil, err
 	}
 
-	a := &api{repo: config.Repository, sessions: config.Sessions, logger: config.Logger}
+	a := &api{
+		repo: config.Repository, sessions: config.Sessions, logger: config.Logger,
+		spotifyOAuthAvailable: config.OAuthStart != nil && config.OAuthReturn != nil,
+	}
 	rpc := connect.NewServer(validate.NewServerInterceptor())
 	yourspotifyv1connect.RegisterSessionServiceHandler(rpc, a)
 	yourspotifyv1connect.RegisterHistoryServiceHandler(rpc, a)
@@ -282,9 +287,13 @@ func (a *api) GetSession(ctx context.Context, _ *yourspotifyv1.GetSessionRequest
 		Id: strconv.FormatInt(user.ID, 10), DisplayName: user.DisplayName, Admin: user.Admin,
 		Timezone: user.Timezone, SpotifyReauthRequired: user.SpotifyReauthRequired,
 		DateFormat: user.DateFormat, WeekStartsOn: &user.WeekStartsOn,
+		SpotifyOauthAvailable: a.spotifyOAuthAvailable,
 	}
 	if !user.SpotifyBlockedUntil.IsZero() {
 		response.SpotifyBlockedUntil = timestamppb.New(user.SpotifyBlockedUntil)
+	}
+	if authorized := timestamppb.New(user.SpotifyAuthorizedAt); !user.SpotifyAuthorizedAt.IsZero() && authorized.IsValid() {
+		response.SpotifyAuthorizedAt = authorized
 	}
 	return &yourspotifyv1.GetSessionResponse{User: response}, nil
 }

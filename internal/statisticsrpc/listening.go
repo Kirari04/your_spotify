@@ -117,25 +117,12 @@ func (s *Service) GetTop(ctx context.Context, req *yourspotifyv1.GetTopRequest) 
 func (s *Service) GetItem(ctx context.Context, req *yourspotifyv1.GetItemRequest) (*yourspotifyv1.GetItemResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
-	userID, shared, err := s.statisticsUser(ctx)
+	query, err := s.itemQuery(ctx, req.GetKind(), req.GetId(), req.GetPeriod())
 	if err != nil {
 		return nil, err
 	}
-	scope, err := scopeFor(userID, req.GetPeriod())
-	if err != nil {
-		return nil, err
-	}
-	kind, err := itemKind(req.GetKind())
-	if err != nil {
-		return nil, err
-	}
-	if strings.TrimSpace(req.GetId()) == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "item ID is required")
-	}
-	detail, err := s.stats.Detail(ctx, readstats.DetailQuery{
-		Scope: scope, Kind: kind, SpotifyID: req.GetId(), IncludeDays: true, InstanceTimezone: s.instanceTimezone,
-		IncludeRank: true, IncludeRecent: !shared, RequireHistory: shared,
-	})
+	query.IncludeDays, query.IncludeRank, query.IncludeRecent = true, true, !query.RequireHistory
+	detail, err := s.stats.Detail(ctx, query)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, connect.NewError(connect.CodeNotFound, "item not found")
 	}
@@ -150,7 +137,7 @@ func (s *Service) GetItem(ctx context.Context, req *yourspotifyv1.GetItemRequest
 	for _, rank := range detail.TopSongs {
 		out.RelatedTracks = append(out.RelatedTracks, rankedItem(rank.Item, rank.Counts, float64(rank.Plays)))
 	}
-	addItemDetails(out, detail, shared)
+	addItemDetails(out, detail, query.RequireHistory)
 	return out, nil
 }
 

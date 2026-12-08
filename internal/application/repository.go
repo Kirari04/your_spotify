@@ -48,10 +48,18 @@ func (r repository) SessionUser(ctx context.Context, id int64) (httpserver.User,
 	if block.UntilMS > time.Now().UnixMilli() {
 		blockedUntil = time.UnixMilli(block.UntilMS).UTC()
 	}
+	authorization, err := r.db.Read().GetSpotifyAuthorizedAt(ctx, id)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return httpserver.User{}, err
+	}
+	var authorizedAt time.Time
+	if authorization.Valid {
+		authorizedAt = time.UnixMilli(authorization.Int64).UTC()
+	}
 	return httpserver.User{
 		ID: user.ID, DisplayName: user.DisplayName, Admin: user.Admin, Timezone: timezone,
 		SpotifyReauthRequired: user.SpotifyReauthRequired, DateFormat: dateFormat,
-		WeekStartsOn: weekStartsOn, SpotifyBlockedUntil: blockedUntil,
+		WeekStartsOn: weekStartsOn, SpotifyBlockedUntil: blockedUntil, SpotifyAuthorizedAt: authorizedAt,
 	}, nil
 }
 

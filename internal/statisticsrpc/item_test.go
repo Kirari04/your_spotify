@@ -154,3 +154,84 @@ func TestItemHistoryUsesOwnerAndStableCursor(t *testing.T) {
 		t.Fatalf("share was able to page item history: %d %s", w.Code, w.Body)
 	}
 }
+
+func TestItemPatternUsesLocalTimeAndClipsComparison(t *testing.T) {
+	f := testFixture(t)
+	procedure := statsPath + "GetItemListeningPattern"
+	body := `{"kind":"CATALOG_KIND_TRACK","id":"shared"}`
+	get := func(body string, signedIn bool, tokens ...string) *v1.GetItemListeningPatternResponse {
+		t.Helper()
+		w := f.post(t, procedure, body, signedIn, tokens...)
+		if w.Code != http.StatusOK {
+			t.Fatalf("item listening pattern: %d %s", w.Code, w.Body)
+		}
+		out := &v1.GetItemListeningPatternResponse{}
+		check(t, protojson.Unmarshal(w.Body.Bytes(), out))
+		return out
+	}
+	if w := f.post(t, procedure, body, false); w.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous listening pattern: %d %s", w.Code, w.Body)
+	}
+	out := get(body, false, shareKey)
+	if len(out.Item.GetWeekdays()) != 7 || len(out.Item.GetHours()) != 24 {
+		t.Fatalf("pattern does not contain all weekdays and hours: %v", out)
+	}
+	// The first play was Monday at 23:58 in New York. Tuesday's baseline
+	// includes the other owner track and the blacklisted play, but not the
+	// removed row, the peers' plays, or any rows past the item's last play.
+	if out.Item.Weekdays[0].Listens != 1 || out.Item.Hours[23].DurationMs != 60000 ||
+		out.Item.Weekdays[1].Listens != 2 || out.Item.Hours[0].DurationMs != 117000 ||
+		out.Overall.Weekdays[1].Listens != 3 || out.Overall.Hours[0].DurationMs != 417000 {
+		t.Fatalf("item and comparison distributions differ: %v", out)
+	}
+	out = get(`{"kind":"CATALOG_KIND_TRACK","id":"shared","period":{"start":"2024-01-02T05:02:00Z","end":"2024-01-02T05:05:00Z"}}`, true)
+	if out.Item.Hours[0].Listens != 1 || out.Overall.Hours[0].Listens != 1 ||
+		out.Overall.Hours[0].DurationMs != 72000 || out.Overall.Hours[23].Listens != 0 {
+		t.Fatalf("item-relative comparison failed to honor period bounds: %v", out)
+	}
+	out = get(`{"kind":"CATALOG_KIND_TRACK","id":"shared","period":{"start":"2024-01-03T00:00:00Z"}}`, false, shareKey)
+	if out.Item != nil || out.Overall != nil {
+		t.Fatalf("known item with empty period returned data: %v", out)
+	}
+	w := f.post(t, procedure, `{"kind":"CATALOG_KIND_TRACK","id":"peer-only"}`, true, shareKey)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("shared pattern exposed a foreign item: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestItemPatternCombinesRepeatedWallClockHours(t *testing.T) {
+	f := testFixture(t)
+	ctx := t.Context()
+	check(t, f.db.Write(ctx, func(tx *storage.Tx) error {
+		track, err := tx.GetTrackBySpotifyID(ctx, "shared")
+		if err != nil {
+			return err
+		}
+		artist, err := tx.GetArtistBySpotifyID(ctx, "artist")
+		if err != nil {
+			return err
+		}
+		for _, hour := range []int{5, 6} {
+			_, err := tx.InsertListen(ctx, storage.ListenInput{
+				UserID: f.owner, OriginalTrackID: track.ID,
+				ArtistIDs: []int64{artist.ID, artist.ID},
+				PlayedAt:  time.Date(2024, 11, 3, hour, 15, 0, 0, time.UTC), DurationMS: 2000,
+			})
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	w := f.post(t, statsPath+"GetItemListeningPattern",
+		`{"kind":"CATALOG_KIND_ARTIST","id":"artist","period":{"start":"2024-11-03T00:00:00Z"}}`, true)
+	if w.Code != http.StatusOK {
+		t.Fatalf("artist listening pattern: %d %s", w.Code, w.Body)
+	}
+	out := &v1.GetItemListeningPatternResponse{}
+	check(t, protojson.Unmarshal(w.Body.Bytes(), out))
+	if out.Item.GetHours()[1].Listens != 2 || out.Item.Hours[1].DurationMs != 4000 ||
+		out.Item.Weekdays[6].Listens != 2 || out.Overall.GetHours()[1].Listens != 2 {
+		t.Fatalf("repeated local hour or duplicate credit miscounted: %v", out)
+	}
+}

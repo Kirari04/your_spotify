@@ -47,6 +47,7 @@ async function installStatisticsFixture(
     preferredPeriod?: "day" | "week" | "month" | "year";
     topItems?: number;
     shares?: ReadonlyMap<string, string>;
+    weekStartsOn?: number;
   } = {},
 ) {
   const calls: RPC[] = [];
@@ -80,6 +81,7 @@ async function installStatisticsFixture(
         displayName: "Fixture Listener",
         timezone: "Europe/Helsinki",
         dateFormat: "en-US",
+        weekStartsOn: options.weekStartsOn,
       };
       return route.fulfill({ json: options.loggedOut ? {} : { user } });
     }
@@ -126,7 +128,7 @@ async function installStatisticsFixture(
           json: {
             timezone: "Europe/Helsinki",
             dateFormat: "en-US",
-            weekStartsOn: 1,
+            weekStartsOn: options.weekStartsOn ?? 1,
           },
         });
       case "GetOverview":
@@ -206,6 +208,46 @@ async function installStatisticsFixture(
             ],
           },
         });
+      case "GetItemListeningPattern": {
+        function counts(length: number, rows: [number, number, number][]) {
+          const totals = Array.from({ length }, () => ({
+            listens: "0",
+            durationMs: "0",
+          }));
+          for (const [index, plays, duration] of rows)
+            totals[index] = {
+              listens: String(plays),
+              durationMs: String(duration),
+            };
+          return totals;
+        }
+        return route.fulfill({
+          json: {
+            item: {
+              weekdays: counts(7, [
+                [0, 3, 90000],
+                [6, 1, 90000],
+              ]),
+              hours: counts(24, [
+                [0, 1, 90000],
+                [23, 3, 90000],
+              ]),
+            },
+            overall: {
+              weekdays: counts(7, [
+                [0, 3, 90000],
+                [1, 2, 450000],
+                [6, 5, 360000],
+              ]),
+              hours: counts(24, [
+                [0, 5, 360000],
+                [6, 2, 450000],
+                [23, 3, 90000],
+              ]),
+            },
+          },
+        });
+      }
       case "ListItemHistory":
         return route.fulfill({
           json: {
@@ -770,4 +812,73 @@ test("overview uses saved period and summary size unless the URL specifies a per
         ),
     )
     .toBe(true);
+});
+
+test("item charts show weekday and hourly comparisons for both metrics", async ({
+  page,
+}) => {
+  const calls = await installStatisticsFixture(page, { weekStartsOn: 0 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/song/song-fixture?period=month&at=2026-10-10");
+  const tabs = page.getByRole("tablist", { name: "Listening chart interval" });
+  const months = tabs.getByRole("tab", { name: "Months" });
+  const weekdays = tabs.getByRole("tab", { name: "Weekdays" });
+  const hours = tabs.getByRole("tab", { name: "Hours" });
+  const patternCalls = () =>
+    calls.filter(({ method }) => method === "GetItemListeningPattern");
+  await expect(months).toHaveAttribute("aria-selected", "true");
+  await months.focus();
+  await months.press("ArrowRight");
+  await expect(weekdays).toBeFocused();
+  expect(patternCalls()).toHaveLength(0);
+  await weekdays.press("Enter");
+  await expect(weekdays).toHaveAttribute("aria-selected", "true");
+  await page.getByText("Chart data", { exact: true }).click();
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row").nth(1)).toContainText("Sunday");
+  await expect(
+    table.getByRole("row", { name: "Monday 75% 30%" }),
+  ).toBeVisible();
+  expect(patternCalls()[0]).toMatchObject({
+    kind: "CATALOG_KIND_TRACK",
+    id: "song-fixture",
+    period: { start: expect.any(String), end: expect.any(String) },
+  });
+
+  await page.getByRole("button", { name: "Time", exact: true }).click();
+  await expect(
+    table.getByRole("row", { name: "Monday 50% 10%" }),
+  ).toBeVisible();
+  await hours.click();
+  await page.getByText("Chart data", { exact: true }).click();
+  await expect(table.getByRole("row", { name: "23:00 50% 10%" })).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(25);
+  expect(patternCalls()).toHaveLength(1);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+});
+
+test("shared listening patterns stay in the shared viewer scope", async ({
+  page,
+}) => {
+  const calls = await installStatisticsFixture(page, {
+    shares: new Map([["fixture-share", "Shared"]]),
+  });
+  await page.goto("/share/fixture-share/artist/artist-fixture?period=all");
+  await page.getByRole("tab", { name: "Weekdays" }).click();
+  await expect(
+    page.getByRole("listitem").filter({ hasText: /^All listening$/ }),
+  ).toBeVisible();
+  expect(
+    calls.find(({ method }) => method === "GetItemListeningPattern"),
+  ).toMatchObject({
+    id: "artist-fixture",
+    shareToken: "fixture-share",
+    cookie: undefined,
+  });
+  expect(calls.some(({ method }) => method === "GetSession")).toBe(false);
+  await expect(
+    page.getByRole("dialog", { name: "Refresh your Spotify authorization" }),
+  ).toHaveCount(0);
 });

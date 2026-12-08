@@ -114,8 +114,11 @@ type SessionUser struct {
 	// Sunday is 0. Unset means Monday.
 	WeekStartsOn        *uint32                `protobuf:"varint,7,opt,name=week_starts_on,json=weekStartsOn,proto3,oneof" json:"week_starts_on,omitempty"`
 	SpotifyBlockedUntil *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=spotify_blocked_until,json=spotifyBlockedUntil,proto3" json:"spotify_blocked_until,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// The last Spotify sign-in, independent of automatic access token refreshes.
+	SpotifyAuthorizedAt   *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=spotify_authorized_at,json=spotifyAuthorizedAt,proto3" json:"spotify_authorized_at,omitempty"`
+	SpotifyOauthAvailable bool                   `protobuf:"varint,10,opt,name=spotify_oauth_available,json=spotifyOauthAvailable,proto3" json:"spotify_oauth_available,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *SessionUser) Reset() {
@@ -202,6 +205,20 @@ func (x *SessionUser) GetSpotifyBlockedUntil() *timestamppb.Timestamp {
 		return x.SpotifyBlockedUntil
 	}
 	return nil
+}
+
+func (x *SessionUser) GetSpotifyAuthorizedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SpotifyAuthorizedAt
+	}
+	return nil
+}
+
+func (x *SessionUser) GetSpotifyOauthAvailable() bool {
+	if x != nil {
+		return x.SpotifyOauthAvailable
+	}
+	return false
 }
 
 type LogoutRequest struct {
@@ -746,7 +763,7 @@ const file_yourspotify_v1_app_proto_rawDesc = "" +
 	"\x18yourspotify/v1/app.proto\x12\x0eyourspotify.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x13\n" +
 	"\x11GetSessionRequest\"E\n" +
 	"\x12GetSessionResponse\x12/\n" +
-	"\x04user\x18\x01 \x01(\v2\x1b.yourspotify.v1.SessionUserR\x04user\"\xd9\x02\n" +
+	"\x04user\x18\x01 \x01(\v2\x1b.yourspotify.v1.SessionUserR\x04user\"\xe1\x03\n" +
 	"\vSessionUser\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x14\n" +
@@ -756,7 +773,10 @@ const file_yourspotify_v1_app_proto_rawDesc = "" +
 	"\vdate_format\x18\x06 \x01(\tR\n" +
 	"dateFormat\x12)\n" +
 	"\x0eweek_starts_on\x18\a \x01(\rH\x00R\fweekStartsOn\x88\x01\x01\x12N\n" +
-	"\x15spotify_blocked_until\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x13spotifyBlockedUntilB\x11\n" +
+	"\x15spotify_blocked_until\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x13spotifyBlockedUntil\x12N\n" +
+	"\x15spotify_authorized_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x13spotifyAuthorizedAt\x126\n" +
+	"\x17spotify_oauth_available\x18\n" +
+	" \x01(\bR\x15spotifyOauthAvailableB\x11\n" +
 	"\x0f_week_starts_on\"\x0f\n" +
 	"\rLogoutRequest\"\x10\n" +
 	"\x0eLogoutResponse\"\xdc\x01\n" +
@@ -837,26 +857,27 @@ var file_yourspotify_v1_app_proto_goTypes = []any{
 var file_yourspotify_v1_app_proto_depIdxs = []int32{
 	2,  // 0: yourspotify.v1.GetSessionResponse.user:type_name -> yourspotify.v1.SessionUser
 	13, // 1: yourspotify.v1.SessionUser.spotify_blocked_until:type_name -> google.protobuf.Timestamp
-	13, // 2: yourspotify.v1.ListHistoryRequest.start:type_name -> google.protobuf.Timestamp
-	13, // 3: yourspotify.v1.ListHistoryRequest.end:type_name -> google.protobuf.Timestamp
-	7,  // 4: yourspotify.v1.ListHistoryResponse.listens:type_name -> yourspotify.v1.HistoryListen
-	8,  // 5: yourspotify.v1.HistoryListen.artists:type_name -> yourspotify.v1.ArtistCredit
-	13, // 6: yourspotify.v1.HistoryListen.played_at:type_name -> google.protobuf.Timestamp
-	0,  // 7: yourspotify.v1.SessionService.GetSession:input_type -> yourspotify.v1.GetSessionRequest
-	3,  // 8: yourspotify.v1.SessionService.Logout:input_type -> yourspotify.v1.LogoutRequest
-	5,  // 9: yourspotify.v1.HistoryService.ListHistory:input_type -> yourspotify.v1.ListHistoryRequest
-	9,  // 10: yourspotify.v1.HistoryService.RemoveListens:input_type -> yourspotify.v1.RemoveListensRequest
-	11, // 11: yourspotify.v1.HistoryService.RestoreListens:input_type -> yourspotify.v1.RestoreListensRequest
-	1,  // 12: yourspotify.v1.SessionService.GetSession:output_type -> yourspotify.v1.GetSessionResponse
-	4,  // 13: yourspotify.v1.SessionService.Logout:output_type -> yourspotify.v1.LogoutResponse
-	6,  // 14: yourspotify.v1.HistoryService.ListHistory:output_type -> yourspotify.v1.ListHistoryResponse
-	10, // 15: yourspotify.v1.HistoryService.RemoveListens:output_type -> yourspotify.v1.RemoveListensResponse
-	12, // 16: yourspotify.v1.HistoryService.RestoreListens:output_type -> yourspotify.v1.RestoreListensResponse
-	12, // [12:17] is the sub-list for method output_type
-	7,  // [7:12] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	13, // 2: yourspotify.v1.SessionUser.spotify_authorized_at:type_name -> google.protobuf.Timestamp
+	13, // 3: yourspotify.v1.ListHistoryRequest.start:type_name -> google.protobuf.Timestamp
+	13, // 4: yourspotify.v1.ListHistoryRequest.end:type_name -> google.protobuf.Timestamp
+	7,  // 5: yourspotify.v1.ListHistoryResponse.listens:type_name -> yourspotify.v1.HistoryListen
+	8,  // 6: yourspotify.v1.HistoryListen.artists:type_name -> yourspotify.v1.ArtistCredit
+	13, // 7: yourspotify.v1.HistoryListen.played_at:type_name -> google.protobuf.Timestamp
+	0,  // 8: yourspotify.v1.SessionService.GetSession:input_type -> yourspotify.v1.GetSessionRequest
+	3,  // 9: yourspotify.v1.SessionService.Logout:input_type -> yourspotify.v1.LogoutRequest
+	5,  // 10: yourspotify.v1.HistoryService.ListHistory:input_type -> yourspotify.v1.ListHistoryRequest
+	9,  // 11: yourspotify.v1.HistoryService.RemoveListens:input_type -> yourspotify.v1.RemoveListensRequest
+	11, // 12: yourspotify.v1.HistoryService.RestoreListens:input_type -> yourspotify.v1.RestoreListensRequest
+	1,  // 13: yourspotify.v1.SessionService.GetSession:output_type -> yourspotify.v1.GetSessionResponse
+	4,  // 14: yourspotify.v1.SessionService.Logout:output_type -> yourspotify.v1.LogoutResponse
+	6,  // 15: yourspotify.v1.HistoryService.ListHistory:output_type -> yourspotify.v1.ListHistoryResponse
+	10, // 16: yourspotify.v1.HistoryService.RemoveListens:output_type -> yourspotify.v1.RemoveListensResponse
+	12, // 17: yourspotify.v1.HistoryService.RestoreListens:output_type -> yourspotify.v1.RestoreListensResponse
+	13, // [13:18] is the sub-list for method output_type
+	8,  // [8:13] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_yourspotify_v1_app_proto_init() }

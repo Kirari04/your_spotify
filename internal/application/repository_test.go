@@ -4,14 +4,20 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
+	v1 "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1"
+	"github.com/Kirari04/your_spotify/internal/httpserver"
 	"github.com/Kirari04/your_spotify/internal/oauthflow"
 	"github.com/Kirari04/your_spotify/internal/session"
 	"github.com/Kirari04/your_spotify/internal/storage"
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func TestSpotifyLoginAndSQLiteSession(t *testing.T) {
@@ -50,19 +56,51 @@ func TestSpotifyLoginAndSQLiteSession(t *testing.T) {
 		t.Fatalf("grant revision was not correctly updated: revision %d, error %v", grant.Revision, err)
 	}
 	user, err = repo.SessionUser(ctx, id)
-	if err != nil || user.SpotifyReauthRequired {
+	if err != nil || user.SpotifyReauthRequired || user.SpotifyAuthorizedAt.IsZero() ||
+		user.SpotifyAuthorizedAt.UnixMilli() != grant.AuthorizedAtMS.Int64 {
 		t.Fatalf("repeat login did not clear reauth: %+v, error %v", user, err)
 	}
 
 	sessions := session.NewManager(repo, false)
-	cookie, err := sessions.Issue(ctx, id, now)
+	issuedAt := time.Now()
+	cookie, err := sessions.Issue(ctx, id, issuedAt)
 	if err != nil {
 		t.Fatal(err)
 	}
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	request.AddCookie(cookie)
-	if actual, err := sessions.UserID(ctx, request, now); err != nil || actual != id {
+	if actual, err := sessions.UserID(ctx, request, issuedAt); err != nil || actual != id {
 		t.Fatalf("session owner = %d, error %v", actual, err)
+	}
+	for _, oauthAvailable := range []bool{false, true} {
+		config := httpserver.Config{
+			PublicURL:  &url.URL{Scheme: "http", Host: "stats.example"},
+			Repository: repo, Sessions: sessions,
+			Assets: fstest.MapFS{"index.html": {Data: []byte("<html></html>")}},
+		}
+		if oauthAvailable {
+			config.OAuthStart = http.NotFoundHandler()
+			config.OAuthReturn = http.NotFoundHandler()
+		}
+		handler, err := httpserver.New(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/yourspotify.v1.SessionService/GetSession", strings.NewReader("{}"))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Connect-Protocol-Version", "1")
+		req.AddCookie(cookie)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, req)
+		out := &v1.GetSessionResponse{}
+		if err := protojson.Unmarshal(response.Body.Bytes(), out); err != nil {
+			t.Fatalf("session response: %d %v", response.Code, err)
+		}
+		if response.Code != http.StatusOK || out.User.GetSpotifyOauthAvailable() != oauthAvailable ||
+			!out.User.GetSpotifyAuthorizedAt().AsTime().Equal(user.SpotifyAuthorizedAt) ||
+			strings.Contains(response.Body.String(), "fixture-refresh") || strings.Contains(response.Body.String(), "rotated-access") {
+			t.Fatalf("unexpected authorization metadata in session: %d %v", response.Code, out)
+		}
 	}
 	if actual, err := sessions.UserID(ctx, request, cookie.Expires); err != nil || actual != 0 {
 		t.Fatalf("expired session owner = %d, error %v", actual, err)
@@ -70,7 +108,7 @@ func TestSpotifyLoginAndSQLiteSession(t *testing.T) {
 	if _, err := sessions.Revoke(ctx, request); err != nil {
 		t.Fatal(err)
 	}
-	if actual, err := sessions.UserID(ctx, request, now); err != nil || actual != 0 {
+	if actual, err := sessions.UserID(ctx, request, issuedAt); err != nil || actual != 0 {
 		t.Fatalf("revoked session owner = %d, error %v", actual, err)
 	}
 }

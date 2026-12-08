@@ -12,6 +12,7 @@ service StatisticsService {
   rpc GetOverview(GetOverviewRequest) returns (GetOverviewResponse);
   rpc GetTop(GetTopRequest) returns (GetTopResponse);
   rpc GetItem(GetItemRequest) returns (GetItemResponse);
+  rpc GetItemListeningPattern(GetItemListeningPatternRequest) returns (GetItemListeningPatternResponse);
   rpc ListItemHistory(ListItemHistoryRequest) returns (ListItemHistoryResponse);
   rpc GetAlbumTracklist(GetAlbumTracklistRequest) returns (GetAlbumTracklistResponse);
   rpc ListCollaborators(ListCollaboratorsRequest) returns (ListCollaboratorsResponse);
@@ -132,6 +133,26 @@ message GetItemResponse {
   uint64 featured_plays = 14;
   repeated HistoryListen recent_plays = 15;
   repeated string genres = 16;
+}
+
+message GetItemListeningPatternRequest {
+  ListeningPeriod period = 1;
+  CatalogKind kind = 2;
+  string id = 3;
+}
+
+message ListeningPattern {
+  // Seven entries, Monday through Sunday, in the owner's time zone.
+  repeated ListeningTotal weekdays = 1;
+  // Twenty-four entries, midnight through 23:00, in the owner's time zone.
+  repeated ListeningTotal hours = 2;
+}
+
+message GetItemListeningPatternResponse {
+  // Both patterns are absent when the item has no plays in the period.
+  ListeningPattern item = 1;
+  // All non-removed listening between the item's first and last plays in the period.
+  ListeningPattern overall = 2;
 }
 
 message AlbumElsewhere {
