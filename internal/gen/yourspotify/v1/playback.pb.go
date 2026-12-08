@@ -9,6 +9,7 @@ package yourspotifyv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -20,6 +21,110 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
+
+type RepeatMode int32
+
+const (
+	RepeatMode_REPEAT_MODE_UNSPECIFIED RepeatMode = 0
+	RepeatMode_REPEAT_MODE_OFF         RepeatMode = 1
+	RepeatMode_REPEAT_MODE_CONTEXT     RepeatMode = 2
+	RepeatMode_REPEAT_MODE_TRACK       RepeatMode = 3
+)
+
+// Enum value maps for RepeatMode.
+var (
+	RepeatMode_name = map[int32]string{
+		0: "REPEAT_MODE_UNSPECIFIED",
+		1: "REPEAT_MODE_OFF",
+		2: "REPEAT_MODE_CONTEXT",
+		3: "REPEAT_MODE_TRACK",
+	}
+	RepeatMode_value = map[string]int32{
+		"REPEAT_MODE_UNSPECIFIED": 0,
+		"REPEAT_MODE_OFF":         1,
+		"REPEAT_MODE_CONTEXT":     2,
+		"REPEAT_MODE_TRACK":       3,
+	}
+)
+
+func (x RepeatMode) Enum() *RepeatMode {
+	p := new(RepeatMode)
+	*p = x
+	return p
+}
+
+func (x RepeatMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RepeatMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_yourspotify_v1_playback_proto_enumTypes[0].Descriptor()
+}
+
+func (RepeatMode) Type() protoreflect.EnumType {
+	return &file_yourspotify_v1_playback_proto_enumTypes[0]
+}
+
+func (x RepeatMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RepeatMode.Descriptor instead.
+func (RepeatMode) EnumDescriptor() ([]byte, []int) {
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{0}
+}
+
+type PlayerItemKind int32
+
+const (
+	PlayerItemKind_PLAYER_ITEM_KIND_UNSPECIFIED PlayerItemKind = 0
+	PlayerItemKind_PLAYER_ITEM_KIND_TRACK       PlayerItemKind = 1
+	PlayerItemKind_PLAYER_ITEM_KIND_EPISODE     PlayerItemKind = 2
+	PlayerItemKind_PLAYER_ITEM_KIND_AD          PlayerItemKind = 3
+)
+
+// Enum value maps for PlayerItemKind.
+var (
+	PlayerItemKind_name = map[int32]string{
+		0: "PLAYER_ITEM_KIND_UNSPECIFIED",
+		1: "PLAYER_ITEM_KIND_TRACK",
+		2: "PLAYER_ITEM_KIND_EPISODE",
+		3: "PLAYER_ITEM_KIND_AD",
+	}
+	PlayerItemKind_value = map[string]int32{
+		"PLAYER_ITEM_KIND_UNSPECIFIED": 0,
+		"PLAYER_ITEM_KIND_TRACK":       1,
+		"PLAYER_ITEM_KIND_EPISODE":     2,
+		"PLAYER_ITEM_KIND_AD":          3,
+	}
+)
+
+func (x PlayerItemKind) Enum() *PlayerItemKind {
+	p := new(PlayerItemKind)
+	*p = x
+	return p
+}
+
+func (x PlayerItemKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PlayerItemKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_yourspotify_v1_playback_proto_enumTypes[1].Descriptor()
+}
+
+func (PlayerItemKind) Type() protoreflect.EnumType {
+	return &file_yourspotify_v1_playback_proto_enumTypes[1]
+}
+
+func (x PlayerItemKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PlayerItemKind.Descriptor instead.
+func (PlayerItemKind) EnumDescriptor() ([]byte, []int) {
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{1}
+}
 
 type PlayTracksRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -561,11 +666,886 @@ func (x *PlaylistAppendProgress) GetOutcomeUncertain() bool {
 	return false
 }
 
+// Error detail with the time Spotify accepts requests again.
+type SpotifyRetryAfter struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Until         *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=until,proto3" json:"until,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpotifyRetryAfter) Reset() {
+	*x = SpotifyRetryAfter{}
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpotifyRetryAfter) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpotifyRetryAfter) ProtoMessage() {}
+
+func (x *SpotifyRetryAfter) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpotifyRetryAfter.ProtoReflect.Descriptor instead.
+func (*SpotifyRetryAfter) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SpotifyRetryAfter) GetUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Until
+	}
+	return nil
+}
+
+type GetPlayerRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPlayerRequest) Reset() {
+	*x = GetPlayerRequest{}
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPlayerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPlayerRequest) ProtoMessage() {}
+
+func (x *GetPlayerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPlayerRequest.ProtoReflect.Descriptor instead.
+func (*GetPlayerRequest) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{12}
+}
+
+type GetPlayerResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Unset when no Spotify Connect device is active.
+	State         *PlayerState `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPlayerResponse) Reset() {
+	*x = GetPlayerResponse{}
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPlayerResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPlayerResponse) ProtoMessage() {}
+
+func (x *GetPlayerResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPlayerResponse.ProtoReflect.Descriptor instead.
+func (*GetPlayerResponse) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *GetPlayerResponse) GetState() *PlayerState {
+	if x != nil {
+		return x.State
+	}
+	return nil
+}
+
+type PlayerDevice struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Spotify device type, such as Computer or Smartphone.
+	Type           string  `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
+	VolumePercent  *uint32 `protobuf:"varint,3,opt,name=volume_percent,json=volumePercent,proto3,oneof" json:"volume_percent,omitempty"`
+	SupportsVolume bool    `protobuf:"varint,4,opt,name=supports_volume,json=supportsVolume,proto3" json:"supports_volume,omitempty"`
+	// Spotify accepts no Web API commands for a restricted device.
+	Restricted    bool `protobuf:"varint,5,opt,name=restricted,proto3" json:"restricted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlayerDevice) Reset() {
+	*x = PlayerDevice{}
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerDevice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerDevice) ProtoMessage() {}
+
+func (x *PlayerDevice) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerDevice.ProtoReflect.Descriptor instead.
+func (*PlayerDevice) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *PlayerDevice) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PlayerDevice) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *PlayerDevice) GetVolumePercent() uint32 {
+	if x != nil && x.VolumePercent != nil {
+		return *x.VolumePercent
+	}
+	return 0
+}
+
+func (x *PlayerDevice) GetSupportsVolume() bool {
+	if x != nil {
+		return x.SupportsVolume
+	}
+	return false
+}
+
+func (x *PlayerDevice) GetRestricted() bool {
+	if x != nil {
+		return x.Restricted
+	}
+	return false
+}
+
+type PlayerItem struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Kind  PlayerItemKind         `protobuf:"varint,1,opt,name=kind,proto3,enum=yourspotify.v1.PlayerItemKind" json:"kind,omitempty"`
+	// Spotify ID. Empty for local files and ads.
+	Id   string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	// Track artists. Episodes list their show here without an ID.
+	Artists []*ArtistCredit `protobuf:"bytes,4,rep,name=artists,proto3" json:"artists,omitempty"`
+	AlbumId string          `protobuf:"bytes,5,opt,name=album_id,json=albumId,proto3" json:"album_id,omitempty"`
+	// Album name for tracks and show name for episodes.
+	AlbumName     string `protobuf:"bytes,6,opt,name=album_name,json=albumName,proto3" json:"album_name,omitempty"`
+	CoverUrl      string `protobuf:"bytes,7,opt,name=cover_url,json=coverUrl,proto3" json:"cover_url,omitempty"`
+	DurationMs    uint32 `protobuf:"varint,8,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
+	SpotifyUrl    string `protobuf:"bytes,9,opt,name=spotify_url,json=spotifyUrl,proto3" json:"spotify_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlayerItem) Reset() {
+	*x = PlayerItem{}
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerItem) ProtoMessage() {}
+
+func (x *PlayerItem) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerItem.ProtoReflect.Descriptor instead.
+func (*PlayerItem) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *PlayerItem) GetKind() PlayerItemKind {
+	if x != nil {
+		return x.Kind
+	}
+	return PlayerItemKind_PLAYER_ITEM_KIND_UNSPECIFIED
+}
+
+func (x *PlayerItem) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *PlayerItem) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PlayerItem) GetArtists() []*ArtistCredit {
+	if x != nil {
+		return x.Artists
+	}
+	return nil
+}
+
+func (x *PlayerItem) GetAlbumId() string {
+	if x != nil {
+		return x.AlbumId
+	}
+	return ""
+}
+
+func (x *PlayerItem) GetAlbumName() string {
+	if x != nil {
+		return x.AlbumName
+	}
+	return ""
+}
+
+func (x *PlayerItem) GetCoverUrl() string {
+	if x != nil {
+		return x.CoverUrl
+	}
+	return ""
+}
+
+func (x *PlayerItem) GetDurationMs() uint32 {
+	if x != nil {
+		return x.DurationMs
+	}
+	return 0
+}
+
+func (x *PlayerItem) GetSpotifyUrl() string {
+	if x != nil {
+		return x.SpotifyUrl
+	}
+	return ""
+}
+
+// Commands Spotify currently disallows in the playback context.
+type PlayerDisallows struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	Pausing               bool                   `protobuf:"varint,1,opt,name=pausing,proto3" json:"pausing,omitempty"`
+	Resuming              bool                   `protobuf:"varint,2,opt,name=resuming,proto3" json:"resuming,omitempty"`
+	Seeking               bool                   `protobuf:"varint,3,opt,name=seeking,proto3" json:"seeking,omitempty"`
+	SkippingNext          bool                   `protobuf:"varint,4,opt,name=skipping_next,json=skippingNext,proto3" json:"skipping_next,omitempty"`
+	SkippingPrev          bool                   `protobuf:"varint,5,opt,name=skipping_prev,json=skippingPrev,proto3" json:"skipping_prev,omitempty"`
+	TogglingShuffle       bool                   `protobuf:"varint,6,opt,name=toggling_shuffle,json=togglingShuffle,proto3" json:"toggling_shuffle,omitempty"`
+	TogglingRepeatContext bool                   `protobuf:"varint,7,opt,name=toggling_repeat_context,json=togglingRepeatContext,proto3" json:"toggling_repeat_context,omitempty"`
+	TogglingRepeatTrack   bool                   `protobuf:"varint,8,opt,name=toggling_repeat_track,json=togglingRepeatTrack,proto3" json:"toggling_repeat_track,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *PlayerDisallows) Reset() {
+	*x = PlayerDisallows{}
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerDisallows) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerDisallows) ProtoMessage() {}
+
+func (x *PlayerDisallows) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerDisallows.ProtoReflect.Descriptor instead.
+func (*PlayerDisallows) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *PlayerDisallows) GetPausing() bool {
+	if x != nil {
+		return x.Pausing
+	}
+	return false
+}
+
+func (x *PlayerDisallows) GetResuming() bool {
+	if x != nil {
+		return x.Resuming
+	}
+	return false
+}
+
+func (x *PlayerDisallows) GetSeeking() bool {
+	if x != nil {
+		return x.Seeking
+	}
+	return false
+}
+
+func (x *PlayerDisallows) GetSkippingNext() bool {
+	if x != nil {
+		return x.SkippingNext
+	}
+	return false
+}
+
+func (x *PlayerDisallows) GetSkippingPrev() bool {
+	if x != nil {
+		return x.SkippingPrev
+	}
+	return false
+}
+
+func (x *PlayerDisallows) GetTogglingShuffle() bool {
+	if x != nil {
+		return x.TogglingShuffle
+	}
+	return false
+}
+
+func (x *PlayerDisallows) GetTogglingRepeatContext() bool {
+	if x != nil {
+		return x.TogglingRepeatContext
+	}
+	return false
+}
+
+func (x *PlayerDisallows) GetTogglingRepeatTrack() bool {
+	if x != nil {
+		return x.TogglingRepeatTrack
+	}
+	return false
+}
+
+type PlayerState struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Device  *PlayerDevice          `protobuf:"bytes,1,opt,name=device,proto3" json:"device,omitempty"`
+	Playing bool                   `protobuf:"varint,2,opt,name=playing,proto3" json:"playing,omitempty"`
+	// Position when the server read the state.
+	ProgressMs    uint32                 `protobuf:"varint,3,opt,name=progress_ms,json=progressMs,proto3" json:"progress_ms,omitempty"`
+	ObservedAt    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
+	Item          *PlayerItem            `protobuf:"bytes,5,opt,name=item,proto3" json:"item,omitempty"`
+	Shuffle       bool                   `protobuf:"varint,6,opt,name=shuffle,proto3" json:"shuffle,omitempty"`
+	Repeat        RepeatMode             `protobuf:"varint,7,opt,name=repeat,proto3,enum=yourspotify.v1.RepeatMode" json:"repeat,omitempty"`
+	Disallows     *PlayerDisallows       `protobuf:"bytes,8,opt,name=disallows,proto3" json:"disallows,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlayerState) Reset() {
+	*x = PlayerState{}
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlayerState) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlayerState) ProtoMessage() {}
+
+func (x *PlayerState) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlayerState.ProtoReflect.Descriptor instead.
+func (*PlayerState) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *PlayerState) GetDevice() *PlayerDevice {
+	if x != nil {
+		return x.Device
+	}
+	return nil
+}
+
+func (x *PlayerState) GetPlaying() bool {
+	if x != nil {
+		return x.Playing
+	}
+	return false
+}
+
+func (x *PlayerState) GetProgressMs() uint32 {
+	if x != nil {
+		return x.ProgressMs
+	}
+	return 0
+}
+
+func (x *PlayerState) GetObservedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ObservedAt
+	}
+	return nil
+}
+
+func (x *PlayerState) GetItem() *PlayerItem {
+	if x != nil {
+		return x.Item
+	}
+	return nil
+}
+
+func (x *PlayerState) GetShuffle() bool {
+	if x != nil {
+		return x.Shuffle
+	}
+	return false
+}
+
+func (x *PlayerState) GetRepeat() RepeatMode {
+	if x != nil {
+		return x.Repeat
+	}
+	return RepeatMode_REPEAT_MODE_UNSPECIFIED
+}
+
+func (x *PlayerState) GetDisallows() *PlayerDisallows {
+	if x != nil {
+		return x.Disallows
+	}
+	return nil
+}
+
+type ControlPlayerRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Command:
+	//
+	//	*ControlPlayerRequest_Pause
+	//	*ControlPlayerRequest_Resume
+	//	*ControlPlayerRequest_Next
+	//	*ControlPlayerRequest_Previous
+	//	*ControlPlayerRequest_SeekPositionMs
+	//	*ControlPlayerRequest_Shuffle
+	//	*ControlPlayerRequest_Repeat
+	//	*ControlPlayerRequest_VolumePercent
+	Command       isControlPlayerRequest_Command `protobuf_oneof:"command"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ControlPlayerRequest) Reset() {
+	*x = ControlPlayerRequest{}
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ControlPlayerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ControlPlayerRequest) ProtoMessage() {}
+
+func (x *ControlPlayerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ControlPlayerRequest.ProtoReflect.Descriptor instead.
+func (*ControlPlayerRequest) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *ControlPlayerRequest) GetCommand() isControlPlayerRequest_Command {
+	if x != nil {
+		return x.Command
+	}
+	return nil
+}
+
+func (x *ControlPlayerRequest) GetPause() bool {
+	if x != nil {
+		if x, ok := x.Command.(*ControlPlayerRequest_Pause); ok {
+			return x.Pause
+		}
+	}
+	return false
+}
+
+func (x *ControlPlayerRequest) GetResume() bool {
+	if x != nil {
+		if x, ok := x.Command.(*ControlPlayerRequest_Resume); ok {
+			return x.Resume
+		}
+	}
+	return false
+}
+
+func (x *ControlPlayerRequest) GetNext() bool {
+	if x != nil {
+		if x, ok := x.Command.(*ControlPlayerRequest_Next); ok {
+			return x.Next
+		}
+	}
+	return false
+}
+
+func (x *ControlPlayerRequest) GetPrevious() bool {
+	if x != nil {
+		if x, ok := x.Command.(*ControlPlayerRequest_Previous); ok {
+			return x.Previous
+		}
+	}
+	return false
+}
+
+func (x *ControlPlayerRequest) GetSeekPositionMs() uint32 {
+	if x != nil {
+		if x, ok := x.Command.(*ControlPlayerRequest_SeekPositionMs); ok {
+			return x.SeekPositionMs
+		}
+	}
+	return 0
+}
+
+func (x *ControlPlayerRequest) GetShuffle() bool {
+	if x != nil {
+		if x, ok := x.Command.(*ControlPlayerRequest_Shuffle); ok {
+			return x.Shuffle
+		}
+	}
+	return false
+}
+
+func (x *ControlPlayerRequest) GetRepeat() RepeatMode {
+	if x != nil {
+		if x, ok := x.Command.(*ControlPlayerRequest_Repeat); ok {
+			return x.Repeat
+		}
+	}
+	return RepeatMode_REPEAT_MODE_UNSPECIFIED
+}
+
+func (x *ControlPlayerRequest) GetVolumePercent() uint32 {
+	if x != nil {
+		if x, ok := x.Command.(*ControlPlayerRequest_VolumePercent); ok {
+			return x.VolumePercent
+		}
+	}
+	return 0
+}
+
+type isControlPlayerRequest_Command interface {
+	isControlPlayerRequest_Command()
+}
+
+type ControlPlayerRequest_Pause struct {
+	Pause bool `protobuf:"varint,1,opt,name=pause,proto3,oneof"`
+}
+
+type ControlPlayerRequest_Resume struct {
+	Resume bool `protobuf:"varint,2,opt,name=resume,proto3,oneof"`
+}
+
+type ControlPlayerRequest_Next struct {
+	Next bool `protobuf:"varint,3,opt,name=next,proto3,oneof"`
+}
+
+type ControlPlayerRequest_Previous struct {
+	Previous bool `protobuf:"varint,4,opt,name=previous,proto3,oneof"`
+}
+
+type ControlPlayerRequest_SeekPositionMs struct {
+	SeekPositionMs uint32 `protobuf:"varint,5,opt,name=seek_position_ms,json=seekPositionMs,proto3,oneof"`
+}
+
+type ControlPlayerRequest_Shuffle struct {
+	Shuffle bool `protobuf:"varint,6,opt,name=shuffle,proto3,oneof"`
+}
+
+type ControlPlayerRequest_Repeat struct {
+	Repeat RepeatMode `protobuf:"varint,7,opt,name=repeat,proto3,enum=yourspotify.v1.RepeatMode,oneof"`
+}
+
+type ControlPlayerRequest_VolumePercent struct {
+	VolumePercent uint32 `protobuf:"varint,8,opt,name=volume_percent,json=volumePercent,proto3,oneof"`
+}
+
+func (*ControlPlayerRequest_Pause) isControlPlayerRequest_Command() {}
+
+func (*ControlPlayerRequest_Resume) isControlPlayerRequest_Command() {}
+
+func (*ControlPlayerRequest_Next) isControlPlayerRequest_Command() {}
+
+func (*ControlPlayerRequest_Previous) isControlPlayerRequest_Command() {}
+
+func (*ControlPlayerRequest_SeekPositionMs) isControlPlayerRequest_Command() {}
+
+func (*ControlPlayerRequest_Shuffle) isControlPlayerRequest_Command() {}
+
+func (*ControlPlayerRequest_Repeat) isControlPlayerRequest_Command() {}
+
+func (*ControlPlayerRequest_VolumePercent) isControlPlayerRequest_Command() {}
+
+type ControlPlayerResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ControlPlayerResponse) Reset() {
+	*x = ControlPlayerResponse{}
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ControlPlayerResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ControlPlayerResponse) ProtoMessage() {}
+
+func (x *ControlPlayerResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ControlPlayerResponse.ProtoReflect.Descriptor instead.
+func (*ControlPlayerResponse) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{19}
+}
+
+type QueueTracksRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Spotify track IDs to queue in the supplied order, up to 20.
+	TrackIds      []string `protobuf:"bytes,1,rep,name=track_ids,json=trackIds,proto3" json:"track_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QueueTracksRequest) Reset() {
+	*x = QueueTracksRequest{}
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueueTracksRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueueTracksRequest) ProtoMessage() {}
+
+func (x *QueueTracksRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueueTracksRequest.ProtoReflect.Descriptor instead.
+func (*QueueTracksRequest) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *QueueTracksRequest) GetTrackIds() []string {
+	if x != nil {
+		return x.TrackIds
+	}
+	return nil
+}
+
+type QueueTracksResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	QueuedCount   uint32                 `protobuf:"varint,1,opt,name=queued_count,json=queuedCount,proto3" json:"queued_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QueueTracksResponse) Reset() {
+	*x = QueueTracksResponse{}
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueueTracksResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueueTracksResponse) ProtoMessage() {}
+
+func (x *QueueTracksResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueueTracksResponse.ProtoReflect.Descriptor instead.
+func (*QueueTracksResponse) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *QueueTracksResponse) GetQueuedCount() uint32 {
+	if x != nil {
+		return x.QueuedCount
+	}
+	return 0
+}
+
+// Error detail for an interrupted queue request.
+type QueueProgress struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Length of the input prefix Spotify confirmed.
+	QueuedCount uint32 `protobuf:"varint,1,opt,name=queued_count,json=queuedCount,proto3" json:"queued_count,omitempty"`
+	// Spotify may have queued the following track.
+	OutcomeUncertain bool `protobuf:"varint,2,opt,name=outcome_uncertain,json=outcomeUncertain,proto3" json:"outcome_uncertain,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *QueueProgress) Reset() {
+	*x = QueueProgress{}
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueueProgress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueueProgress) ProtoMessage() {}
+
+func (x *QueueProgress) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_playback_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueueProgress.ProtoReflect.Descriptor instead.
+func (*QueueProgress) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_playback_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *QueueProgress) GetQueuedCount() uint32 {
+	if x != nil {
+		return x.QueuedCount
+	}
+	return 0
+}
+
+func (x *QueueProgress) GetOutcomeUncertain() bool {
+	if x != nil {
+		return x.OutcomeUncertain
+	}
+	return false
+}
+
 var File_yourspotify_v1_playback_proto protoreflect.FileDescriptor
 
 const file_yourspotify_v1_playback_proto_rawDesc = "" +
 	"\n" +
-	"\x1dyourspotify/v1/playback.proto\x12\x0eyourspotify.v1\"0\n" +
+	"\x1dyourspotify/v1/playback.proto\x12\x0eyourspotify.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18yourspotify/v1/app.proto\"0\n" +
 	"\x11PlayTracksRequest\x12\x1b\n" +
 	"\ttrack_ids\x18\x01 \x03(\tR\btrackIds\"\x14\n" +
 	"\x12PlayTracksResponse\"w\n" +
@@ -601,13 +1581,93 @@ const file_yourspotify_v1_playback_proto_rawDesc = "" +
 	"\x16PlaylistAppendProgress\x12\x1f\n" +
 	"\vadded_count\x18\x01 \x01(\rR\n" +
 	"addedCount\x12+\n" +
-	"\x11outcome_uncertain\x18\x02 \x01(\bR\x10outcomeUncertain2\x95\x03\n" +
+	"\x11outcome_uncertain\x18\x02 \x01(\bR\x10outcomeUncertain\"E\n" +
+	"\x11SpotifyRetryAfter\x120\n" +
+	"\x05until\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\"\x12\n" +
+	"\x10GetPlayerRequest\"F\n" +
+	"\x11GetPlayerResponse\x121\n" +
+	"\x05state\x18\x01 \x01(\v2\x1b.yourspotify.v1.PlayerStateR\x05state\"\xbe\x01\n" +
+	"\fPlayerDevice\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04type\x18\x02 \x01(\tR\x04type\x12*\n" +
+	"\x0evolume_percent\x18\x03 \x01(\rH\x00R\rvolumePercent\x88\x01\x01\x12'\n" +
+	"\x0fsupports_volume\x18\x04 \x01(\bR\x0esupportsVolume\x12\x1e\n" +
+	"\n" +
+	"restricted\x18\x05 \x01(\bR\n" +
+	"restrictedB\x11\n" +
+	"\x0f_volume_percent\"\xb5\x02\n" +
+	"\n" +
+	"PlayerItem\x122\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x1e.yourspotify.v1.PlayerItemKindR\x04kind\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x126\n" +
+	"\aartists\x18\x04 \x03(\v2\x1c.yourspotify.v1.ArtistCreditR\aartists\x12\x19\n" +
+	"\balbum_id\x18\x05 \x01(\tR\aalbumId\x12\x1d\n" +
+	"\n" +
+	"album_name\x18\x06 \x01(\tR\talbumName\x12\x1b\n" +
+	"\tcover_url\x18\a \x01(\tR\bcoverUrl\x12\x1f\n" +
+	"\vduration_ms\x18\b \x01(\rR\n" +
+	"durationMs\x12\x1f\n" +
+	"\vspotify_url\x18\t \x01(\tR\n" +
+	"spotifyUrl\"\xc2\x02\n" +
+	"\x0fPlayerDisallows\x12\x18\n" +
+	"\apausing\x18\x01 \x01(\bR\apausing\x12\x1a\n" +
+	"\bresuming\x18\x02 \x01(\bR\bresuming\x12\x18\n" +
+	"\aseeking\x18\x03 \x01(\bR\aseeking\x12#\n" +
+	"\rskipping_next\x18\x04 \x01(\bR\fskippingNext\x12#\n" +
+	"\rskipping_prev\x18\x05 \x01(\bR\fskippingPrev\x12)\n" +
+	"\x10toggling_shuffle\x18\x06 \x01(\bR\x0ftogglingShuffle\x126\n" +
+	"\x17toggling_repeat_context\x18\a \x01(\bR\x15togglingRepeatContext\x122\n" +
+	"\x15toggling_repeat_track\x18\b \x01(\bR\x13togglingRepeatTrack\"\xf8\x02\n" +
+	"\vPlayerState\x124\n" +
+	"\x06device\x18\x01 \x01(\v2\x1c.yourspotify.v1.PlayerDeviceR\x06device\x12\x18\n" +
+	"\aplaying\x18\x02 \x01(\bR\aplaying\x12\x1f\n" +
+	"\vprogress_ms\x18\x03 \x01(\rR\n" +
+	"progressMs\x12;\n" +
+	"\vobserved_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"observedAt\x12.\n" +
+	"\x04item\x18\x05 \x01(\v2\x1a.yourspotify.v1.PlayerItemR\x04item\x12\x18\n" +
+	"\ashuffle\x18\x06 \x01(\bR\ashuffle\x122\n" +
+	"\x06repeat\x18\a \x01(\x0e2\x1a.yourspotify.v1.RepeatModeR\x06repeat\x12=\n" +
+	"\tdisallows\x18\b \x01(\v2\x1f.yourspotify.v1.PlayerDisallowsR\tdisallows\"\xae\x02\n" +
+	"\x14ControlPlayerRequest\x12\x16\n" +
+	"\x05pause\x18\x01 \x01(\bH\x00R\x05pause\x12\x18\n" +
+	"\x06resume\x18\x02 \x01(\bH\x00R\x06resume\x12\x14\n" +
+	"\x04next\x18\x03 \x01(\bH\x00R\x04next\x12\x1c\n" +
+	"\bprevious\x18\x04 \x01(\bH\x00R\bprevious\x12*\n" +
+	"\x10seek_position_ms\x18\x05 \x01(\rH\x00R\x0eseekPositionMs\x12\x1a\n" +
+	"\ashuffle\x18\x06 \x01(\bH\x00R\ashuffle\x124\n" +
+	"\x06repeat\x18\a \x01(\x0e2\x1a.yourspotify.v1.RepeatModeH\x00R\x06repeat\x12'\n" +
+	"\x0evolume_percent\x18\b \x01(\rH\x00R\rvolumePercentB\t\n" +
+	"\acommand\"\x17\n" +
+	"\x15ControlPlayerResponse\"1\n" +
+	"\x12QueueTracksRequest\x12\x1b\n" +
+	"\ttrack_ids\x18\x01 \x03(\tR\btrackIds\"8\n" +
+	"\x13QueueTracksResponse\x12!\n" +
+	"\fqueued_count\x18\x01 \x01(\rR\vqueuedCount\"_\n" +
+	"\rQueueProgress\x12!\n" +
+	"\fqueued_count\x18\x01 \x01(\rR\vqueuedCount\x12+\n" +
+	"\x11outcome_uncertain\x18\x02 \x01(\bR\x10outcomeUncertain*n\n" +
+	"\n" +
+	"RepeatMode\x12\x1b\n" +
+	"\x17REPEAT_MODE_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fREPEAT_MODE_OFF\x10\x01\x12\x17\n" +
+	"\x13REPEAT_MODE_CONTEXT\x10\x02\x12\x15\n" +
+	"\x11REPEAT_MODE_TRACK\x10\x03*\x85\x01\n" +
+	"\x0ePlayerItemKind\x12 \n" +
+	"\x1cPLAYER_ITEM_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16PLAYER_ITEM_KIND_TRACK\x10\x01\x12\x1c\n" +
+	"\x18PLAYER_ITEM_KIND_EPISODE\x10\x02\x12\x17\n" +
+	"\x13PLAYER_ITEM_KIND_AD\x10\x032\x9d\x05\n" +
 	"\x0fPlaybackService\x12S\n" +
 	"\n" +
 	"PlayTracks\x12!.yourspotify.v1.PlayTracksRequest\x1a\".yourspotify.v1.PlayTracksResponse\x12\\\n" +
 	"\rListPlaylists\x12$.yourspotify.v1.ListPlaylistsRequest\x1a%.yourspotify.v1.ListPlaylistsResponse\x12_\n" +
 	"\x0eCreatePlaylist\x12%.yourspotify.v1.CreatePlaylistRequest\x1a&.yourspotify.v1.CreatePlaylistResponse\x12n\n" +
-	"\x13AddTracksToPlaylist\x12*.yourspotify.v1.AddTracksToPlaylistRequest\x1a+.yourspotify.v1.AddTracksToPlaylistResponseBLZJgithub.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1b\x06proto3"
+	"\x13AddTracksToPlaylist\x12*.yourspotify.v1.AddTracksToPlaylistRequest\x1a+.yourspotify.v1.AddTracksToPlaylistResponse\x12P\n" +
+	"\tGetPlayer\x12 .yourspotify.v1.GetPlayerRequest\x1a!.yourspotify.v1.GetPlayerResponse\x12\\\n" +
+	"\rControlPlayer\x12$.yourspotify.v1.ControlPlayerRequest\x1a%.yourspotify.v1.ControlPlayerResponse\x12V\n" +
+	"\vQueueTracks\x12\".yourspotify.v1.QueueTracksRequest\x1a#.yourspotify.v1.QueueTracksResponseBLZJgithub.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1b\x06proto3"
 
 var (
 	file_yourspotify_v1_playback_proto_rawDescOnce sync.Once
@@ -621,36 +1681,69 @@ func file_yourspotify_v1_playback_proto_rawDescGZIP() []byte {
 	return file_yourspotify_v1_playback_proto_rawDescData
 }
 
-var file_yourspotify_v1_playback_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_yourspotify_v1_playback_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_yourspotify_v1_playback_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_yourspotify_v1_playback_proto_goTypes = []any{
-	(*PlayTracksRequest)(nil),           // 0: yourspotify.v1.PlayTracksRequest
-	(*PlayTracksResponse)(nil),          // 1: yourspotify.v1.PlayTracksResponse
-	(*Playlist)(nil),                    // 2: yourspotify.v1.Playlist
-	(*ListPlaylistsRequest)(nil),        // 3: yourspotify.v1.ListPlaylistsRequest
-	(*ListPlaylistsResponse)(nil),       // 4: yourspotify.v1.ListPlaylistsResponse
-	(*CreatePlaylistRequest)(nil),       // 5: yourspotify.v1.CreatePlaylistRequest
-	(*CreatePlaylistResponse)(nil),      // 6: yourspotify.v1.CreatePlaylistResponse
-	(*PlaylistCreateOutcome)(nil),       // 7: yourspotify.v1.PlaylistCreateOutcome
-	(*AddTracksToPlaylistRequest)(nil),  // 8: yourspotify.v1.AddTracksToPlaylistRequest
-	(*AddTracksToPlaylistResponse)(nil), // 9: yourspotify.v1.AddTracksToPlaylistResponse
-	(*PlaylistAppendProgress)(nil),      // 10: yourspotify.v1.PlaylistAppendProgress
+	(RepeatMode)(0),                     // 0: yourspotify.v1.RepeatMode
+	(PlayerItemKind)(0),                 // 1: yourspotify.v1.PlayerItemKind
+	(*PlayTracksRequest)(nil),           // 2: yourspotify.v1.PlayTracksRequest
+	(*PlayTracksResponse)(nil),          // 3: yourspotify.v1.PlayTracksResponse
+	(*Playlist)(nil),                    // 4: yourspotify.v1.Playlist
+	(*ListPlaylistsRequest)(nil),        // 5: yourspotify.v1.ListPlaylistsRequest
+	(*ListPlaylistsResponse)(nil),       // 6: yourspotify.v1.ListPlaylistsResponse
+	(*CreatePlaylistRequest)(nil),       // 7: yourspotify.v1.CreatePlaylistRequest
+	(*CreatePlaylistResponse)(nil),      // 8: yourspotify.v1.CreatePlaylistResponse
+	(*PlaylistCreateOutcome)(nil),       // 9: yourspotify.v1.PlaylistCreateOutcome
+	(*AddTracksToPlaylistRequest)(nil),  // 10: yourspotify.v1.AddTracksToPlaylistRequest
+	(*AddTracksToPlaylistResponse)(nil), // 11: yourspotify.v1.AddTracksToPlaylistResponse
+	(*PlaylistAppendProgress)(nil),      // 12: yourspotify.v1.PlaylistAppendProgress
+	(*SpotifyRetryAfter)(nil),           // 13: yourspotify.v1.SpotifyRetryAfter
+	(*GetPlayerRequest)(nil),            // 14: yourspotify.v1.GetPlayerRequest
+	(*GetPlayerResponse)(nil),           // 15: yourspotify.v1.GetPlayerResponse
+	(*PlayerDevice)(nil),                // 16: yourspotify.v1.PlayerDevice
+	(*PlayerItem)(nil),                  // 17: yourspotify.v1.PlayerItem
+	(*PlayerDisallows)(nil),             // 18: yourspotify.v1.PlayerDisallows
+	(*PlayerState)(nil),                 // 19: yourspotify.v1.PlayerState
+	(*ControlPlayerRequest)(nil),        // 20: yourspotify.v1.ControlPlayerRequest
+	(*ControlPlayerResponse)(nil),       // 21: yourspotify.v1.ControlPlayerResponse
+	(*QueueTracksRequest)(nil),          // 22: yourspotify.v1.QueueTracksRequest
+	(*QueueTracksResponse)(nil),         // 23: yourspotify.v1.QueueTracksResponse
+	(*QueueProgress)(nil),               // 24: yourspotify.v1.QueueProgress
+	(*timestamppb.Timestamp)(nil),       // 25: google.protobuf.Timestamp
+	(*ArtistCredit)(nil),                // 26: yourspotify.v1.ArtistCredit
 }
 var file_yourspotify_v1_playback_proto_depIdxs = []int32{
-	2, // 0: yourspotify.v1.ListPlaylistsResponse.playlists:type_name -> yourspotify.v1.Playlist
-	2, // 1: yourspotify.v1.CreatePlaylistResponse.playlist:type_name -> yourspotify.v1.Playlist
-	0, // 2: yourspotify.v1.PlaybackService.PlayTracks:input_type -> yourspotify.v1.PlayTracksRequest
-	3, // 3: yourspotify.v1.PlaybackService.ListPlaylists:input_type -> yourspotify.v1.ListPlaylistsRequest
-	5, // 4: yourspotify.v1.PlaybackService.CreatePlaylist:input_type -> yourspotify.v1.CreatePlaylistRequest
-	8, // 5: yourspotify.v1.PlaybackService.AddTracksToPlaylist:input_type -> yourspotify.v1.AddTracksToPlaylistRequest
-	1, // 6: yourspotify.v1.PlaybackService.PlayTracks:output_type -> yourspotify.v1.PlayTracksResponse
-	4, // 7: yourspotify.v1.PlaybackService.ListPlaylists:output_type -> yourspotify.v1.ListPlaylistsResponse
-	6, // 8: yourspotify.v1.PlaybackService.CreatePlaylist:output_type -> yourspotify.v1.CreatePlaylistResponse
-	9, // 9: yourspotify.v1.PlaybackService.AddTracksToPlaylist:output_type -> yourspotify.v1.AddTracksToPlaylistResponse
-	6, // [6:10] is the sub-list for method output_type
-	2, // [2:6] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	4,  // 0: yourspotify.v1.ListPlaylistsResponse.playlists:type_name -> yourspotify.v1.Playlist
+	4,  // 1: yourspotify.v1.CreatePlaylistResponse.playlist:type_name -> yourspotify.v1.Playlist
+	25, // 2: yourspotify.v1.SpotifyRetryAfter.until:type_name -> google.protobuf.Timestamp
+	19, // 3: yourspotify.v1.GetPlayerResponse.state:type_name -> yourspotify.v1.PlayerState
+	1,  // 4: yourspotify.v1.PlayerItem.kind:type_name -> yourspotify.v1.PlayerItemKind
+	26, // 5: yourspotify.v1.PlayerItem.artists:type_name -> yourspotify.v1.ArtistCredit
+	16, // 6: yourspotify.v1.PlayerState.device:type_name -> yourspotify.v1.PlayerDevice
+	25, // 7: yourspotify.v1.PlayerState.observed_at:type_name -> google.protobuf.Timestamp
+	17, // 8: yourspotify.v1.PlayerState.item:type_name -> yourspotify.v1.PlayerItem
+	0,  // 9: yourspotify.v1.PlayerState.repeat:type_name -> yourspotify.v1.RepeatMode
+	18, // 10: yourspotify.v1.PlayerState.disallows:type_name -> yourspotify.v1.PlayerDisallows
+	0,  // 11: yourspotify.v1.ControlPlayerRequest.repeat:type_name -> yourspotify.v1.RepeatMode
+	2,  // 12: yourspotify.v1.PlaybackService.PlayTracks:input_type -> yourspotify.v1.PlayTracksRequest
+	5,  // 13: yourspotify.v1.PlaybackService.ListPlaylists:input_type -> yourspotify.v1.ListPlaylistsRequest
+	7,  // 14: yourspotify.v1.PlaybackService.CreatePlaylist:input_type -> yourspotify.v1.CreatePlaylistRequest
+	10, // 15: yourspotify.v1.PlaybackService.AddTracksToPlaylist:input_type -> yourspotify.v1.AddTracksToPlaylistRequest
+	14, // 16: yourspotify.v1.PlaybackService.GetPlayer:input_type -> yourspotify.v1.GetPlayerRequest
+	20, // 17: yourspotify.v1.PlaybackService.ControlPlayer:input_type -> yourspotify.v1.ControlPlayerRequest
+	22, // 18: yourspotify.v1.PlaybackService.QueueTracks:input_type -> yourspotify.v1.QueueTracksRequest
+	3,  // 19: yourspotify.v1.PlaybackService.PlayTracks:output_type -> yourspotify.v1.PlayTracksResponse
+	6,  // 20: yourspotify.v1.PlaybackService.ListPlaylists:output_type -> yourspotify.v1.ListPlaylistsResponse
+	8,  // 21: yourspotify.v1.PlaybackService.CreatePlaylist:output_type -> yourspotify.v1.CreatePlaylistResponse
+	11, // 22: yourspotify.v1.PlaybackService.AddTracksToPlaylist:output_type -> yourspotify.v1.AddTracksToPlaylistResponse
+	15, // 23: yourspotify.v1.PlaybackService.GetPlayer:output_type -> yourspotify.v1.GetPlayerResponse
+	21, // 24: yourspotify.v1.PlaybackService.ControlPlayer:output_type -> yourspotify.v1.ControlPlayerResponse
+	23, // 25: yourspotify.v1.PlaybackService.QueueTracks:output_type -> yourspotify.v1.QueueTracksResponse
+	19, // [19:26] is the sub-list for method output_type
+	12, // [12:19] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_yourspotify_v1_playback_proto_init() }
@@ -658,21 +1751,34 @@ func file_yourspotify_v1_playback_proto_init() {
 	if File_yourspotify_v1_playback_proto != nil {
 		return
 	}
+	file_yourspotify_v1_app_proto_init()
 	file_yourspotify_v1_playback_proto_msgTypes[2].OneofWrappers = []any{}
 	file_yourspotify_v1_playback_proto_msgTypes[4].OneofWrappers = []any{}
 	file_yourspotify_v1_playback_proto_msgTypes[5].OneofWrappers = []any{}
+	file_yourspotify_v1_playback_proto_msgTypes[14].OneofWrappers = []any{}
+	file_yourspotify_v1_playback_proto_msgTypes[18].OneofWrappers = []any{
+		(*ControlPlayerRequest_Pause)(nil),
+		(*ControlPlayerRequest_Resume)(nil),
+		(*ControlPlayerRequest_Next)(nil),
+		(*ControlPlayerRequest_Previous)(nil),
+		(*ControlPlayerRequest_SeekPositionMs)(nil),
+		(*ControlPlayerRequest_Shuffle)(nil),
+		(*ControlPlayerRequest_Repeat)(nil),
+		(*ControlPlayerRequest_VolumePercent)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_yourspotify_v1_playback_proto_rawDesc), len(file_yourspotify_v1_playback_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   11,
+			NumEnums:      2,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_yourspotify_v1_playback_proto_goTypes,
 		DependencyIndexes: file_yourspotify_v1_playback_proto_depIdxs,
+		EnumInfos:         file_yourspotify_v1_playback_proto_enumTypes,
 		MessageInfos:      file_yourspotify_v1_playback_proto_msgTypes,
 	}.Build()
 	File_yourspotify_v1_playback_proto = out.File

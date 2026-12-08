@@ -320,6 +320,7 @@ const strip = computed(() => {
       :id="result.id"
       :context="context"
       :query="query"
+      :playback="playback"
       @refreshed="refetch()" />
     <StatsSection
       v-if="isPending && category.detail !== 'song'"
@@ -339,7 +340,17 @@ const strip = computed(() => {
         v-if="data?.relatedTracks.length"
         :items="data.relatedTracks"
         :catalog="catalog[0]"
-        :locale="locale" />
+        :locale="locale">
+        <template v-if="playback.enabled.value" #actions="{ item: track }">
+          <TrackActionMenu
+            v-if="isSpotifyTrack(track.id)"
+            :name="track.name || 'Unknown track'"
+            :playing="playback.playing.value"
+            @action="
+              (action, opener) => playback.run(action, [track.id], opener)
+            " />
+        </template>
+      </RankRows>
       <p v-else class="stats-message">No related songs in this period.</p>
     </StatsSection>
     <StatsSection
