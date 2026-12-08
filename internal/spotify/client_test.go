@@ -220,13 +220,52 @@ func TestBrowserLoginWinsAgainstInFlightRefresh(t *testing.T) {
 			done <- client.Do(t.Context(), "user", http.MethodGet, "/me", nil, nil, RequestOptions{})
 		}()
 		<-refreshing
-		newLogin := Credentials{AccessToken: "logged-in", RefreshToken: "new", ExpiresAt: time.Now().Add(time.Hour)}
+		newLogin := Credentials{AccessToken: "logged-in", RefreshToken: "new", ExpiresAt: time.Now().Add(time.Minute)}
 		credentials.mu.Lock()
 		credentials.credentials = newLogin
 		credentials.mu.Unlock()
 		close(refreshed)
 		if err := <-done; err != nil || credentials.credentials != newLogin || credentials.saves != 0 {
 			t.Fatalf("login/refresh conflict returned %v with %d overwrites", err, credentials.saves)
+		}
+	})
+}
+
+type conflictingCredentials struct {
+	loads int
+	saves int
+}
+
+func (s *conflictingCredentials) LoadCredentials(context.Context, string) (Credentials, error) {
+	s.loads++
+	return Credentials{RefreshToken: "original"}, nil
+}
+
+func (s *conflictingCredentials) CompareAndSwapCredentials(context.Context, string, Credentials, Credentials) (bool, error) {
+	s.saves++
+	return false, nil
+}
+
+func TestRefreshStopsAfterConflictWithUnusableCredentials(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		store := &requestMemory{}
+		credentials := &conflictingCredentials{}
+		q := testQueue(t, store, func(req *http.Request) (*http.Response, error) {
+			if req.URL.Host != "accounts.spotify.com" {
+				t.Error("sent a Web API request with unsaved credentials")
+			}
+			return jsonResponse(200, `{"access_token":"fresh","refresh_token":"rotated","expires_in":3600}`), nil
+		}, DefaultMinDelay)
+		client := testClient(q, credentials)
+		ctx, cancel := context.WithTimeout(t.Context(), refreshTimeout)
+		defer cancel()
+		poller := NewPoller(client, &pollMemory{}, false, nil)
+		_, err := poller.fetch(ctx, "user")
+		if !errors.Is(err, ErrCredentialsChanged) || credentials.loads != 2 || credentials.saves != 1 ||
+			len(store.events) != 1 || time.Since(start) != 0 {
+			t.Fatalf("conflict returned %v after %v with %d reads, %d saves and %d requests",
+				err, time.Since(start), credentials.loads, credentials.saves, len(store.events))
 		}
 	})
 }

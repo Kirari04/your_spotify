@@ -35,13 +35,18 @@ type Listen struct {
 
 type PollStore interface {
 	ListPollAccounts(context.Context) ([]PollAccount, error)
+	// MissingCatalog returns the candidate Spotify IDs absent from the catalog.
+	MissingCatalog(ctx context.Context, candidates CatalogIDs) (CatalogIDs, error)
 	// WithIngestion executes fn in one write transaction and rolls back on error.
 	WithIngestion(ctx context.Context, fn func(IngestionTx) error) error
 }
 
 type IngestionTx interface {
+	// UpsertArtist stores the full metadata before tracks reference the artist.
+	UpsertArtist(ctx context.Context, artist Artist) error
 	// UpsertTrack stores the Spotify version and embedded catalog data and
-	// returns its canonical Spotify ID when one can be resolved.
+	// returns its canonical Spotify ID when one can be resolved. Simplified
+	// artist credits must preserve full metadata already stored for the artist.
 	UpsertTrack(ctx context.Context, track Track) (canonicalID string, err error)
 	// HasListen uses exclusive time bounds and includes all listens, with
 	// removed and artist-blacklisted rows still eligible to match.
@@ -53,6 +58,8 @@ type IngestionTx interface {
 
 type RecentPlayer interface {
 	RecentlyPlayed(ctx context.Context, userID string) (RecentPage, error)
+	TrackISRC(ctx context.Context, userID, trackID string) (string, error)
+	Artist(ctx context.Context, userID, artistID string) (Artist, error)
 }
 
 type Poller struct {
@@ -157,6 +164,8 @@ func retryablePollError(err error) bool {
 	var budget *BudgetExceededError
 	var httpErr *HTTPError
 	return !errors.Is(err, ErrReauthRequired) &&
+		!errors.Is(err, ErrCredentialsChanged) &&
+		!errors.Is(err, errInvalidResponse) &&
 		!errors.Is(err, context.Canceled) &&
 		!errors.As(err, &limited) &&
 		!errors.As(err, &budget) &&
@@ -167,8 +176,17 @@ func (p *Poller) ingest(ctx context.Context, userID string, plays []PlayedTrack)
 	if len(plays) == 0 {
 		return nil
 	}
+	plays, artists, err := p.enrichCatalog(ctx, userID, plays)
+	if err != nil {
+		return err
+	}
 	var inserted []Listen
-	err := p.store.WithIngestion(ctx, func(tx IngestionTx) error {
+	err = p.store.WithIngestion(ctx, func(tx IngestionTx) error {
+		for _, artist := range artists {
+			if err := tx.UpsertArtist(ctx, artist); err != nil {
+				return err
+			}
+		}
 		listens, err := newListens(ctx, tx, userID, plays)
 		if err != nil {
 			return err

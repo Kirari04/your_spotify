@@ -214,6 +214,8 @@ func (q *Queue) checkBudget(ctx context.Context, source Source) error {
 	if !backgroundSource(source) {
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, recordTimeout)
+	defer cancel()
 	now := time.Now().UTC()
 	current := now.Truncate(time.Hour)
 	budget, hours, err := q.store.ReadBudget(ctx, current.Add(-24*time.Hour), current)

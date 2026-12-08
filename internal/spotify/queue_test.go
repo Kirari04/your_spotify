@@ -221,6 +221,42 @@ func TestQueueBudgetIncludesEveryAttemptAndOnlyPausesBackground(t *testing.T) {
 	})
 }
 
+type stalledBudgetStore struct {
+	requestMemory
+	reading chan struct{}
+}
+
+func (s *stalledBudgetStore) ReadBudget(ctx context.Context, _, _ time.Time) (int, []UsageHour, error) {
+	close(s.reading)
+	<-ctx.Done()
+	return 0, nil, ctx.Err()
+}
+
+func TestQueueUnblocksPriorityTrafficAfterBudgetReadTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		store := &stalledBudgetStore{reading: make(chan struct{})}
+		q := testQueue(t, store, func(req *http.Request) (*http.Response, error) {
+			if req.URL.Path != "/v1/me" || time.Since(start) != recordTimeout {
+				t.Errorf("sent %s after %v", req.URL.Path, time.Since(start))
+			}
+			return jsonResponse(204, ""), nil
+		}, DefaultMinDelay)
+		background := make(chan error, 1)
+		go func() { background <- queueGet(t.Context(), q, "/tracks", RequestOptions{Source: SourceImport}) }()
+		<-store.reading
+		if err := queueGet(t.Context(), q, "/me", RequestOptions{Priority: PriorityHigh}); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-background; !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("stalled budget read returned %v", err)
+		}
+		if len(store.events) != 1 {
+			t.Fatalf("recorded %d requests, want one", len(store.events))
+		}
+	})
+}
+
 func TestQueueTimeoutCountsAndCanceledQueuedRequestIsUnsent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := &requestMemory{}

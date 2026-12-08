@@ -18,6 +18,10 @@ func (fn recentFunc) RecentlyPlayed(ctx context.Context, userID string) (RecentP
 	return fn(ctx, userID)
 }
 
+func (recentFunc) TrackISRC(context.Context, string, string) (string, error) { return "", nil }
+
+func (recentFunc) Artist(context.Context, string, string) (Artist, error) { return Artist{}, nil }
+
 type storedPlay struct {
 	listen            Listen
 	removed           bool
@@ -27,6 +31,7 @@ type storedPlay struct {
 type pollMemory struct {
 	accounts []PollAccount
 	tracks   []Track
+	artists  []Artist
 	plays    []storedPlay
 	failAt   int
 }
@@ -35,14 +40,35 @@ func (m *pollMemory) ListPollAccounts(context.Context) ([]PollAccount, error) {
 	return m.accounts, nil
 }
 
+func (m *pollMemory) MissingCatalog(_ context.Context, candidates CatalogIDs) (CatalogIDs, error) {
+	var missing CatalogIDs
+	for _, id := range candidates.Tracks {
+		if !slices.ContainsFunc(m.tracks, func(track Track) bool { return track.ID == id }) {
+			missing.Tracks = append(missing.Tracks, id)
+		}
+	}
+	for _, id := range candidates.Artists {
+		if !slices.ContainsFunc(m.artists, func(artist Artist) bool { return artist.ID == id }) {
+			missing.Artists = append(missing.Artists, id)
+		}
+	}
+	return missing, nil
+}
+
 func (m *pollMemory) WithIngestion(_ context.Context, fn func(IngestionTx) error) error {
 	tx := *m
 	tx.tracks = slices.Clone(m.tracks)
+	tx.artists = slices.Clone(m.artists)
 	tx.plays = slices.Clone(m.plays)
 	if err := fn(&tx); err != nil {
 		return err
 	}
-	m.tracks, m.plays = tx.tracks, tx.plays
+	m.tracks, m.artists, m.plays = tx.tracks, tx.artists, tx.plays
+	return nil
+}
+
+func (m *pollMemory) UpsertArtist(_ context.Context, artist Artist) error {
+	m.artists = append(m.artists, artist)
 	return nil
 }
 
@@ -76,14 +102,19 @@ func TestPollerUsesOriginalCreditsAndMatchesRemovedOrBlacklistedPlays(t *testing
 	synctest.Test(t, func(t *testing.T) {
 		store := &requestMemory{}
 		q := testQueue(t, store, func(req *http.Request) (*http.Response, error) {
-			if req.URL.String() != apiBase+"/me/player/recently-played?limit=50" {
-				t.Errorf("unexpected recently played URL: %s", req.URL)
+			switch req.URL.String() {
+			case apiBase + "/tracks/edition":
+				return jsonResponse(200, `{"id":"linked-edition","linked_from":{"id":"edition"},"external_ids":{"isrc":"gb-a1b-19-12345"}}`), nil
+			case apiBase + "/artists/primary":
+				return jsonResponse(200, `{"id":"primary","name":"Primary","images":[{"url":"https://example.test/artist.png"}],"genres":["folk"],"followers":{"total":42}}`), nil
+			case apiBase + "/me/player/recently-played?limit=50":
+			default:
+				t.Errorf("unexpected catalog URL: %s", req.URL)
 			}
 			const track = `{
 				"id":"edition","name":"Track","duration_ms":12345,
 				"artists":[{"id":"primary","name":"Primary"},{"id":"guest","name":"Guest"}],
-				"album":{"id":"original-album","name":"Edition","images":[{"url":"https://example.test/cover.png"}]},
-				"external_ids":{"isrc":"gb-a1b-19-12345"}
+				"album":{"id":"original-album","name":"Edition","images":[{"url":"https://example.test/cover.png"}]}
 			}`
 			return jsonResponse(200, `{"items":[
 				{"played_at":"2000-01-01T04:30:00Z","track":{"is_local":true}},
@@ -95,7 +126,7 @@ func TestPollerUsesOriginalCreditsAndMatchesRemovedOrBlacklistedPlays(t *testing
 		}, 0)
 		credentials := &credentialMemory{credentials: Credentials{AccessToken: "live", ExpiresAt: time.Now().Add(time.Hour)}}
 		client := testClient(q, credentials)
-		poll := &pollMemory{accounts: []PollAccount{{UserID: "user"}}, plays: []storedPlay{
+		poll := &pollMemory{accounts: []PollAccount{{UserID: "user"}}, artists: []Artist{{ArtistCredit: ArtistCredit{ID: "guest"}}}, plays: []storedPlay{
 			{listen: Listen{UserID: "user", TrackID: "edition", PlayedAt: parseTime(t, "1999-12-31T23:59:29Z")}, removed: true},
 			{listen: Listen{UserID: "user", TrackID: "canonical", PlayedAt: parseTime(t, "1999-12-31T23:20:29Z")}, artistBlacklisted: true},
 			{listen: Listen{UserID: "user", TrackID: "canonical", PlayedAt: parseTime(t, "1999-12-31T23:39:30.123Z")}},
@@ -108,6 +139,14 @@ func TestPollerUsesOriginalCreditsAndMatchesRemovedOrBlacklistedPlays(t *testing
 		if len(poll.tracks) != 1 || poll.tracks[0].ISRC != "GBA1B1912345" || len(poll.tracks[0].Album.Images) != 1 {
 			t.Fatalf("embedded catalog = %+v", poll.tracks)
 		}
+		if len(poll.artists) != 2 {
+			t.Fatalf("got %d artists, want one stored and one fetched", len(poll.artists))
+		}
+		artist := poll.artists[1]
+		if artist.ID != "primary" || len(artist.Images) != 1 || !slices.Equal(artist.Genres, []string{"folk"}) ||
+			artist.Followers == nil || artist.Followers.Total != 42 {
+			t.Fatalf("fetched artist = %+v", artist)
+		}
 		if len(poll.plays) != 6 {
 			t.Fatalf("got %d plays, want 4 stored and 2 new", len(poll.plays))
 		}
@@ -119,15 +158,20 @@ func TestPollerUsesOriginalCreditsAndMatchesRemovedOrBlacklistedPlays(t *testing
 				t.Fatalf("play = %+v, want canonical identity and original playback facts", l)
 			}
 		}
-		if err := poller.pollOnce(t.Context()); err != nil || len(poll.plays) != 6 || len(store.events) != 2 {
+		if err := poller.pollOnce(t.Context()); err != nil || len(poll.plays) != 6 || len(store.events) != 4 {
 			t.Fatalf("overlapping poll: %d plays, %d fetches, error %v", len(poll.plays), len(store.events), err)
+		}
+		for _, event := range store.events {
+			if event.Source != SourcePolling {
+				t.Fatalf("polling request recorded as %q", event.Source)
+			}
 		}
 	})
 }
 
 func TestPollerRollsBackOnInsertFailure(t *testing.T) {
 	memory := &pollMemory{failAt: 2}
-	poller := NewPoller(nil, memory, false, slog.New(slog.DiscardHandler))
+	poller := NewPoller(recentFunc(nil), memory, false, slog.New(slog.DiscardHandler))
 	track := Track{ID: "track", Album: Album{ID: "album"}, Artists: []ArtistCredit{{ID: "artist"}}}
 	plays := []PlayedTrack{{Track: track, PlayedAt: time.Now()}, {Track: track, PlayedAt: time.Now().Add(-time.Minute)}}
 	if err := poller.ingest(t.Context(), "user", plays); err == nil || len(memory.tracks) != 0 || len(memory.plays) != 0 {
@@ -136,6 +180,53 @@ func TestPollerRollsBackOnInsertFailure(t *testing.T) {
 	memory.failAt = 0
 	if err := poller.ingest(t.Context(), "user", plays); err != nil || len(memory.plays) != 2 {
 		t.Fatalf("retry stored %d listens and returned %v", len(memory.plays), err)
+	}
+}
+
+func TestPollerCatalogLookupErrors(t *testing.T) {
+	for _, status := range []int{http.StatusBadRequest, http.StatusNotFound, http.StatusServiceUnavailable} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				q := testQueue(t, &requestMemory{}, func(req *http.Request) (*http.Response, error) {
+					switch req.URL.Path {
+					case "/v1/tracks/track":
+						return jsonResponse(200, `{"id":"track","external_ids":{"isrc":"gb-a1b-19-12345"}}`), nil
+					case "/v1/artists/artist":
+						return jsonResponse(200, `{"id":"artist","name":"Artist"}`), nil
+					case "/v1/artists/album-artist":
+						return jsonResponse(status, `{}`), nil
+					default:
+						return nil, errors.New("unexpected catalog request")
+					}
+				}, DefaultMinDelay)
+				credentials := &credentialMemory{credentials: Credentials{AccessToken: "live", ExpiresAt: time.Now().Add(time.Hour)}}
+				memory := &pollMemory{}
+				poller := NewPoller(testClient(q, credentials), memory, false, slog.New(slog.DiscardHandler))
+				plays := []PlayedTrack{{
+					Track: Track{
+						ID:      "track",
+						Album:   Album{ID: "album", Artists: []ArtistCredit{{ID: "album-artist"}}},
+						Artists: []ArtistCredit{{ID: "artist"}},
+					},
+					PlayedAt: time.Now(),
+				}}
+				err := poller.ingest(t.Context(), "user", plays)
+				if status == http.StatusServiceUnavailable {
+					var upstream *HTTPError
+					if !errors.As(err, &upstream) || upstream.StatusCode != status ||
+						len(memory.artists) != 0 || len(memory.tracks) != 0 || len(memory.plays) != 0 {
+						t.Fatalf("failed enrichment returned %v and stored %d artists, %d tracks, %d plays",
+							err, len(memory.artists), len(memory.tracks), len(memory.plays))
+					}
+					return
+				}
+				if err != nil || len(memory.artists) != 1 || len(memory.tracks) != 1 ||
+					memory.tracks[0].ISRC != "GBA1B1912345" || len(memory.plays) != 1 {
+					t.Fatalf("missing artist returned %v and stored %d artists, %d tracks, %d plays",
+						err, len(memory.artists), len(memory.tracks), len(memory.plays))
+				}
+			})
+		})
 	}
 }
 
@@ -196,6 +287,26 @@ func TestPollerRetriesTransientErrorsOnly(t *testing.T) {
 			t.Fatalf("retry returned %v after %d attempts over %v", err, hits, time.Since(start))
 		}
 	})
+}
+
+func TestPollerDoesNotRetryMalformedRecentHistory(t *testing.T) {
+	for _, body := range []string{`{}`, `{"items":null}`, `{"items":{}}`, `{"items":[`} {
+		t.Run(body, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				store := &requestMemory{}
+				q := testQueue(t, store, func(*http.Request) (*http.Response, error) {
+					return jsonResponse(200, body), nil
+				}, DefaultMinDelay)
+				credentials := &credentialMemory{credentials: Credentials{AccessToken: "live", ExpiresAt: start.Add(time.Hour)}}
+				poller := NewPoller(testClient(q, credentials), &pollMemory{}, false, slog.New(slog.DiscardHandler))
+				_, err := poller.fetch(t.Context(), "user")
+				if !errors.Is(err, errInvalidResponse) || len(store.events) != 1 || time.Since(start) != 0 {
+					t.Fatalf("invalid history returned %v after %d requests over %v", err, len(store.events), time.Since(start))
+				}
+			})
+		})
+	}
 }
 
 func parseTime(t *testing.T, value string) time.Time {

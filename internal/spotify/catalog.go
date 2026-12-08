@@ -1,0 +1,136 @@
+package spotify
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
+)
+
+type CatalogIDs struct {
+	Tracks  []string
+	Artists []string
+}
+
+type Artist struct {
+	ArtistCredit
+	Images     []Image          `json:"images,omitempty"`
+	Genres     []string         `json:"genres,omitempty"`
+	Popularity *int             `json:"popularity,omitempty"`
+	Followers  *ArtistFollowers `json:"followers,omitempty"`
+}
+
+type ArtistFollowers struct {
+	Total int `json:"total"`
+}
+
+type trackDetails struct {
+	Local       bool   `json:"is_local"`
+	Type        string `json:"type"`
+	ExternalIDs struct {
+		ISRC string `json:"isrc"`
+	} `json:"external_ids"`
+}
+
+func (t trackDetails) catalogTrack() bool {
+	return !t.Local && (t.Type == "" || t.Type == "track")
+}
+
+func (c *Client) TrackISRC(ctx context.Context, userID, trackID string) (string, error) {
+	var track struct {
+		trackDetails
+		ID     string `json:"id"`
+		Linked struct {
+			ID string `json:"id"`
+		} `json:"linked_from"`
+	}
+	if err := c.catalogItem(ctx, userID, "/tracks/"+url.PathEscape(trackID), &track); err != nil {
+		return "", err
+	}
+	if track.ID == "" || !track.catalogTrack() || (track.ID != trackID && track.Linked.ID != trackID) {
+		return "", nil
+	}
+	return NormalizeISRC(track.ExternalIDs.ISRC), nil
+}
+
+func (c *Client) Artist(ctx context.Context, userID, artistID string) (Artist, error) {
+	var artist Artist
+	if err := c.catalogItem(ctx, userID, "/artists/"+url.PathEscape(artistID), &artist); err != nil {
+		return Artist{}, err
+	}
+	if artist.ID != artistID {
+		return Artist{}, nil
+	}
+	return artist, nil
+}
+
+func (c *Client) catalogItem(ctx context.Context, userID, path string, dst any) error {
+	err := c.Do(ctx, userID, http.MethodGet, path, nil, dst, RequestOptions{Source: SourcePolling})
+	var response *HTTPError
+	if errors.As(err, &response) && (response.StatusCode == http.StatusBadRequest || response.StatusCode == http.StatusNotFound) {
+		return nil
+	}
+	return err
+}
+
+// Plan the lookups from the entire page so repeated plays share metadata.
+func catalogCandidates(plays []PlayedTrack) (CatalogIDs, map[string]string) {
+	var candidates CatalogIDs
+	isrcs := make(map[string]string)
+	seenArtists := make(map[string]bool)
+	for _, play := range plays {
+		track := play.Track
+		if _, seen := isrcs[track.ID]; !seen {
+			candidates.Tracks = append(candidates.Tracks, track.ID)
+			isrcs[track.ID] = ""
+		}
+		if track.ISRC != "" {
+			isrcs[track.ID] = track.ISRC
+		}
+		for _, credits := range [][]ArtistCredit{track.Artists, track.Album.Artists} {
+			for _, artist := range credits {
+				if !seenArtists[artist.ID] {
+					seenArtists[artist.ID] = true
+					candidates.Artists = append(candidates.Artists, artist.ID)
+				}
+			}
+		}
+	}
+	candidates.Tracks = slices.DeleteFunc(candidates.Tracks, func(id string) bool { return isrcs[id] != "" })
+	return candidates, isrcs
+}
+
+func (p *Poller) enrichCatalog(ctx context.Context, userID string, plays []PlayedTrack) ([]PlayedTrack, []Artist, error) {
+	candidates, isrcs := catalogCandidates(plays)
+	missing, err := p.store.MissingCatalog(ctx, candidates)
+	if err != nil {
+		return nil, nil, fmt.Errorf("check Spotify catalog: %w", err)
+	}
+	for _, trackID := range missing.Tracks {
+		isrc, err := p.client.TrackISRC(ctx, userID, trackID)
+		if err != nil {
+			return nil, nil, err
+		}
+		isrcs[trackID] = isrc
+	}
+	artists := make([]Artist, 0, len(missing.Artists))
+	for _, artistID := range missing.Artists {
+		artist, err := p.client.Artist(ctx, userID, artistID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if artist.ID != "" {
+			artists = append(artists, artist)
+		}
+	}
+	enriched := slices.Clone(plays)
+	for i := range enriched {
+		track := &enriched[i].Track
+		if track.ISRC == "" {
+			track.ISRC = isrcs[track.ID]
+		}
+	}
+	return enriched, artists, nil
+}

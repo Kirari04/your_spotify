@@ -2,7 +2,7 @@ package spotify
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -56,11 +56,7 @@ type recentResponse struct {
 		PlayedAt string `json:"played_at"`
 		Track    struct {
 			Track
-			Local       bool   `json:"is_local"`
-			Type        string `json:"type"`
-			ExternalIDs struct {
-				ISRC string `json:"isrc"`
-			} `json:"external_ids"`
+			trackDetails
 		} `json:"track"`
 	} `json:"items"`
 }
@@ -74,7 +70,7 @@ func (c *Client) RecentlyPlayed(ctx context.Context, userID string) (RecentPage,
 		return RecentPage{}, err
 	}
 	if response.Items == nil {
-		return RecentPage{}, errors.New("Spotify recent history has no items array")
+		return RecentPage{}, fmt.Errorf("%w: recent history has no items array", errInvalidResponse)
 	}
 	return recentPageFrom(response), nil
 }
@@ -91,7 +87,7 @@ func recentPageFrom(response recentResponse) RecentPage {
 			page.LatestPlayedAt = playedAt
 		}
 		track := item.Track.Track
-		if item.Track.Local || (item.Track.Type != "" && item.Track.Type != "track") ||
+		if !item.Track.catalogTrack() ||
 			track.ID == "" || track.Album.ID == "" || track.DurationMS < 0 ||
 			len(track.Artists) == 0 || track.Artists[0].ID == "" {
 			continue

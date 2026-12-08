@@ -28,9 +28,11 @@ const (
 )
 
 var (
-	ErrReauthRequired = errors.New("Spotify authorization required")
-	ErrInvalidState   = errors.New("invalid Spotify OAuth state")
-	errInvalidGrant   = errors.New("Spotify rejected the authorization grant")
+	ErrReauthRequired     = errors.New("Spotify authorization required")
+	ErrInvalidState       = errors.New("invalid Spotify OAuth state")
+	ErrCredentialsChanged = errors.New("Spotify credentials changed during refresh")
+	errInvalidGrant       = errors.New("Spotify rejected the authorization grant")
+	errInvalidResponse    = errors.New("invalid Spotify response")
 )
 
 type Credentials struct {
@@ -197,7 +199,7 @@ func (c *Client) do(ctx context.Context, accessToken, method, endpoint string, b
 		return nil
 	}
 	if err := json.Unmarshal(payload, dst); err != nil {
-		return fmt.Errorf("decode Spotify response: %w", err)
+		return fmt.Errorf("%w: %w", errInvalidResponse, err)
 	}
 	return nil
 }
@@ -211,19 +213,14 @@ func apiURL(path string) (string, error) {
 }
 
 func (c *Client) accessToken(ctx context.Context, userID string, source Source) (string, error) {
-	for {
-		current, err := c.readOrRefresh(ctx, userID, source)
-		if err != nil {
-			return "", err
-		}
-		if current.ReauthRequired {
-			return "", ErrReauthRequired
-		}
-		if current.AccessToken != "" {
-			return current.AccessToken, nil
-		}
-		// A browser login won the compare-and-swap. Read its credentials.
+	current, err := c.readOrRefresh(ctx, userID, source)
+	if err != nil {
+		return "", err
 	}
+	if current.ReauthRequired {
+		return "", ErrReauthRequired
+	}
+	return current.AccessToken, nil
 }
 
 func (c *Client) readOrRefresh(ctx context.Context, userID string, source Source) (Credentials, error) {
@@ -231,10 +228,10 @@ func (c *Client) readOrRefresh(ctx context.Context, userID string, source Source
 	if err != nil {
 		return Credentials{}, err
 	}
-	current, err := c.store.LoadCredentials(ctx, userID)
+	current, err := c.loadCredentials(ctx, userID)
 	if err != nil {
 		unlock()
-		return Credentials{}, fmt.Errorf("load Spotify credentials: %w", err)
+		return Credentials{}, err
 	}
 	if current.ReauthRequired || (current.AccessToken != "" && !current.ExpiresAt.Before(time.Now().Add(tokenRefreshLead))) {
 		unlock()
@@ -265,6 +262,16 @@ func (c *Client) readOrRefresh(ctx context.Context, userID string, source Source
 	}
 }
 
+func (c *Client) loadCredentials(ctx context.Context, userID string) (Credentials, error) {
+	ctx, cancel := context.WithTimeout(ctx, recordTimeout)
+	defer cancel()
+	current, err := c.store.LoadCredentials(ctx, userID)
+	if err != nil {
+		return Credentials{}, fmt.Errorf("load Spotify credentials: %w", err)
+	}
+	return current, nil
+}
+
 func (c *Client) updateCredentials(ctx context.Context, userID string, current Credentials, source Source) (Credentials, error) {
 	refresh, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
 	defer cancel()
@@ -288,15 +295,25 @@ func (c *Client) updateCredentials(ctx context.Context, userID string, current C
 
 	// Saving gets its own deadline if Spotify answered near the refresh deadline.
 	save, cancelSave := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
-	defer cancelSave()
 	saved, err := c.store.CompareAndSwapCredentials(save, userID, current, next)
+	cancelSave()
 	if err != nil {
 		return Credentials{}, fmt.Errorf("save Spotify credentials: %w", err)
 	}
-	if !saved {
-		return Credentials{}, nil
+	if saved {
+		return next, nil
 	}
-	return next, nil
+
+	// A concurrent login or refresh owns this row now. Reload once and accept
+	// a still-valid access token even if it is inside the usual refresh lead.
+	latest, err := c.loadCredentials(ctx, userID)
+	if err != nil {
+		return Credentials{}, err
+	}
+	if latest.ReauthRequired || (latest.AccessToken != "" && latest.ExpiresAt.After(time.Now())) {
+		return latest, nil
+	}
+	return Credentials{}, ErrCredentialsChanged
 }
 
 func credentialsFrom(token *oauth2.Token) Credentials {

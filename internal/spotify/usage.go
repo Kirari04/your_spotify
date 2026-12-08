@@ -103,7 +103,8 @@ func CalculateBudget(hours []UsageHour, now time.Time, budget int) BudgetUsage {
 type RequestStore interface {
 	// LoadBlock restores the persisted instance-wide block before sending any requests.
 	LoadBlock(context.Context) (Block, error)
-	// ReadBudget returns the limit (zero for the default) and buckets with inclusive bounds.
+	// ReadBudget returns the limit (zero for the default) and buckets with inclusive
+	// bounds. It must honor ctx so a stalled read releases the serialized queue.
 	ReadBudget(ctx context.Context, from, through time.Time) (dailyLimit int, hours []UsageHour, err error)
 	// RecordRequest counts one sent attempt and persists its block, if present.
 	// An implementation should update the counts and block in one transaction
