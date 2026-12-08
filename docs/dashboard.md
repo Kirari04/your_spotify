@@ -1,6 +1,16 @@
 # Use the dashboard
 
-Browse **History**, rankings, item details, and listening insights. In **Settings → Statistics**, choose a timezone, date format, week start, and ranking metric. Manage sharing and Spotify sign-in under **Account**. Administrators can control registrations, affinity, and duplicate merging in **Admin**, and monitor Spotify's limits in **Spotify API**.
+## First steps
+
+After you [install YourSpotify](./installation.md) and sign in:
+
+1. **Check your settings.** Open the account menu at the bottom of the sidebar (on a phone, **More**), then go to **Settings → Statistics**. Choose your timezone so plays show at the right time of day. You can also set your date format, the first day of the week, and whether rankings use play counts or listening duration.
+2. **Watch History fill up.** **History** lists your recorded plays, newest first. New plays usually appear a few minutes after they finish.
+3. **Bring in your past.** Charts and insights look sparse until YourSpotify has enough history. [Import your Spotify data](./imports.md) to fill in earlier years.
+4. **Explore.** Use **Overview** for totals and trends, **Charts** for your top songs, artists and albums, and the [insights](#listening-insights) for patterns. Press <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> on a Mac) or select **Search** to jump to any song, artist or album.
+5. **Share if you like.** Under **Settings → Account**, create a read-only link to your statistics for friends.
+
+Administrators can control registrations, affinity, and duplicate merging under **Settings → Admin** and monitor Spotify's limits under **Settings → Spotify API**.
 
 ## Listening insights
 

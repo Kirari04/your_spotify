@@ -1,5 +1,9 @@
 # Switching from the original YourSpotify
 
+This page is for people who already run [Yooooomi's YourSpotify](https://github.com/Yooooomi/your_spotify) or TheTastyHanuta's fork, which store data in MongoDB. For a new installation, follow [Install YourSpotify](./installation.md) instead.
+
+In short: you make a copy of your old database, convert the copy to the new format, check the result, and then switch over. Your old installation stays untouched until you switch, so you can go back. Expect to use the command line and Docker networks. A simpler alternative is a fresh installation with an [import of your Spotify data export](./imports.md), which brings back your plays but not your old accounts, settings or share links.
+
 Move your listening history from a legacy MongoDB deployment into SQLite with the `migrate-mongo` command. For older deployment layouts such as linuxserver.io, back up the underlying MongoDB database and use the restored database as the source.
 
 ## MongoDB migration rehearsal
