@@ -14,12 +14,19 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"connectrpc.com/connect/v2"
+	"github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1/yourspotifyv1connect"
+	"github.com/Kirari04/your_spotify/internal/historyimport"
 	"github.com/Kirari04/your_spotify/internal/httpserver"
+	"github.com/Kirari04/your_spotify/internal/importdb"
+	"github.com/Kirari04/your_spotify/internal/importrpc"
+	"github.com/Kirari04/your_spotify/internal/importservice"
 	"github.com/Kirari04/your_spotify/internal/oauthflow"
 	"github.com/Kirari04/your_spotify/internal/runhttp"
 	"github.com/Kirari04/your_spotify/internal/session"
 	"github.com/Kirari04/your_spotify/internal/spotify"
 	"github.com/Kirari04/your_spotify/internal/spotifydb"
+	"github.com/Kirari04/your_spotify/internal/statisticsrpc"
 	"github.com/Kirari04/your_spotify/internal/storage"
 	"github.com/Kirari04/your_spotify/internal/webui"
 	"github.com/prometheus/client_golang/prometheus"
@@ -59,7 +66,8 @@ func Serve(ctx context.Context, config Config) error {
 	if config.Timezone == "" {
 		config.Timezone = "Europe/Paris"
 	}
-	if _, err := time.LoadLocation(config.Timezone); err != nil {
+	location, err := time.LoadLocation(config.Timezone)
+	if err != nil {
 		return fmt.Errorf("load TIMEZONE: %w", err)
 	}
 	assets, err := webAssets(config.WebDirectory)
@@ -93,6 +101,8 @@ func Serve(ctx context.Context, config Config) error {
 	}
 	var poller *spotify.Poller
 	var client *spotify.Client
+	var imports *importservice.Service
+	var importAPI *importrpc.Service
 	if config.SpotifyID != "" {
 		provider, worker, err := spotifyRuntime(ctx, config, db)
 		if err != nil {
@@ -103,6 +113,27 @@ func Serve(ctx context.Context, config Config) error {
 		serverConfig.OAuthReturn = http.HandlerFunc(flow.Callback)
 		poller = worker
 		client = provider.Client
+		importStore := importdb.New(db)
+		loadStage := func(ctx context.Context, job historyimport.Job, trackID string) (spotify.Track, []spotify.Artist, error) {
+			staged, err := importStore.LoadStagedCatalog(ctx, job, trackID)
+			if err != nil || staged == nil {
+				return spotify.Track{}, nil, err
+			}
+			return staged.Track, staged.Artists, nil
+		}
+		imports, err = importservice.New(db, importStore, loadStage, client, config.DataDirectory, config.Logger)
+		if err != nil {
+			return fmt.Errorf("initialize history imports: %w", err)
+		}
+		importAPI = importrpc.New(imports, config.Logger)
+		serverConfig.UploadImport = importAPI.Upload
+	}
+	serverConfig.RegisterRPC = func(rpc *connect.Server, requireUser func(context.Context) (int64, error)) {
+		yourspotifyv1connect.RegisterStatisticsServiceHandler(rpc,
+			statisticsrpc.New(db, requireUser, statisticsrpc.WithInstanceTimezone(location)))
+		if importAPI != nil {
+			importAPI.Register(rpc, requireUser)
+		}
 	}
 	server, err := httpserver.New(serverConfig)
 	if err != nil {
@@ -125,6 +156,13 @@ func Serve(ctx context.Context, config Config) error {
 		group.Go(func() {
 			if err := poller.Run(workers); err != nil && workers.Err() == nil {
 				config.Logger.Error("Spotify collector stopped", "error", err)
+			}
+		})
+	}
+	if imports != nil {
+		group.Go(func() {
+			if err := imports.Run(workers); err != nil && workers.Err() == nil {
+				config.Logger.Error("history import worker stopped", "error", err)
 			}
 		})
 	}

@@ -59,8 +59,9 @@ type Config struct {
 	MetricsUser string
 	MetricsPass string
 	// RegisterRPC mounts additional services with the same session check.
-	RegisterRPC func(*connect.Server, func(context.Context) (int64, error))
-	Logger      *slog.Logger
+	RegisterRPC  func(*connect.Server, func(context.Context) (int64, error))
+	UploadImport func(http.ResponseWriter, *http.Request, int64)
+	Logger       *slog.Logger
 }
 
 type requestContextKey struct{}
@@ -104,6 +105,23 @@ func New(config Config) (http.Handler, error) {
 	e.GET("/oauth/spotify", optionalHandler(config.OAuthStart, http.StatusServiceUnavailable))
 	e.GET("/oauth/spotify/callback", optionalHandler(config.OAuthReturn, http.StatusServiceUnavailable))
 	e.GET("/metrics", metricsHandler(config))
+	if config.UploadImport != nil {
+		e.POST("/api/history-import/upload", echo.WrapHandler(rpcBoundary(config.PublicURL, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			owner, err := a.requireUser(r.Context())
+			if err != nil {
+				status := http.StatusInternalServerError
+				if connect.CodeOf(err) == connect.CodeUnauthenticated {
+					status = http.StatusUnauthorized
+					if a.sessions.HasCookie(r) {
+						http.SetCookie(w, a.sessions.ClearCookie())
+					}
+				}
+				http.Error(w, http.StatusText(status), status)
+				return
+			}
+			config.UploadImport(w, r, owner)
+		}))))
+	}
 	e.Any("/api", echo.WrapHandler(rpcBoundary(config.PublicURL, http.NotFoundHandler())))
 	e.Any("/api/*", echo.WrapHandler(rpcBoundary(config.PublicURL, http.StripPrefix("/api", mux))))
 	e.GET("/*", echo.WrapHandler(shell))
