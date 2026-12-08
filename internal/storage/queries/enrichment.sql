@@ -19,6 +19,11 @@ UPDATE isrc_enrichment_job
 SET lookup_state = sqlc.arg(lookup_state), retry_at_ms = sqlc.narg(retry_at_ms), slowdown_ms = sqlc.arg(slowdown_ms)
 WHERE id = 1 AND lookup_revision = sqlc.arg(expected_revision);
 
+-- name: SetISRCEnrichmentBudgetPause :exec
+UPDATE isrc_enrichment_job
+SET lookup_state = 'budget', retry_at_ms = sqlc.narg(retry_at_ms), budget_window = sqlc.arg(budget_window)
+WHERE id = 1 AND lookup_revision = sqlc.arg(expected_revision);
+
 -- name: SetISRCEnrichmentProviderRetry :exec
 UPDATE isrc_enrichment_job
 SET provider_retry_track_id = sqlc.narg(track_id), provider_retry_attempts = sqlc.arg(attempts),

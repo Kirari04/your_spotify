@@ -147,11 +147,42 @@ func HourlyResumeRoom(hourly int) int {
 	return max(hourly/10, 1)
 }
 
-// HasRoom reports whether a paused job can resume without immediately
-// exhausting an allowance again.
+// HasRoom reports whether both allowances have resume room.
 func (u BudgetUsage) HasRoom() bool {
-	return u.Used <= max(u.Budget-BudgetResumeRoom, 0) &&
-		u.HourlyUsed <= max(u.HourlyBudget-HourlyResumeRoom(u.HourlyBudget), 0)
+	return u.dailyRoom() && u.hourlyRoom()
+}
+
+func (u BudgetUsage) dailyRoom() bool {
+	return u.Used <= max(u.Budget-BudgetResumeRoom, 0)
+}
+
+func (u BudgetUsage) hourlyRoom() bool {
+	return u.HourlyUsed <= max(u.HourlyBudget-HourlyResumeRoom(u.HourlyBudget), 0)
+}
+
+// CanResume reports whether background work that paused because window was
+// exhausted may resume before the retry time recorded at the pause. Neither
+// allowance may be exhausted, and the paused window must have regained its
+// resume room, so work does not resume one request at a time. The other
+// window only needs to have room for a request. An empty window is a pause
+// recorded without its window, which needs resume room in both windows.
+//
+// The recorded retry time is when the paused window regains resume room
+// without further attempts, so workers resume at that time, or earlier
+// when CanResume allows it, for example after an administrator raises the
+// limit of the paused window.
+func (u BudgetUsage) CanResume(window BudgetWindow) bool {
+	if u.Exhausted != "" {
+		return false
+	}
+	switch window {
+	case BudgetHourly:
+		return u.hourlyRoom()
+	case BudgetDaily:
+		return u.dailyRoom()
+	default:
+		return u.HasRoom()
+	}
 }
 
 // CalculateBudget checks the background allowances against every attempt.

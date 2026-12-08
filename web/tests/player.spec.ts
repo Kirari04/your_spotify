@@ -1,6 +1,6 @@
 import { create, toBinary } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { expect, test, type Page } from "@playwright/test";
+import { type BrowserContext, expect, test, type Page } from "@playwright/test";
 
 import {
   QueueProgressSchema,
@@ -10,7 +10,12 @@ import {
 const trackId = (index: number) => index.toString().padStart(22, "a");
 const songId = trackId(7);
 
-type Failure = { status: number; code: string; message: string };
+type Failure = {
+  status: number;
+  code: string;
+  message: string;
+  details?: unknown[];
+};
 type Call = { method: string; request: Record<string, unknown> };
 
 function playerState(overrides: Record<string, unknown> = {}) {
@@ -40,16 +45,28 @@ function playerState(overrides: Record<string, unknown> = {}) {
 }
 
 async function fixture(
-  page: Page,
+  page: Page | BrowserContext,
   options: {
     player?: Record<string, unknown> | null;
-    playerFailure?: Failure & { details?: unknown[] };
+    playerFailure?: Failure;
     controlFailure?: Failure;
-    queueFailure?: Failure & { details?: unknown[] };
+    queueFailure?: Failure;
+    // Reads after a command that still show the state from before it.
+    staleReads?: number;
+    // Replaces the reply to the read with this 1-based number.
+    reply?: (
+      read: number,
+    ) => { state?: Record<string, unknown> } | Failure | undefined;
+    beforeCommand?: (request: Call["request"]) => Promise<void>;
+    // The state after Spotify accepts a command, if not the default.
+    afterCommand?: (
+      state: Record<string, unknown> | null,
+    ) => Record<string, unknown> | null;
   } = {},
 ) {
   const calls: Call[] = [];
   let state = options.player === undefined ? playerState() : options.player;
+  let stale: { state: typeof state; reads: number } | undefined;
   const items = Array.from({ length: 3 }, (_, index) => ({
     id: trackId(index + 1),
     name: `Track ${index + 1}`,
@@ -94,23 +111,42 @@ async function fixture(
         return route.fulfill({
           json: { item: { id: songId, name: "Fixture Song" } },
         });
-      case "GetPlayer":
+      case "GetPlayer": {
+        const scripted = options.reply?.(
+          calls.filter((call) => call.method === "GetPlayer").length,
+        );
+        if (scripted && "status" in scripted) {
+          return route.fulfill({ status: scripted.status, json: scripted });
+        }
+        if (scripted) return route.fulfill({ json: scripted });
         if (options.playerFailure) {
           return route.fulfill({
             status: options.playerFailure.status,
             json: options.playerFailure,
           });
         }
+        if (stale && stale.reads-- > 0) {
+          return route.fulfill({
+            json: stale.state ? { state: stale.state } : {},
+          });
+        }
         return route.fulfill({ json: state ? { state } : {} });
+      }
       case "ControlPlayer":
+        await options.beforeCommand?.(request);
         if (options.controlFailure) {
           return route.fulfill({
             status: options.controlFailure.status,
             json: options.controlFailure,
           });
         }
-        if (state && "pause" in request) state = { ...state, playing: false };
-        if (state && "resume" in request) state = { ...state, playing: true };
+        stale = { state, reads: options.staleReads ?? 0 };
+        if (options.afterCommand) {
+          state = options.afterCommand(state);
+        } else {
+          if (state && "pause" in request) state = { ...state, playing: false };
+          if (state && "resume" in request) state = { ...state, playing: true };
+        }
         return route.fulfill({ json: {} });
       case "QueueTracks":
         if (options.queueFailure) {
@@ -206,6 +242,304 @@ for (const colorScheme of ["dark", "light"] as const) {
 
     await player.getByRole("link", { name: "Fixture Song" }).click();
     await expect(page).toHaveURL(new RegExp(`/song/${songId}$`));
+  });
+}
+
+test("keeps an accepted pause in every tab while Spotify still reports playback", async ({
+  context,
+}) => {
+  // The other tab and the commanding tab both read before Spotify applies the pause.
+  const calls = await fixture(context, { staleReads: 2 });
+  const pages = [await context.newPage(), await context.newPage()];
+  const players = pages.map((page) =>
+    page.getByRole("region", { name: "Spotify player" }),
+  );
+  for (const [index, page] of pages.entries()) {
+    await page.goto("/history");
+    await expect(
+      players[index].getByRole("button", { name: "Pause", exact: true }),
+    ).toBeVisible();
+  }
+  const reads = calls("GetPlayer").length;
+
+  await players[0].getByRole("button", { name: "Pause", exact: true }).click();
+  await expect
+    .poll(() => calls("GetPlayer").length)
+    .toBeGreaterThanOrEqual(reads + 2);
+  await pages[0].waitForTimeout(300);
+  for (const player of players) {
+    await expect(
+      player.getByRole("button", { name: "Play", exact: true }),
+    ).toBeVisible();
+  }
+
+  // Both tabs read again once the confirmation window ends and show the
+  // pause that Spotify now reports.
+  await expect
+    .poll(() => calls("GetPlayer").length, { timeout: 10_000 })
+    .toBeGreaterThanOrEqual(reads + 4);
+  await pages[0].waitForTimeout(300);
+  for (const player of players) {
+    await expect(
+      player.getByRole("button", { name: "Play", exact: true }),
+    ).toBeVisible();
+  }
+});
+
+test("reads at the track end after a window focus read just before it", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const ending = playerState({ progressMs: 196_000 });
+  const item = ending.item as Record<string, unknown>;
+  const calls = await fixture(page, {
+    reply: (read) => {
+      // The focus read 330 ms later shows the same track playing on.
+      if (read === 1) return { state: ending };
+      if (read === 2) return { state: { ...ending, progressMs: 196_330 } };
+      return {
+        state: {
+          ...ending,
+          progressMs: 1_000,
+          item: { ...item, id: trackId(9), name: "Second Song" },
+        },
+      };
+    },
+  });
+  await page.goto("/history");
+  const player = page.getByRole("region", { name: "Spotify player" });
+  await expect(player.getByText("Fixture Song")).toBeVisible();
+  await page.clock.runFor(330);
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => calls("GetPlayer").length).toBe(2);
+  // The track ends 3.67 seconds later and is read right after.
+  await page.clock.runFor(6_000);
+  await expect(player.getByText("Second Song")).toBeVisible();
+  expect(calls("GetPlayer")).toHaveLength(3);
+});
+
+test("keeps checking the track boundary after a same-track repeat", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const state = playerState({
+    progressMs: 19_000,
+    repeat: "REPEAT_MODE_TRACK",
+  });
+  const item = {
+    ...(state.item as Record<string, unknown>),
+    durationMs: 20_000,
+  };
+  const calls = await fixture(page, {
+    reply: (read) => ({
+      state: {
+        ...state,
+        progressMs: read === 1 ? 19_000 : read === 3 ? 3_000 : 1_000,
+        item:
+          read > 3 ? { ...item, id: trackId(9), name: "Second Song" } : item,
+      },
+    }),
+  });
+  await page.goto("/history");
+  const player = page.getByRole("region", { name: "Spotify player" });
+  const seek = player.getByRole("slider", { name: "Seek" });
+  await expect(seek).toHaveAttribute("aria-valuetext", "0:19 of 0:20");
+  await page.clock.runFor(2_500);
+  await expect(seek).toHaveAttribute("aria-valuetext", /^0:0[12] of 0:20$/);
+  // The repeated track ends in 19 seconds. Count its next reply as a stall
+  // only if playback has stopped making progress.
+  await page.clock.runFor(21_000);
+  await expect.poll(() => calls("GetPlayer")).toHaveLength(3);
+  await expect(seek).toHaveAttribute("aria-valuetext", /^0:0[34] of 0:20$/);
+  await page.clock.runFor(19_000);
+  await expect(player.getByText("Second Song")).toBeVisible();
+  expect(calls("GetPlayer")).toHaveLength(4);
+});
+
+for (const failure of ["unavailable", "resource_exhausted"] as const) {
+  test(`expires an accepted pause after a ${failure} verification`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    let commanded = false;
+    const calls = await fixture(page, {
+      // Spotify accepts the pause, but the device keeps playing.
+      afterCommand: (state) => {
+        commanded = true;
+        return state;
+      },
+      reply: () =>
+        commanded
+          ? {
+              status: failure === "unavailable" ? 503 : 429,
+              code: failure,
+              message: "Try again.",
+              details:
+                failure === "resource_exhausted"
+                  ? [
+                      detail(SpotifyRetryAfterSchema, {
+                        until: timestampFromDate(
+                          new Date(Date.now() + 120_000),
+                        ),
+                      }),
+                    ]
+                  : undefined,
+            }
+          : undefined,
+    });
+    await page.goto("/history");
+    const player = page.getByRole("region", { name: "Spotify player" });
+    const pause = player.getByRole("button", { name: "Pause", exact: true });
+    await expect(pause).toBeVisible();
+    const reads = calls("GetPlayer").length;
+    await pause.click();
+    await expect(
+      player.getByRole("button", { name: "Play", exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(() => calls("ControlPlayer"))
+      .toStrictEqual([{ pause: true }]);
+    await page.clock.runFor(1_500);
+    await expect.poll(() => calls("GetPlayer")).toHaveLength(reads + 1);
+    await page.clock.runFor(4_000);
+    // The optimistic display expires even if the follow-up fails or has to wait.
+    await expect(pause).toBeVisible();
+    const expected = reads + (failure === "unavailable" ? 2 : 1);
+    await expect.poll(() => calls("GetPlayer")).toHaveLength(expected);
+    await page.clock.runFor(20_000);
+    expect(calls("GetPlayer")).toHaveLength(expected);
+  });
+}
+
+for (const command of ["Next", "Previous"] as const) {
+  test(`reads once more when the read after ${command} still shows the old track`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const calls = await fixture(page, {
+      staleReads: 1,
+      afterCommand: (state) =>
+        state && {
+          ...state,
+          progressMs: 0,
+          item: {
+            ...(state.item as Record<string, unknown>),
+            id: trackId(9),
+            name: "Second Song",
+          },
+        },
+    });
+    await page.goto("/history");
+    const player = page.getByRole("region", { name: "Spotify player" });
+    await expect(player.getByText("Fixture Song")).toBeVisible();
+    const reads = calls("GetPlayer").length;
+    await player.getByRole("button", { name: `${command} track` }).click();
+    await expect
+      .poll(() => calls("ControlPlayer"))
+      .toStrictEqual([{ [command.toLowerCase()]: true }]);
+    await page.clock.runFor(1_500);
+    await expect.poll(() => calls("GetPlayer")).toHaveLength(reads + 1);
+    await expect(player.getByText("Fixture Song")).toBeVisible();
+    await page.clock.runFor(4_000);
+    await expect(player.getByText("Second Song")).toBeVisible();
+    await page.clock.runFor(20_000);
+    expect(calls("GetPlayer")).toHaveLength(reads + 2);
+  });
+}
+
+test("verifies the final track when rapid skips first show the intermediate track", async ({
+  page,
+}) => {
+  await page.clock.install();
+  let releaseFirstSkip!: () => void;
+  const firstSkip = new Promise<void>((resolve) => {
+    releaseFirstSkip = resolve;
+  });
+  const state = playerState();
+  const tracks = ["Second Song", "Third Song"].map((name, index) => ({
+    ...state,
+    progressMs: 0,
+    item: { ...state.item, id: trackId(9 + index), name },
+  }));
+  const calls = await fixture(page, {
+    beforeCommand: () => firstSkip,
+    staleReads: 1,
+    afterCommand: () => tracks.shift()!,
+  });
+  await page.goto("/history");
+  const player = page.getByRole("region", { name: "Spotify player" });
+  await expect(player.getByText("Fixture Song")).toBeVisible();
+  const next = player.getByRole("button", { name: "Next track" });
+  await next.dblclick();
+  await expect.poll(() => calls("ControlPlayer")).toHaveLength(1);
+  releaseFirstSkip();
+  await expect
+    .poll(() => calls("ControlPlayer"))
+    .toStrictEqual([{ next: true }, { next: true }]);
+  await page.clock.runFor(1_500);
+  await expect(player.getByText("Second Song")).toBeVisible();
+  expect(calls("GetPlayer")).toHaveLength(2);
+  await page.clock.runFor(4_000);
+  await expect(player.getByText("Third Song")).toBeVisible();
+  await page.clock.runFor(20_000);
+  expect(calls("GetPlayer")).toHaveLength(3);
+});
+
+for (const command of ["Next track", "Shuffle"] as const) {
+  test(`expires a pause while ${command} is still pending`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    let releaseCommand!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      releaseCommand = resolve;
+    });
+    const calls = await fixture(page, {
+      beforeCommand: (request) =>
+        "pause" in request ? Promise.resolve() : pending,
+      reply: (read) =>
+        read === 2
+          ? { status: 503, code: "unavailable", message: "Try again." }
+          : undefined,
+      afterCommand: (state) =>
+        state && { ...state, shuffle: command === "Shuffle" },
+    });
+    await page.goto("/history");
+    const player = page.getByRole("region", { name: "Spotify player" });
+    const pause = player.getByRole("button", { name: "Pause", exact: true });
+    const verification = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/GetPlayer") && response.status() === 503,
+    );
+    await pause.click();
+    await expect
+      .poll(() => calls("ControlPlayer"))
+      .toStrictEqual([{ pause: true }]);
+    await page.clock.runFor(1_500);
+    await verification;
+    const play = player.getByRole("button", { name: "Play", exact: true });
+    await expect(play).toBeVisible();
+
+    await player.getByRole("button", { name: command, exact: true }).click();
+    await expect.poll(() => calls("ControlPlayer")).toHaveLength(2);
+    await expect(play).toBeVisible();
+    await page.clock.runFor(3_000);
+    await expect(pause).toBeVisible();
+    await expect(player).toHaveAttribute("aria-busy", "true");
+    if (command === "Shuffle") {
+      await expect(
+        player.getByRole("button", { name: "Shuffle", pressed: true }),
+      ).toBeVisible();
+    }
+    expect(calls("GetPlayer")).toHaveLength(2);
+
+    releaseCommand();
+    await page.clock.runFor(1_500);
+    await expect.poll(() => calls("GetPlayer")).toHaveLength(3);
+    await expect(pause).toBeVisible();
   });
 }
 

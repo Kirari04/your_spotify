@@ -60,7 +60,7 @@ func (q *Queries) GetEnrichmentArtistGenres(ctx context.Context, spotifyID strin
 }
 
 const getISRCEnrichmentJob = `-- name: GetISRCEnrichmentJob :one
-SELECT id, owner_id, lookup_state, retry_at_ms, slowdown_ms, lookup_revision, applying, apply_after_isrc, tracks_merged, listens_repointed, isrcs_stored, apply_completed_at_ms, provider_retry_track_id, provider_retry_attempts, provider_failure_streak FROM isrc_enrichment_job WHERE id = 1
+SELECT id, owner_id, lookup_state, retry_at_ms, slowdown_ms, lookup_revision, applying, apply_after_isrc, tracks_merged, listens_repointed, isrcs_stored, apply_completed_at_ms, provider_retry_track_id, provider_retry_attempts, provider_failure_streak, budget_window FROM isrc_enrichment_job WHERE id = 1
 `
 
 func (q *Queries) GetISRCEnrichmentJob(ctx context.Context) (ISRCEnrichmentJob, error) {
@@ -82,6 +82,7 @@ func (q *Queries) GetISRCEnrichmentJob(ctx context.Context) (ISRCEnrichmentJob, 
 		&i.ProviderRetryTrackID,
 		&i.ProviderRetryAttempts,
 		&i.ProviderFailureStreak,
+		&i.BudgetWindow,
 	)
 	return i, err
 }
@@ -397,6 +398,23 @@ func (q *Queries) RecordISRCEnrichmentLookup(ctx context.Context, arg RecordISRC
 		arg.Attempts,
 		arg.RetryAtMS,
 	)
+	return err
+}
+
+const setISRCEnrichmentBudgetPause = `-- name: SetISRCEnrichmentBudgetPause :exec
+UPDATE isrc_enrichment_job
+SET lookup_state = 'budget', retry_at_ms = ?1, budget_window = ?2
+WHERE id = 1 AND lookup_revision = ?3
+`
+
+type SetISRCEnrichmentBudgetPauseParams struct {
+	RetryAtMS        sql.NullInt64
+	BudgetWindow     string
+	ExpectedRevision int64
+}
+
+func (q *Queries) SetISRCEnrichmentBudgetPause(ctx context.Context, arg SetISRCEnrichmentBudgetPauseParams) error {
+	_, err := q.db.ExecContext(ctx, setISRCEnrichmentBudgetPause, arg.RetryAtMS, arg.BudgetWindow, arg.ExpectedRevision)
 	return err
 }
 

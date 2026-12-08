@@ -15,6 +15,9 @@ import (
 const (
 	idleInterval  = 10 * time.Minute
 	errorInterval = time.Minute
+	// budgetRecheckInterval bounds a wait for the request limits, so a
+	// raised limit takes effect soon.
+	budgetRecheckInterval = time.Minute
 )
 
 var (

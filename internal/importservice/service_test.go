@@ -473,26 +473,46 @@ func TestCleanupMigratedImportWithoutAllFiles(t *testing.T) {
 	must(t, err)
 }
 
-func TestBudgetPauseResumesEarlyOnlyAfterARaisedLimitWithRoom(t *testing.T) {
-	room := spotify.BudgetUsage{Budget: 4500, HourlyBudget: 300}
-	full := room
-	full.HourlyUsed = 300
+func TestBudgetPauseResumesOnceThePausedAllowanceHasRoom(t *testing.T) {
+	hour := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	now := hour.Add(30 * time.Minute)
+	// The daily window is 30 requests short of its 4,500 limit, inside its
+	// resume room, but it never paused the job.
+	records := func(daily, hourly, hourlyUsed int) spotify.BudgetRecords {
+		return spotify.BudgetRecords{
+			Limits: spotify.BudgetLimits{Daily: daily, Hourly: hourly},
+			Hours:  []spotify.UsageHour{{Hour: hour.Add(-3 * time.Hour), Total: 4470 - hourlyUsed}, {Hour: hour, Total: hourlyUsed}},
+			Recent: []spotify.RecentBucket{{Start: hour.Add(5 * time.Minute), Total: hourlyUsed}},
+		}
+	}
 	for _, test := range []struct {
-		name  string
-		meta  string
-		usage spotify.BudgetUsage
-		want  bool
+		name    string
+		meta    string
+		records spotify.BudgetRecords
+		want    bool
 	}{
-		// Pauses saved before the hourly limit existed only record the daily limit.
-		{name: "legacy unchanged", meta: `{"budget_limit":4500}`, usage: room},
-		{name: "legacy daily raised", meta: `{"budget_limit":4000}`, usage: room, want: true},
-		{name: "hourly raised", meta: `{"budget_limit":4500,"hourly_budget_limit":200}`, usage: room, want: true},
-		{name: "raised without room", meta: `{"budget_limit":4500,"hourly_budget_limit":200}`, usage: full},
-		{name: "hourly lowered", meta: `{"budget_limit":4500,"hourly_budget_limit":400}`, usage: room},
+		{name: "hourly still exhausted", meta: `{"budget_limit":4500,"budget_window":"hourly"}`, records: records(4500, 300, 300)},
+		// Ten requests left the rolling hour, fewer than the resume room of 30.
+		{name: "hourly partial expiry", meta: `{"budget_limit":4500,"budget_window":"hourly"}`, records: records(4500, 300, 290)},
+		{name: "hourly resume room", meta: `{"budget_limit":4500,"budget_window":"hourly"}`, records: records(4500, 300, 270), want: true},
+		// Raising only the hourly limit resumes the job although the daily
+		// window, which did not pause it, is inside its resume room.
+		{name: "hourly raised", meta: `{"budget_limit":4500,"budget_window":"hourly"}`, records: records(4500, 400, 300), want: true},
+		{name: "daily raised for hourly pause", meta: `{"budget_limit":4500,"budget_window":"hourly"}`, records: records(9000, 300, 300)},
+		// The daily limit was lowered below the daily usage after the pause.
+		{name: "hourly raised daily exhausted", meta: `{"budget_limit":4500,"budget_window":"hourly"}`, records: records(4400, 400, 300)},
+		// Pauses recorded without a window need room in both allowances.
+		{name: "older daily pause", meta: `{"budget_limit":4500}`, records: records(4500, 300, 0)},
+		{name: "older daily pause raised", meta: `{"budget_limit":4500}`, records: records(5000, 300, 0), want: true},
+		{name: "older daily pause raised hourly exhausted", meta: `{"budget_limit":4500}`, records: records(5000, 300, 300)},
+		{name: "daily raised", meta: `{"budget_limit":4500,"budget_window":"daily"}`, records: records(4800, 300, 100), want: true},
+		{name: "hourly raised for daily pause", meta: `{"budget_limit":4500,"budget_window":"daily"}`, records: records(4500, 1000, 100)},
+		{name: "older hourly pause raised", meta: `{"budget_limit":4500,"hourly_budget_limit":300}`, records: records(4500, 400, 300)},
+		{name: "older pause with room", meta: `{"budget_limit":4500,"hourly_budget_limit":300}`, records: records(4800, 300, 100), want: true},
 	} {
 		var meta metadata
 		must(t, json.Unmarshal([]byte(test.meta), &meta))
-		if got := resumeAfterBudgetChange(meta, test.usage); got != test.want {
+		if got := resumeAfterBudgetChange(meta, spotify.CalculateBudget(test.records, now)); got != test.want {
 			t.Errorf("%s: resume = %v, want %v", test.name, got, test.want)
 		}
 	}

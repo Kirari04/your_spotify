@@ -19,6 +19,21 @@ func (q *Queries) ClearMongoListenArtists(ctx context.Context, listenID int64) e
 	return err
 }
 
+const clearMongoRecentRequests = `-- name: ClearMongoRecentRequests :exec
+DELETE FROM spotify_recent_requests
+WHERE bucket_ms >= ?1 AND bucket_ms < ?2
+`
+
+type ClearMongoRecentRequestsParams struct {
+	StartMS int64
+	EndMS   int64
+}
+
+func (q *Queries) ClearMongoRecentRequests(ctx context.Context, arg ClearMongoRecentRequestsParams) error {
+	_, err := q.db.ExecContext(ctx, clearMongoRecentRequests, arg.StartMS, arg.EndMS)
+	return err
+}
+
 const clearMongoSpotifyBlock = `-- name: ClearMongoSpotifyBlock :exec
 DELETE FROM spotify_block WHERE id = 1
 `
@@ -351,6 +366,7 @@ SELECT EXISTS (
     SELECT 1 FROM import_jobs UNION ALL
     SELECT 1 FROM spotify_block UNION ALL
     SELECT 1 FROM spotify_usage UNION ALL
+    SELECT 1 FROM spotify_recent_requests UNION ALL
     SELECT 1 FROM spotify_limit_events UNION ALL
     SELECT 1 FROM mongo_source_records UNION ALL
     SELECT 1 FROM migration_checkpoints UNION ALL
@@ -456,6 +472,21 @@ func (q *Queries) PutMongoISRCEnrichmentLookup(ctx context.Context, arg PutMongo
 	return err
 }
 
+const putMongoRecentRequests = `-- name: PutMongoRecentRequests :exec
+INSERT INTO spotify_recent_requests (bucket_ms, count) VALUES (?, ?)
+ON CONFLICT (bucket_ms) DO UPDATE SET count = excluded.count
+`
+
+type PutMongoRecentRequestsParams struct {
+	BucketMS int64
+	Count    int64
+}
+
+func (q *Queries) PutMongoRecentRequests(ctx context.Context, arg PutMongoRecentRequestsParams) error {
+	_, err := q.db.ExecContext(ctx, putMongoRecentRequests, arg.BucketMS, arg.Count)
+	return err
+}
+
 const putMongoSourceRecord = `-- name: PutMongoSourceRecord :exec
 INSERT INTO mongo_source_records (collection, source_id, destination_id, details_json, issues_json)
 VALUES (?, ?, ?, ?, ?)
@@ -516,6 +547,23 @@ type SetMongoTrackMergeParams struct {
 func (q *Queries) SetMongoTrackMerge(ctx context.Context, arg SetMongoTrackMergeParams) error {
 	_, err := q.db.ExecContext(ctx, setMongoTrackMerge, arg.MergedInto, arg.ID)
 	return err
+}
+
+const sumMongoRecentRequests = `-- name: SumMongoRecentRequests :one
+SELECT CAST(COALESCE(SUM(count), 0) AS INTEGER) AS count FROM spotify_recent_requests
+WHERE bucket_ms >= ?1 AND bucket_ms < ?2
+`
+
+type SumMongoRecentRequestsParams struct {
+	StartMS int64
+	EndMS   int64
+}
+
+func (q *Queries) SumMongoRecentRequests(ctx context.Context, arg SumMongoRecentRequestsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, sumMongoRecentRequests, arg.StartMS, arg.EndMS)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const upsertMongoImport = `-- name: UpsertMongoImport :one
