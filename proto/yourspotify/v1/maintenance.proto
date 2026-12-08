@@ -108,11 +108,20 @@ message SpotifySourceUsage {
   uint64 requests = 2;
 }
 
+// A local pause of background requests set by the instance limits. It is
+// separate from a Spotify block.
 message SpotifyUsageBudget {
   uint64 daily_limit = 1;
   uint64 used = 2;
   uint64 background = 3;
+  // Set while background requests are paused locally.
   google.protobuf.Timestamp resumes_at = 4;
+  uint64 hourly_limit = 5;
+  // Attempts from every source in the rolling hour, counted in five-minute
+  // buckets from the one that contains the time an hour ago.
+  uint64 hourly_used = 6;
+  // "daily" or "hourly" while paused, otherwise empty.
+  string paused_by = 7;
 }
 
 message SpotifyUsageBlock {

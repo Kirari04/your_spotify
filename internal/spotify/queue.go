@@ -84,12 +84,14 @@ func (e *RateLimitedError) Error() string {
 	return "Spotify requests are rate limited until " + e.Until.UTC().Format(time.RFC3339)
 }
 
+// BudgetExceededError is a local pause of background requests. Spotify has
+// not limited the app, and polling and sign-in continue.
 type BudgetExceededError struct {
 	BudgetUsage
 }
 
 func (e *BudgetExceededError) Error() string {
-	return "Spotify daily background request budget exhausted until " + e.Until.Format(time.RFC3339)
+	return "Spotify " + string(e.Exhausted) + " background request budget exhausted until " + e.Until.Format(time.RFC3339)
 }
 
 type queuedRequest struct {
@@ -278,13 +280,12 @@ func (q *Queue) checkBudget(ctx context.Context, source Source) error {
 	ctx, cancel := context.WithTimeout(ctx, recordTimeout)
 	defer cancel()
 	now := time.Now().UTC()
-	current := now.Truncate(time.Hour)
-	budget, hours, err := q.store.ReadBudget(ctx, current.Add(-24*time.Hour), current)
+	records, err := q.store.ReadBudget(ctx, now)
 	if err != nil {
 		return fmt.Errorf("read Spotify budget: %w", err)
 	}
-	usage := CalculateBudget(hours, now, budget)
-	if usage.Used < usage.Budget {
+	usage := CalculateBudget(records, now)
+	if usage.Exhausted == "" {
 		return nil
 	}
 	return &BudgetExceededError{BudgetUsage: usage}

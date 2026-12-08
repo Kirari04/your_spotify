@@ -30,25 +30,24 @@ func jsonResponse(status int, body string) *http.Response {
 type requestMemory struct {
 	block  Block
 	events []RequestEvent
-	limit  int
+	limits BudgetLimits
 	hours  []UsageHour
+	recent []RecentBucket
 }
 
 func (m *requestMemory) LoadBlock(context.Context) (Block, error) { return m.block, nil }
 
-func (m *requestMemory) ReadBudget(_ context.Context, from, through time.Time) (int, []UsageHour, error) {
-	hours := slices.Clone(m.hours)
+func (m *requestMemory) ReadBudget(_ context.Context, now time.Time) (BudgetRecords, error) {
+	records := BudgetRecords{Limits: m.limits, Hours: slices.Clone(m.hours), Recent: slices.Clone(m.recent)}
 	for _, e := range m.events {
-		hour := e.SentAt.Truncate(time.Hour)
-		if !hour.Before(from) && !hour.After(through) {
-			bucket := UsageHour{Hour: hour, Total: 1}
-			if e.Source.IsBackground() {
-				bucket.Background = 1
-			}
-			hours = append(hours, bucket)
+		bucket := UsageHour{Hour: e.SentAt.Truncate(time.Hour), Total: 1}
+		if e.Source.IsBackground() {
+			bucket.Background = 1
 		}
+		records.Hours = append(records.Hours, bucket)
+		records.Recent = append(records.Recent, RecentBucket{Start: e.SentAt.Truncate(RecentBucketSize), Total: 1})
 	}
-	return m.limit, hours, nil
+	return records, nil
 }
 
 func (m *requestMemory) RecordRequest(_ context.Context, e RequestEvent) error {
@@ -267,7 +266,7 @@ func TestCanceledWriteReportsWhetherItDispatched(t *testing.T) {
 func TestQueueBudgetIncludesEveryAttemptAndOnlyPausesBackground(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		hour := time.Now().UTC().Truncate(time.Hour)
-		store := &requestMemory{limit: 500, hours: []UsageHour{
+		store := &requestMemory{limits: BudgetLimits{Daily: 500}, hours: []UsageHour{
 			{Hour: hour.Add(-25 * time.Hour), Total: 999},
 			{Hour: hour, Total: 250},
 			{Hour: hour.Add(-24 * time.Hour), Total: 249, Background: 100},
@@ -293,15 +292,56 @@ func TestQueueBudgetIncludesEveryAttemptAndOnlyPausesBackground(t *testing.T) {
 	})
 }
 
+func TestQueueHourlyLimitPausesOnlyBackgroundAndSpotifyBlockWins(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hour := time.Now().UTC().Truncate(time.Hour)
+		store := &requestMemory{
+			limits: BudgetLimits{Daily: 4500, Hourly: 50},
+			hours:  []UsageHour{{Hour: hour, Total: 49, Background: 10}},
+			recent: []RecentBucket{{Start: hour, Total: 49}},
+		}
+		q := testQueue(t, store, func(*http.Request) (*http.Response, error) {
+			return jsonResponse(204, ""), nil
+		}, 0)
+		// The 50th attempt is allowed, then background work pauses locally.
+		if err := queueGet(t.Context(), q, "/tracks", RequestOptions{Source: SourceImport}); err != nil {
+			t.Fatal(err)
+		}
+		err := queueGet(t.Context(), q, "/tracks", RequestOptions{Source: SourceCatalog})
+		var budget *BudgetExceededError
+		if !errors.As(err, &budget) || budget.Exhausted != BudgetHourly || budget.HourlyUsed != 50 ||
+			!budget.Until.Equal(hour.Add(time.Hour+RecentBucketSize)) {
+			t.Fatalf("budget = %+v, error %v", budget, err)
+		}
+		// Polling and sign-in are counted but never paused by the limits.
+		for _, source := range []Source{SourcePolling, SourceAlbums, SourceAuth} {
+			if err := queueGet(t.Context(), q, "/me", RequestOptions{Source: source, Priority: PriorityHigh}); err != nil {
+				t.Fatalf("%s: %v", source, err)
+			}
+		}
+		if len(store.events) != 4 {
+			t.Fatalf("recorded %d attempts, want only the sent ones", len(store.events))
+		}
+
+		// A Spotify block takes precedence over the local pause.
+		q.block = Block{Until: time.Now().Add(3 * time.Hour), Kind: OutcomeBan}
+		err = queueGet(t.Context(), q, "/tracks", RequestOptions{Source: SourceImport})
+		var limited *RateLimitedError
+		if !errors.As(err, &limited) || errors.As(err, &budget) || !limited.Until.Equal(q.block.Until) {
+			t.Fatalf("blocked background request returned %v", err)
+		}
+	})
+}
+
 type stalledBudgetStore struct {
 	requestMemory
 	reading chan struct{}
 }
 
-func (s *stalledBudgetStore) ReadBudget(ctx context.Context, _, _ time.Time) (int, []UsageHour, error) {
+func (s *stalledBudgetStore) ReadBudget(ctx context.Context, _ time.Time) (BudgetRecords, error) {
 	close(s.reading)
 	<-ctx.Done()
-	return 0, nil, ctx.Err()
+	return BudgetRecords{}, ctx.Err()
 }
 
 func TestQueueUnblocksPriorityTrafficAfterBudgetReadTimeout(t *testing.T) {

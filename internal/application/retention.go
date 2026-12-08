@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/Kirari04/your_spotify/internal/spotify"
 	"github.com/Kirari04/your_spotify/internal/storage"
 )
 
@@ -25,6 +26,12 @@ func pruneExpiredState(ctx context.Context, db *storage.Store, logger *slog.Logg
 				return err
 			}
 			if _, err := tx.DeleteSpotifyUsageBefore(deadline, expired); err != nil {
+				return err
+			}
+			// Recent buckets only count toward the rolling hour. Keep a margin
+			// for clock adjustments.
+			recent := spotify.RecentCutoff(now).Add(-time.Hour).UnixMilli()
+			if _, err := tx.DeleteSpotifyRecentRequestsBefore(deadline, recent); err != nil {
 				return err
 			}
 			_, err := tx.DeleteSpotifyLimitEventsBefore(deadline, expired)

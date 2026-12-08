@@ -591,8 +591,10 @@ type AdminSettings struct {
 	AllowRegistrations bool                   `protobuf:"varint,1,opt,name=allow_registrations,json=allowRegistrations,proto3" json:"allow_registrations,omitempty"`
 	AllowAffinity      bool                   `protobuf:"varint,2,opt,name=allow_affinity,json=allowAffinity,proto3" json:"allow_affinity,omitempty"`
 	SpotifyDailyBudget uint32                 `protobuf:"varint,3,opt,name=spotify_daily_budget,json=spotifyDailyBudget,proto3" json:"spotify_daily_budget,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Attempts from every source in a rolling hour before background work pauses.
+	SpotifyHourlyBudget uint32 `protobuf:"varint,4,opt,name=spotify_hourly_budget,json=spotifyHourlyBudget,proto3" json:"spotify_hourly_budget,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *AdminSettings) Reset() {
@@ -642,6 +644,13 @@ func (x *AdminSettings) GetAllowAffinity() bool {
 func (x *AdminSettings) GetSpotifyDailyBudget() uint32 {
 	if x != nil {
 		return x.SpotifyDailyBudget
+	}
+	return 0
+}
+
+func (x *AdminSettings) GetSpotifyHourlyBudget() uint32 {
+	if x != nil {
+		return x.SpotifyHourlyBudget
 	}
 	return 0
 }
@@ -727,12 +736,13 @@ func (x *GetAdminSettingsResponse) GetSettings() *AdminSettings {
 }
 
 type UpdateAdminSettingsRequest struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	AllowRegistrations *bool                  `protobuf:"varint,1,opt,name=allow_registrations,json=allowRegistrations,proto3,oneof" json:"allow_registrations,omitempty"`
-	AllowAffinity      *bool                  `protobuf:"varint,2,opt,name=allow_affinity,json=allowAffinity,proto3,oneof" json:"allow_affinity,omitempty"`
-	SpotifyDailyBudget *uint32                `protobuf:"varint,3,opt,name=spotify_daily_budget,json=spotifyDailyBudget,proto3,oneof" json:"spotify_daily_budget,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	AllowRegistrations  *bool                  `protobuf:"varint,1,opt,name=allow_registrations,json=allowRegistrations,proto3,oneof" json:"allow_registrations,omitempty"`
+	AllowAffinity       *bool                  `protobuf:"varint,2,opt,name=allow_affinity,json=allowAffinity,proto3,oneof" json:"allow_affinity,omitempty"`
+	SpotifyDailyBudget  *uint32                `protobuf:"varint,3,opt,name=spotify_daily_budget,json=spotifyDailyBudget,proto3,oneof" json:"spotify_daily_budget,omitempty"`
+	SpotifyHourlyBudget *uint32                `protobuf:"varint,4,opt,name=spotify_hourly_budget,json=spotifyHourlyBudget,proto3,oneof" json:"spotify_hourly_budget,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *UpdateAdminSettingsRequest) Reset() {
@@ -782,6 +792,13 @@ func (x *UpdateAdminSettingsRequest) GetAllowAffinity() bool {
 func (x *UpdateAdminSettingsRequest) GetSpotifyDailyBudget() uint32 {
 	if x != nil && x.SpotifyDailyBudget != nil {
 		return *x.SpotifyDailyBudget
+	}
+	return 0
+}
+
+func (x *UpdateAdminSettingsRequest) GetSpotifyHourlyBudget() uint32 {
+	if x != nil && x.SpotifyHourlyBudget != nil {
+		return *x.SpotifyHourlyBudget
 	}
 	return 0
 }
@@ -1200,21 +1217,24 @@ const file_yourspotify_v1_account_proto_rawDesc = "" +
 	"\rACTION_REVOKE\x10\x02\":\n" +
 	"\x17ManageShareLinkResponse\x12\x1f\n" +
 	"\vshare_token\x18\x01 \x01(\tR\n" +
-	"shareToken\"\x99\x01\n" +
+	"shareToken\"\xcd\x01\n" +
 	"\rAdminSettings\x12/\n" +
 	"\x13allow_registrations\x18\x01 \x01(\bR\x12allowRegistrations\x12%\n" +
 	"\x0eallow_affinity\x18\x02 \x01(\bR\rallowAffinity\x120\n" +
-	"\x14spotify_daily_budget\x18\x03 \x01(\rR\x12spotifyDailyBudget\"\x19\n" +
+	"\x14spotify_daily_budget\x18\x03 \x01(\rR\x12spotifyDailyBudget\x122\n" +
+	"\x15spotify_hourly_budget\x18\x04 \x01(\rR\x13spotifyHourlyBudget\"\x19\n" +
 	"\x17GetAdminSettingsRequest\"U\n" +
 	"\x18GetAdminSettingsResponse\x129\n" +
-	"\bsettings\x18\x01 \x01(\v2\x1d.yourspotify.v1.AdminSettingsR\bsettings\"\xf9\x01\n" +
+	"\bsettings\x18\x01 \x01(\v2\x1d.yourspotify.v1.AdminSettingsR\bsettings\"\xcc\x02\n" +
 	"\x1aUpdateAdminSettingsRequest\x124\n" +
 	"\x13allow_registrations\x18\x01 \x01(\bH\x00R\x12allowRegistrations\x88\x01\x01\x12*\n" +
 	"\x0eallow_affinity\x18\x02 \x01(\bH\x01R\rallowAffinity\x88\x01\x01\x125\n" +
-	"\x14spotify_daily_budget\x18\x03 \x01(\rH\x02R\x12spotifyDailyBudget\x88\x01\x01B\x16\n" +
+	"\x14spotify_daily_budget\x18\x03 \x01(\rH\x02R\x12spotifyDailyBudget\x88\x01\x01\x127\n" +
+	"\x15spotify_hourly_budget\x18\x04 \x01(\rH\x03R\x13spotifyHourlyBudget\x88\x01\x01B\x16\n" +
 	"\x14_allow_registrationsB\x11\n" +
 	"\x0f_allow_affinityB\x17\n" +
-	"\x15_spotify_daily_budget\"X\n" +
+	"\x15_spotify_daily_budgetB\x18\n" +
+	"\x16_spotify_hourly_budget\"X\n" +
 	"\x1bUpdateAdminSettingsResponse\x129\n" +
 	"\bsettings\x18\x01 \x01(\v2\x1d.yourspotify.v1.AdminSettingsR\bsettings\"\x12\n" +
 	"\x10ListUsersRequest\"\x8d\x01\n" +

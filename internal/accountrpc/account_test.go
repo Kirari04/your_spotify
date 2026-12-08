@@ -264,10 +264,14 @@ func TestAdminScopesSettingsAndDeletion(t *testing.T) {
 	}
 	settings := new(v1.GetAdminSettingsResponse)
 	rpc(t, f, adminCookie, "GetAdminSettings", "{}", 200, settings)
-	assertProto(t, settings.GetSettings(), &v1.AdminSettings{AllowRegistrations: true, AllowAffinity: true, SpotifyDailyBudget: 4500})
+	defaults := &v1.AdminSettings{AllowRegistrations: true, AllowAffinity: true, SpotifyDailyBudget: 4500, SpotifyHourlyBudget: 300}
+	assertProto(t, settings.GetSettings(), defaults)
 	rpc(t, f, adminCookie, "UpdateAdminSettings", `{"allowRegistrations":false,"spotifyDailyBudget":499}`, 400, nil)
+	rpc(t, f, adminCookie, "UpdateAdminSettings", `{"allowRegistrations":false,"spotifyHourlyBudget":49}`, 400, nil)
 	rpc(t, f, adminCookie, "GetAdminSettings", "{}", 200, settings)
-	assertProto(t, settings.GetSettings(), &v1.AdminSettings{AllowRegistrations: true, AllowAffinity: true, SpotifyDailyBudget: 4500})
+	assertProto(t, settings.GetSettings(), defaults)
+	rpc(t, f, adminCookie, "UpdateAdminSettings", `{"spotifyHourlyBudget":50}`, 200, settings)
+	assertProto(t, settings.GetSettings(), &v1.AdminSettings{AllowRegistrations: true, AllowAffinity: true, SpotifyDailyBudget: 4500, SpotifyHourlyBudget: 50})
 
 	statuses := make(chan int, 2)
 	for _, patch := range []string{`{"allowRegistrations":false}`, `{"allowAffinity":false,"spotifyDailyBudget":500}`} {
@@ -279,7 +283,8 @@ func TestAdminScopesSettingsAndDeletion(t *testing.T) {
 		}
 	}
 	rpc(t, f, adminCookie, "GetAdminSettings", "{}", 200, settings)
-	assertProto(t, settings.GetSettings(), &v1.AdminSettings{SpotifyDailyBudget: 500})
+	// Updates that omit the hourly limit keep it.
+	assertProto(t, settings.GetSettings(), &v1.AdminSettings{SpotifyDailyBudget: 500, SpotifyHourlyBudget: 50})
 
 	users := new(v1.ListUsersResponse)
 	rpc(t, f, adminCookie, "ListUsers", "{}", 200, users)

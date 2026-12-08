@@ -93,6 +93,14 @@ func TestSpotifyUsageUsesPersistedWindowAndLatestEvents(t *testing.T) {
 			})
 			must(t, err)
 		}
+		for at, count := range map[time.Time]int{
+			now.Add(-65 * time.Minute): 5, now.Add(-55 * time.Minute): 3, now.Add(-5 * time.Minute): 6,
+		} {
+			for range count {
+				must(t, tx.RecordSpotifyRecentRequest(ctx, at.UnixMilli()))
+			}
+		}
+		must(t, tx.PutSpotifyHourlyBudget(ctx, 8))
 		return tx.PutSpotifyBlock(ctx, storedb.PutSpotifyBlockParams{Kind: "ban", UntilMS: now.Add(time.Hour).UnixMilli()})
 	}))
 	res := &yourspotifyv1.GetSpotifyUsageResponse{}
@@ -105,6 +113,12 @@ func TestSpotifyUsageUsesPersistedWindowAndLatestEvents(t *testing.T) {
 	}
 	if res.Budget.Used != 30 || res.Budget.Background != 26 || res.Sources[len(res.Sources)-1].Requests != 9 {
 		t.Fatalf("budget or sources: %v %v", res.Budget, res.Sources)
+	}
+	// The rolling hour counts the buckets from 01:15 on. The local pause ends
+	// when the 01:20 bucket leaves it and 6 attempts remain.
+	if res.Budget.HourlyLimit != 8 || res.Budget.HourlyUsed != 9 || res.Budget.PausedBy != "hourly" ||
+		!res.Budget.ResumesAt.AsTime().Equal(hour.Add(25*time.Minute)) {
+		t.Fatalf("hourly budget: %v", res.Budget)
 	}
 	if res.Block == nil || res.Block.Kind != "ban" || len(res.Limits) != 50 || !res.Limits[0].StartedAt.AsTime().Equal(now) {
 		t.Fatalf("block or limits: %v, %d events", res.Block, len(res.Limits))

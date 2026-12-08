@@ -21,9 +21,16 @@ const (
 	SourcePlayer Source = "player"
 	SourceOther  Source = "other"
 
-	DefaultDailyBudget = 4500
-	BudgetResumeRoom   = 250
-	ResumeMargin       = 5 * time.Minute
+	// DefaultDailyBudget and DefaultHourlyBudget are conservative guesses.
+	// Spotify does not publish its quotas, and the requests of other apps
+	// that share the client ID also count, so no value guarantees avoiding a
+	// block.
+	DefaultDailyBudget  = 4500
+	DefaultHourlyBudget = 300
+	BudgetResumeRoom    = 250
+	// MinHourlyBudget keeps the resume room of the hourly allowance above one request.
+	MinHourlyBudget = 50
+	ResumeMargin    = 5 * time.Minute
 )
 
 type Outcome string
@@ -65,24 +72,105 @@ type UsageHour struct {
 	Background int // Attempts with a budget-checked source.
 }
 
-type BudgetUsage struct {
-	Budget     int
-	Used       int
-	Background int
-	Until      time.Time
+// RecentBucketSize is the width of the persisted buckets that count attempts
+// for the rolling hour.
+const RecentBucketSize = 5 * time.Minute
+
+// RecentBucket counts the attempts from every source sent in the
+// RecentBucketSize interval that begins at Start.
+type RecentBucket struct {
+	Start time.Time
+	Total int
 }
 
-// CalculateBudget includes the current hour and the previous 24 UTC buckets.
-// Until is when enough of those buckets expire to give a waiting job room.
-func CalculateBudget(hours []UsageHour, now time.Time, budget int) BudgetUsage {
-	if budget <= 0 {
-		budget = DefaultDailyBudget
+// RecentCutoff is the start of the oldest bucket that still counts toward the
+// rolling hour at now. The bucket that contains now minus one hour counts in
+// full, so the window covers between 60 and 65 minutes and never misses an
+// attempt from the last 60 minutes.
+func RecentCutoff(now time.Time) time.Time {
+	return now.UTC().Add(-time.Hour).Truncate(RecentBucketSize)
+}
+
+// BudgetRecords are the persisted limits and counts that CalculateBudget checks.
+type BudgetRecords struct {
+	Limits BudgetLimits
+	// Hours are the UTC hour buckets of the daily window.
+	Hours []UsageHour
+	// Recent are the buckets of the rolling hour.
+	Recent []RecentBucket
+}
+
+// BudgetLimits are the background allowances. Zero selects the default.
+type BudgetLimits struct {
+	Daily  int
+	Hourly int
+}
+
+func (l BudgetLimits) withDefaults() BudgetLimits {
+	if l.Daily <= 0 {
+		l.Daily = DefaultDailyBudget
 	}
-	current := now.UTC().Truncate(time.Hour)
+	if l.Hourly <= 0 {
+		l.Hourly = DefaultHourlyBudget
+	}
+	return l
+}
+
+// BudgetWindow names the allowance that paused background requests.
+type BudgetWindow string
+
+const (
+	BudgetDaily  BudgetWindow = "daily"
+	BudgetHourly BudgetWindow = "hourly"
+)
+
+type BudgetUsage struct {
+	Budget     int // Daily limit
+	Used       int // Attempts from every source in the daily window
+	Background int
+	// HourlyBudget limits the attempts from every source in the rolling hour.
+	HourlyBudget int
+	// HourlyUsed counts the attempts in the buckets from RecentCutoff on,
+	// which include every attempt from the last 60 minutes.
+	HourlyUsed int
+	// Exhausted is empty while background requests can be sent. If both
+	// allowances are exhausted, it names the one with the longer wait.
+	Exhausted BudgetWindow
+	// Until is when an exhausted allowance has room for a waiting job again.
+	Until time.Time
+}
+
+// HourlyResumeRoom is the room an exhausted hourly allowance must regain
+// before background work resumes, so paused jobs do not resume one request
+// at a time.
+func HourlyResumeRoom(hourly int) int {
+	return max(hourly/10, 1)
+}
+
+// HasRoom reports whether a paused job can resume without immediately
+// exhausting an allowance again.
+func (u BudgetUsage) HasRoom() bool {
+	return u.Used <= max(u.Budget-BudgetResumeRoom, 0) &&
+		u.HourlyUsed <= max(u.HourlyBudget-HourlyResumeRoom(u.HourlyBudget), 0)
+}
+
+// CalculateBudget checks the background allowances against every attempt.
+//
+// The daily window includes the current hour and the previous 24 UTC
+// buckets. The rolling hour counts the RecentBucketSize buckets from
+// RecentCutoff on. Both windows round outward, so they can overcount but not
+// undercount the attempts in the last 24 hours or 60 minutes.
+//
+// Until is set for an exhausted allowance. It is when enough buckets leave
+// the window to give a waiting job resume room, assuming no new attempts.
+func CalculateBudget(records BudgetRecords, now time.Time) BudgetUsage {
+	limits := records.Limits.withDefaults()
+	now = now.UTC()
+	current := now.Truncate(time.Hour)
 	oldest := current.Add(-24 * time.Hour)
-	usage := BudgetUsage{Budget: budget}
-	inWindow := make([]UsageHour, 0, len(hours))
-	for _, hour := range hours {
+	usage := BudgetUsage{Budget: limits.Daily, HourlyBudget: limits.Hourly}
+	inWindow := make([]UsageHour, 0, len(records.Hours))
+	for _, hour := range records.Hours {
 		if hour.Hour.Before(oldest) || hour.Hour.After(current) {
 			continue
 		}
@@ -90,15 +178,49 @@ func CalculateBudget(hours []UsageHour, now time.Time, budget int) BudgetUsage {
 		usage.Used += hour.Total
 		usage.Background += hour.Background
 	}
-	slices.SortFunc(inWindow, func(a, b UsageHour) int { return a.Hour.Compare(b.Hour) })
-	target := max(budget-BudgetResumeRoom, 0)
-	left := usage.Used
-	for _, hour := range inWindow {
-		if left < budget && left <= target {
-			break
+
+	// Attempts recorded with a later clock still count, so a clock step
+	// backwards does not free the allowance.
+	cutoff := RecentCutoff(now)
+	recent := make([]RecentBucket, 0, len(records.Recent))
+	for _, bucket := range records.Recent {
+		if bucket.Start.Before(cutoff) {
+			continue
 		}
-		left -= hour.Total
-		usage.Until = hour.Hour.UTC().Add(25 * time.Hour)
+		recent = append(recent, bucket)
+		usage.HourlyUsed += bucket.Total
+	}
+	if usage.HourlyUsed >= limits.Hourly {
+		slices.SortFunc(recent, func(a, b RecentBucket) int { return a.Start.Compare(b.Start) })
+		target := max(limits.Hourly-HourlyResumeRoom(limits.Hourly), 0)
+		left := usage.HourlyUsed
+		for _, bucket := range recent {
+			if left <= target {
+				break
+			}
+			left -= bucket.Total
+			// RecentCutoff passes the bucket one hour after it ends.
+			usage.Until = bucket.Start.UTC().Add(time.Hour + RecentBucketSize)
+		}
+		usage.Exhausted = BudgetHourly
+	}
+
+	if usage.Used >= limits.Daily {
+		slices.SortFunc(inWindow, func(a, b UsageHour) int { return a.Hour.Compare(b.Hour) })
+		target := max(limits.Daily-BudgetResumeRoom, 0)
+		left := usage.Used
+		var until time.Time
+		for _, hour := range inWindow {
+			if left <= target {
+				break
+			}
+			left -= hour.Total
+			until = hour.Hour.UTC().Add(25 * time.Hour)
+		}
+		// Report the longer wait if both allowances are exhausted.
+		if !until.Before(usage.Until) {
+			usage.Exhausted, usage.Until = BudgetDaily, until
+		}
 	}
 	return usage
 }
@@ -106,12 +228,14 @@ func CalculateBudget(hours []UsageHour, now time.Time, budget int) BudgetUsage {
 type RequestStore interface {
 	// LoadBlock restores the persisted instance-wide block before sending any requests.
 	LoadBlock(context.Context) (Block, error)
-	// ReadBudget returns the limit (zero for the default) and buckets with inclusive
-	// bounds. It must honor ctx so a stalled read releases the serialized queue.
-	ReadBudget(ctx context.Context, from, through time.Time) (dailyLimit int, hours []UsageHour, err error)
+	// ReadBudget returns the limits (zero for a default), the hour buckets
+	// from 24 hours before the hour of now through that hour, and the recent
+	// buckets from RecentCutoff(now) on. It must honor ctx so a stalled read
+	// releases the serialized queue.
+	ReadBudget(ctx context.Context, now time.Time) (BudgetRecords, error)
 	// RecordRequest counts one sent attempt and persists its block, if present.
-	// An implementation should update the counts and block in one transaction
-	// and retain the later block if one is already stored.
+	// An implementation should update the hour and recent counts and the block
+	// in one transaction and retain the later block if one is already stored.
 	RecordRequest(context.Context, RequestEvent) error
 }
 

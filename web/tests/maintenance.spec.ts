@@ -5,7 +5,8 @@ async function mockMaintenance(page: Page, admin = true) {
   let lookupState = "not-started";
   let applying = false;
   let finished = false;
-  const settings = { spotifyDailyBudget: 4500 };
+  const settings = { spotifyDailyBudget: 4500, spotifyHourlyBudget: 300 };
+  let block = true;
   await page.route("**/api/yourspotify.v1.*/**", (route) => {
     const method =
       new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
@@ -27,7 +28,7 @@ async function mockMaintenance(page: Page, admin = true) {
       case "GetAdminSettings":
         return reply({ settings });
       case "UpdateAdminSettings":
-        settings.spotifyDailyBudget = Number(input.spotifyDailyBudget);
+        Object.assign(settings, input);
         return reply({ settings });
       case "ListUsers":
         return reply({ users: [] });
@@ -101,11 +102,21 @@ async function mockMaintenance(page: Page, admin = true) {
             { source: "polling", requests: "48" },
             { source: "import", requests: "4" },
           ],
-          block: { kind: "ban", until: "2026-12-08T03:00:00Z" },
+          ...(block
+            ? { block: { kind: "ban", until: "2026-12-08T03:00:00Z" } }
+            : {}),
           budget: {
             dailyLimit: String(settings.spotifyDailyBudget),
             used: "32",
             background: "4",
+            hourlyLimit: String(settings.spotifyHourlyBudget),
+            ...(settings.spotifyHourlyBudget <= 50
+              ? {
+                  hourlyUsed: "51",
+                  pausedBy: "hourly",
+                  resumesAt: "2026-12-08T02:40:00Z",
+                }
+              : { hourlyUsed: "21" }),
           },
           limits: [
             {
@@ -125,6 +136,9 @@ async function mockMaintenance(page: Page, admin = true) {
   });
   return {
     calls,
+    clearBlock: () => {
+      block = false;
+    },
     finish: () => {
       applying = false;
       finished = true;
@@ -177,7 +191,9 @@ test("shows request periods, sources, budget and persisted rate-limit details", 
   await mockMaintenance(page);
   await page.setViewportSize({ width: 390, height: 840 });
   await page.goto("/settings/spotify-api");
-  await expect(page.getByRole("heading", { name: "Blocked" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Blocked by Spotify" }),
+  ).toBeVisible();
   await expect(
     page.getByText("History imports", { exact: true }),
   ).toBeVisible();
@@ -188,12 +204,32 @@ test("shows request periods, sources, budget and persisted rate-limit details", 
   ).toBeVisible();
   await page.getByText("Short rate limit", { exact: true }).click();
   await expect(page.getByText("Retry-After", { exact: true })).toBeVisible();
+  await expect(page.getByText(/21 \/ 300/)).toBeVisible();
   await page.getByLabel("Requests per day").fill("5000");
-  await page.getByRole("button", { name: "Save budget" }).click();
+  await page.getByRole("button", { name: "Save limits" }).click();
   await expect(page.getByText(/32 \/ 5,000/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
+});
+
+test("tells a local pause apart from a Spotify block", async ({ page }) => {
+  const { clearBlock } = await mockMaintenance(page);
+  clearBlock();
+  await page.goto("/settings/spotify-api");
+  // The fixture has recent short rate limits but no block.
+  await expect(page.getByRole("heading", { name: "Watch" })).toBeVisible();
+  await page.getByLabel("Requests per rolling hour").fill("50");
+  await page.getByRole("button", { name: "Save limits" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Background work paused" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      /Spotify is not blocking requests, and polling and sign-in continue/,
+    ),
+  ).toBeVisible();
+  await expect(page.getByText(/The hourly limit is reached/)).toBeVisible();
 });
 
 test("never requests maintenance data on a member settings route", async ({

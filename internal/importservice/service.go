@@ -148,19 +148,21 @@ func (s *Service) ListJobs(ctx context.Context, ownerID, beforeID int64, limit i
 type metadata struct {
 	// Files counts received files. Expected is the declared total, and Bytes
 	// and Received track the declared and received size while uploading.
-	Files           int                       `json:"files"`
-	Expected        int                       `json:"expected,omitempty"`
-	Bytes           int64                     `json:"bytes,omitempty"`
-	Received        int64                     `json:"received,omitempty"`
-	UploadKey       string                    `json:"upload_key,omitempty"`
-	PauseReason     historyimport.PauseReason `json:"pause_reason,omitempty"`
-	ReauthRevision  int64                     `json:"reauth_revision,omitempty"`
-	BudgetLimit     int                       `json:"budget_limit,omitempty"`
-	Invalid         bool                      `json:"invalid,omitempty"`
-	Claim           string                    `json:"claim,omitempty"`
-	FailureReason   string                    `json:"failure_reason,omitempty"`
-	Attempts        int                       `json:"attempts,omitempty"`
-	LegacyMigration json.RawMessage           `json:"legacy_migration,omitempty"`
+	Files          int                       `json:"files"`
+	Expected       int                       `json:"expected,omitempty"`
+	Bytes          int64                     `json:"bytes,omitempty"`
+	Received       int64                     `json:"received,omitempty"`
+	UploadKey      string                    `json:"upload_key,omitempty"`
+	PauseReason    historyimport.PauseReason `json:"pause_reason,omitempty"`
+	ReauthRevision int64                     `json:"reauth_revision,omitempty"`
+	BudgetLimit    int                       `json:"budget_limit,omitempty"`
+	// HourlyBudgetLimit is absent from pauses recorded before the hourly allowance.
+	HourlyBudgetLimit int             `json:"hourly_budget_limit,omitempty"`
+	Invalid           bool            `json:"invalid,omitempty"`
+	Claim             string          `json:"claim,omitempty"`
+	FailureReason     string          `json:"failure_reason,omitempty"`
+	Attempts          int             `json:"attempts,omitempty"`
+	LegacyMigration   json.RawMessage `json:"legacy_migration,omitempty"`
 }
 
 // JobPauseReason is empty for jobs without a Spotify wait.
