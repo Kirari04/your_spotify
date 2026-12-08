@@ -231,12 +231,11 @@ func (s *Service) expireUploads(ctx context.Context) error {
 }
 
 // resumeAfterBudgetChange lets a budget-paused job resume before its retry
-// time when an administrator raised a limit and the allowances have room.
-// Otherwise the retry time recorded at the pause is already accurate.
+// time once the allowance that paused it has resume room again, for example
+// after an administrator raised that limit. Allowances that did not pause the
+// job only need to have room.
 func resumeAfterBudgetChange(meta metadata, usage spotify.BudgetUsage) bool {
-	raised := usage.Budget > meta.BudgetLimit ||
-		(meta.HourlyBudgetLimit != 0 && usage.HourlyBudget > meta.HourlyBudgetLimit)
-	return raised && usage.HasRoom()
+	return usage.CanResume(spotify.BudgetWindow(meta.BudgetWindow))
 }
 
 func (s *Service) claimJob(ctx context.Context, row storedb.ImportJob, meta metadata) (*claim, error) {
@@ -389,7 +388,7 @@ func (s *Service) finish(ctx context.Context, current claim, runErr error) (stor
 		meta.PauseReason = pause.Reason
 		if budget, ok := errors.AsType[*spotify.BudgetExceededError](pause); ok {
 			meta.BudgetLimit = budget.Budget
-			meta.HourlyBudgetLimit = budget.HourlyBudget
+			meta.BudgetWindow = string(budget.Exhausted)
 		}
 		if pause.Reason == historyimport.ReauthRequired {
 			meta.ReauthRevision = current.revision

@@ -17,8 +17,28 @@ import (
 )
 
 const (
-	// Open tabs of one user share a recent read instead of each spending a request.
-	playerCacheTTL = 2 * time.Second
+	// Open tabs and window focus of one user share a recent read instead of
+	// each spending a request, so the user's reads stay at about one per
+	// playerCacheTTL however many tabs are open. A command or the end of the
+	// cached track ends the sharing early.
+	playerCacheTTL = 30 * time.Second
+	// A read is shared until shortly after the end of its track, so a read
+	// right after the end can show the next track.
+	playerTrackEndSlack = time.Second
+	// A read that expects the track to end is shared for at least this long.
+	// When Spotify keeps reporting the same track instead of the next one,
+	// for example a stalled device at the end of a track, the minimum
+	// doubles with each such read up to playerStallTTL, so a stuck state
+	// costs about one request per playerStallTTL.
+	playerEndMinTTL = 2 * time.Second
+	playerStallTTL  = time.Minute
+	// Positions this close count as the same when telling stale replies
+	// from playback that repeated, restarted or was sought.
+	playerRestartTolerance = time.Second
+	// Spotify applies commands eventually, so a read that starts soon after a
+	// command can still show the earlier state. Such reads are not shared
+	// with later callers.
+	playerCommandSettle = 5 * time.Second
 	// Each request waits in the shared queue behind other high-priority work.
 	playerReadTimeout    = 15 * time.Second
 	playerCommandTimeout = 20 * time.Second
@@ -29,14 +49,20 @@ const (
 type playerCache struct {
 	mu      sync.Mutex
 	entries map[string]*playerEntry
+	// settling holds, per owner, the end of the settle time of the latest command.
+	settling map[string]time.Time
 }
 
 type playerEntry struct {
-	// done is closed after state, err and at are set.
+	// done is closed after state, err, at and stalls are set.
 	done  chan struct{}
 	state *yourspotifyv1.PlayerState
 	err   error
 	at    time.Time
+	// settling marks a read that started while a command was settling.
+	settling bool
+	// stalls counts consecutive reads that still show the same track after its expected end.
+	stalls int
 }
 
 // read returns a fresh shared read for owner or runs fetch once for all waiting callers.
@@ -45,18 +71,27 @@ func (c *playerCache) read(ctx context.Context, owner string, now func() time.Ti
 	if c.entries == nil {
 		c.entries = make(map[string]*playerEntry)
 	}
+	at := now()
 	entry := c.entries[owner]
+	var previous *playerEntry
 	if entry != nil {
 		select {
 		case <-entry.done:
-			if entry.err != nil || now().Sub(entry.at) >= playerCacheTTL {
-				entry = nil
+			if !entry.fresh(at) {
+				previous, entry = entry, nil
 			}
 		default:
 		}
 	}
 	if entry == nil {
 		entry = &playerEntry{done: make(chan struct{})}
+		if until, ok := c.settling[owner]; ok {
+			if at.Before(until) {
+				entry.settling = true
+			} else {
+				delete(c.settling, owner)
+			}
+		}
 		c.entries[owner] = entry
 		// A waiting caller can leave without abandoning the read for others.
 		fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), playerReadTimeout)
@@ -65,6 +100,7 @@ func (c *playerCache) read(ctx context.Context, owner string, now func() time.Ti
 			state, err := fetch(fetchCtx)
 			c.mu.Lock()
 			entry.state, entry.err, entry.at = state, err, now()
+			entry.stalls = stallsAfter(previous, entry)
 			close(entry.done)
 			c.mu.Unlock()
 		}()
@@ -82,12 +118,92 @@ func (c *playerCache) read(ctx context.Context, owner string, now func() time.Ti
 	return advance(entry.state, now()), nil
 }
 
-// forget drops the shared read so the next request sees a command's effect.
-func (c *playerCache) forget(owner string) {
+// expectsEnd reports whether state is shared only until its track ends.
+func expectsEnd(state *yourspotifyv1.PlayerState) bool {
+	remaining, ok := trackRemaining(state)
+	return ok && remaining+playerTrackEndSlack < playerCacheTTL
+}
+
+func trackRemaining(state *yourspotifyv1.PlayerState) (time.Duration, bool) {
+	if !state.GetPlaying() || state.GetItem().GetDurationMs() == 0 {
+		return 0, false
+	}
+	remaining := int64(state.GetItem().GetDurationMs()) - int64(state.GetProgressMs())
+	return time.Duration(max(remaining, 0)) * time.Millisecond, true
+}
+
+// stallsAfter counts how often Spotify still reported a track after the end
+// that the previous read expected. A read before that end keeps the count.
+// A read that shows another track, or the same one at a position playback
+// moved to, as when it repeats, restarts or is sought, resets it.
+func stallsAfter(previous, next *playerEntry) int {
+	if previous == nil || previous.err != nil || next.err != nil ||
+		!expectsEnd(previous.state) || !expectsEnd(next.state) || !sameItem(previous.state.Item, next.state.Item) {
+		return 0
+	}
+	elapsed := next.at.Sub(previous.at)
+	if moved(previous.state, next.state) {
+		return 0
+	}
+	remaining, _ := trackRemaining(previous.state)
+	if elapsed < remaining {
+		return previous.stalls
+	}
+	return previous.stalls + 1
+}
+
+// moved reports a reset or meaningful progress short of the track end.
+func moved(previous, next *yourspotifyv1.PlayerState) bool {
+	tolerance := playerRestartTolerance.Milliseconds()
+	duration := int64(next.GetItem().GetDurationMs())
+	before, after := int64(previous.GetProgressMs()), int64(next.GetProgressMs())
+	return after+tolerance < before || (after > before+tolerance && after+tolerance < duration)
+}
+
+func sameItem(a, b *yourspotifyv1.PlayerItem) bool {
+	return a.GetKind() == b.GetKind() && a.GetId() == b.GetId() && a.GetName() == b.GetName() &&
+		a.GetDurationMs() == b.GetDurationMs()
+}
+
+// fresh reports whether a completed read can still be shared at now. A read
+// of a playing track expires shortly after the track ends, so the next read
+// shows the following track, but no earlier than the stall minimum.
+func (e *playerEntry) fresh(now time.Time) bool {
+	if e.err != nil || e.settling {
+		return false
+	}
+	return now.Before(e.at.Add(e.shareFor()))
+}
+
+func (e *playerEntry) shareFor() time.Duration {
+	share := playerCacheTTL
+	if remaining, ok := trackRemaining(e.state); ok {
+		share = min(share, remaining+playerTrackEndSlack)
+		// If a repeat landed at the same early position, sample a different
+		// part of the track once before treating further replies as stalled.
+		if e.stalls == 1 && e.state.GetRepeat() != yourspotifyv1.RepeatMode_REPEAT_MODE_OFF &&
+			e.state.GetProgressMs() < e.state.GetItem().GetDurationMs()/2 {
+			share = min(playerCacheTTL, share+playerEndMinTTL)
+		}
+	}
+	minimum := playerStallTTL
+	if e.stalls < 8 {
+		minimum = min(playerStallTTL, playerEndMinTTL<<e.stalls)
+	}
+	return max(share, minimum)
+}
+
+// forget drops the shared read so the next request sees a command's effect,
+// and stops sharing reads until Spotify had time to apply the command.
+func (c *playerCache) forget(owner string, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	// An in-flight read may predate the command, so later callers start a new one.
 	delete(c.entries, owner)
+	if c.settling == nil {
+		c.settling = make(map[string]time.Time)
+	}
+	c.settling[owner] = now.Add(playerCommandSettle)
 }
 
 // advance moves a cached position forward to the time of this response.
@@ -151,7 +267,7 @@ func (s *Service) ControlPlayer(ctx context.Context, req *yourspotifyv1.ControlP
 	defer cancel()
 	dispatched, err := s.client.DoWithDispatch(ctx, owner, method, path, nil, nil, playerWriteOptions())
 	if dispatched {
-		s.players.forget(owner)
+		s.players.forget(owner, s.now())
 	}
 	if err != nil {
 		return nil, providerError(ctx, controlPlayer, err, dispatched, 0)
@@ -213,7 +329,7 @@ func (s *Service) QueueTracks(ctx context.Context, req *yourspotifyv1.QueueTrack
 		}
 		confirmed++
 	}
-	s.players.forget(owner)
+	s.players.forget(owner, s.now())
 	return &yourspotifyv1.QueueTracksResponse{QueuedCount: uint32(confirmed)}, nil
 }
 

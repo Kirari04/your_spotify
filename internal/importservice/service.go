@@ -156,13 +156,14 @@ type metadata struct {
 	PauseReason    historyimport.PauseReason `json:"pause_reason,omitempty"`
 	ReauthRevision int64                     `json:"reauth_revision,omitempty"`
 	BudgetLimit    int                       `json:"budget_limit,omitempty"`
-	// HourlyBudgetLimit is absent from pauses recorded before the hourly allowance.
-	HourlyBudgetLimit int             `json:"hourly_budget_limit,omitempty"`
-	Invalid           bool            `json:"invalid,omitempty"`
-	Claim             string          `json:"claim,omitempty"`
-	FailureReason     string          `json:"failure_reason,omitempty"`
-	Attempts          int             `json:"attempts,omitempty"`
-	LegacyMigration   json.RawMessage `json:"legacy_migration,omitempty"`
+	// BudgetWindow names the allowance that paused the job. Pauses recorded
+	// without it resume early only when both allowances have resume room.
+	BudgetWindow    string          `json:"budget_window,omitempty"`
+	Invalid         bool            `json:"invalid,omitempty"`
+	Claim           string          `json:"claim,omitempty"`
+	FailureReason   string          `json:"failure_reason,omitempty"`
+	Attempts        int             `json:"attempts,omitempty"`
+	LegacyMigration json.RawMessage `json:"legacy_migration,omitempty"`
 }
 
 // JobPauseReason is empty for jobs without a Spotify wait.

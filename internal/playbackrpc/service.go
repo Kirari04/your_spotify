@@ -66,7 +66,7 @@ func (s *Service) PlayTracks(ctx context.Context, req *yourspotifyv1.PlayTracksR
 	}
 	dispatched, err := s.client.DoWithDispatch(ctx, owner, http.MethodPut, "/me/player/play", body, nil, playerWriteOptions())
 	if dispatched {
-		s.players.forget(owner)
+		s.players.forget(owner, s.now())
 	}
 	if err != nil {
 		return nil, providerError(ctx, playTracks, err, dispatched, 0)

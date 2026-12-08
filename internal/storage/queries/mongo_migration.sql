@@ -8,6 +8,7 @@ SELECT EXISTS (
     SELECT 1 FROM import_jobs UNION ALL
     SELECT 1 FROM spotify_block UNION ALL
     SELECT 1 FROM spotify_usage UNION ALL
+    SELECT 1 FROM spotify_recent_requests UNION ALL
     SELECT 1 FROM spotify_limit_events UNION ALL
     SELECT 1 FROM mongo_source_records UNION ALL
     SELECT 1 FROM migration_checkpoints UNION ALL
@@ -148,6 +149,18 @@ RETURNING id;
 -- name: PutMongoUsage :exec
 INSERT INTO spotify_usage (hour_ms, dimension, label, count) VALUES (?, ?, ?, ?)
 ON CONFLICT (hour_ms, dimension, label) DO UPDATE SET count = excluded.count;
+
+-- name: PutMongoRecentRequests :exec
+INSERT INTO spotify_recent_requests (bucket_ms, count) VALUES (?, ?)
+ON CONFLICT (bucket_ms) DO UPDATE SET count = excluded.count;
+
+-- name: ClearMongoRecentRequests :exec
+DELETE FROM spotify_recent_requests
+WHERE bucket_ms >= sqlc.arg(start_ms) AND bucket_ms < sqlc.arg(end_ms);
+
+-- name: SumMongoRecentRequests :one
+SELECT CAST(COALESCE(SUM(count), 0) AS INTEGER) AS count FROM spotify_recent_requests
+WHERE bucket_ms >= sqlc.arg(start_ms) AND bucket_ms < sqlc.arg(end_ms);
 
 -- name: ClearMongoUsageHour :exec
 DELETE FROM spotify_usage WHERE hour_ms = ?;

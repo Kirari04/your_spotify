@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Kirari04/your_spotify/internal/spotify"
+	"github.com/Kirari04/your_spotify/internal/spotifydb"
 	"github.com/Kirari04/your_spotify/internal/storage"
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
 )
@@ -128,10 +129,18 @@ func (s *Service) stepISRC(ctx context.Context) (time.Duration, error) {
 	if s.spotify == nil {
 		return idleInterval, nil
 	}
-	// Recheck budget periodically so increases take effect during a long wait.
-	if job.LookupState != "budget" {
-		if delay := time.Until(savedTime(job.RetryAtMS)); delay > 0 {
+	if delay := time.Until(savedTime(job.RetryAtMS)); delay > 0 {
+		if job.LookupState != "budget" {
 			return delay, nil
+		}
+		// The retry time is when the allowance that paused the lookup regains
+		// resume room. Recheck before then so a raised limit takes effect.
+		resume, err := s.budgetAllowsResume(ctx, spotify.BudgetWindow(job.BudgetWindow))
+		if err != nil {
+			return 0, err
+		}
+		if !resume {
+			return min(delay, budgetRecheckInterval), nil
 		}
 	}
 	if !job.OwnerID.Valid {
@@ -255,6 +264,21 @@ func (s *Service) prepareLookup(ctx context.Context, job storedb.ISRCEnrichmentJ
 	}, nil
 }
 
+// budgetAllowsResume applies the resume rule that import jobs use.
+func (s *Service) budgetAllowsResume(ctx context.Context, window spotify.BudgetWindow) (bool, error) {
+	now := time.Now().UTC()
+	var records spotify.BudgetRecords
+	err := s.db.ReadStats(ctx, func(q *storedb.Queries) error {
+		var err error
+		records, err = spotifydb.ReadBudgetRecords(ctx, q, now)
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	return spotify.CalculateBudget(records, now).CanResume(window), nil
+}
+
 func (s *Service) recordLookupState(ctx context.Context, job storedb.ISRCEnrichmentJob, state string, retryAt time.Time, slowdown int64) error {
 	return s.db.Write(ctx, func(tx *storage.Tx) error {
 		return tx.SetISRCEnrichmentLookupState(ctx, storedb.SetISRCEnrichmentLookupStateParams{
@@ -270,8 +294,13 @@ func (s *Service) lookupFailure(ctx context.Context, job storedb.ISRCEnrichmentJ
 	var response *spotify.HTTPError
 	switch {
 	case errors.As(failure, &budget):
-		delay := min(max(time.Until(budget.Until), time.Second), idleInterval)
-		return delay, s.recordLookupState(ctx, job, "budget", budget.Until, job.SlowdownMS)
+		delay := min(max(time.Until(budget.Until), time.Second), budgetRecheckInterval)
+		return delay, s.db.Write(ctx, func(tx *storage.Tx) error {
+			return tx.SetISRCEnrichmentBudgetPause(ctx, storedb.SetISRCEnrichmentBudgetPauseParams{
+				RetryAtMS: optionalTime(budget.Until), BudgetWindow: string(budget.Exhausted),
+				ExpectedRevision: job.LookupRevision,
+			})
+		})
 	case errors.As(failure, &limited):
 		retry := limited.Until.Add(spotify.ResumeMargin)
 		slowdown := min(job.SlowdownMS*3/2, maxSlowdown.Milliseconds())
