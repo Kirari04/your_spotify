@@ -34,7 +34,14 @@ var (
 	ErrSearchRejected = errors.New("Spotify rejected the history import search")
 )
 
-const UploadPrefix = "upload-"
+const (
+	UploadPrefix   = "upload-"
+	MaxUploadFiles = 50
+)
+
+func UploadFileName(index int) string {
+	return fmt.Sprintf("%02d.json", index+1)
+}
 
 func ManagedUploadName(name string) bool {
 	suffix, ok := strings.CutPrefix(name, UploadPrefix)

@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
@@ -21,14 +20,14 @@ import (
 )
 
 const (
-	MaxFiles      = 50
+	MaxFiles      = historyimport.MaxUploadFiles
 	MaxFileBytes  = 20 << 20
 	MaxUploadSize = MaxFiles*MaxFileBytes + 1<<20 // Includes multipart framing.
 	uploadPrefix  = historyimport.UploadPrefix
 )
 
 func uploadName(index int) string {
-	return fmt.Sprintf("%02d.json", index+1)
+	return historyimport.UploadFileName(index)
 }
 
 type uploadLimits struct {

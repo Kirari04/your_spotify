@@ -4,13 +4,16 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base32"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 
+	"github.com/Kirari04/your_spotify/internal/historyimport"
 	"github.com/Kirari04/your_spotify/internal/mongomigrate"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -46,6 +49,7 @@ func (s *Sink) stageUploads(ctx context.Context, batch mongomigrate.Batch) (map[
 			return nil, errors.New("invalid import source ID")
 		}
 		files := make([]retainedFile, len(row.UploadPaths))
+		directory := historyimport.UploadPrefix + s.uploadNamespace + base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(id[:])
 		for position, legacyPath := range row.UploadPaths {
 			if err := ctx.Err(); err != nil {
 				return nil, err
@@ -65,7 +69,10 @@ func (s *Sink) stageUploads(ctx context.Context, batch mongomigrate.Batch) (map[
 							return nil, err
 						}
 					}
-					target := fmt.Sprintf("mongo-%s-%s-%d", s.uploadNamespace, id.Hex(), position)
+					if err := to.MkdirAll(directory, 0700); err != nil {
+						return nil, err
+					}
+					target := filepath.Join(directory, historyimport.UploadFileName(position))
 					file, err = copyUpload(ctx, from, to, name, target, file)
 					if err != nil {
 						return nil, fmt.Errorf("copy import %s file %d: %w", id.Hex(), position, err)
@@ -74,18 +81,30 @@ func (s *Sink) stageUploads(ctx context.Context, batch mongomigrate.Batch) (map[
 			}
 			files[position] = file
 		}
+		for _, file := range files {
+			if file.Path != "" {
+				if err := syncUploadRoot(to, directory); err != nil {
+					return nil, err
+				}
+				break
+			}
+		}
 		staged[row.SourceID] = files
 	}
 	if to != nil {
-		dir, err := to.Open(".")
-		if err != nil {
-			return nil, err
-		}
-		if err := errors.Join(dir.Sync(), dir.Close()); err != nil {
+		if err := syncUploadRoot(to, "."); err != nil {
 			return nil, err
 		}
 	}
 	return staged, nil
+}
+
+func syncUploadRoot(root *os.Root, name string) error {
+	dir, err := root.Open(name)
+	if err != nil {
+		return err
+	}
+	return errors.Join(dir.Sync(), dir.Close())
 }
 
 func (s *Sink) openUploadRoots() (*os.Root, *os.Root, error) {

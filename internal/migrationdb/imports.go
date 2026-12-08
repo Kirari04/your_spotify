@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
+	"github.com/Kirari04/your_spotify/internal/historyimport"
 	"github.com/Kirari04/your_spotify/internal/mongomigrate"
 	"github.com/Kirari04/your_spotify/internal/storage"
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
@@ -22,13 +24,51 @@ type importDetails struct {
 	Resumable bool
 }
 
+// Runtime fields are consumed by importservice. The source projection in
+// mongo_source_records keeps the original checkpoint after the worker claims it.
+type runtimeImportDetails struct {
+	Files       int                       `json:"files"`
+	PauseReason historyimport.PauseReason `json:"pause_reason,omitempty"`
+	BudgetLimit int64                     `json:"budget_limit,omitempty"`
+	Migration   importDetails             `json:"legacy_migration"`
+}
+
+func runtimeImport(ctx context.Context, q *storedb.Queries, details importDetails) (runtimeImportDetails, error) {
+	meta := runtimeImportDetails{Migration: details}
+	if !details.Resumable {
+		return meta, nil
+	}
+	meta.Files = len(details.Files)
+	if details.Legacy.BudgetWait {
+		settings, err := q.GetInstanceSettings(ctx)
+		if err != nil {
+			return runtimeImportDetails{}, err
+		}
+		meta.PauseReason = historyimport.BudgetExceeded
+		meta.BudgetLimit = settings.SpotifyDailyBudget
+	} else if details.Legacy.RateLimitedUntil != nil {
+		meta.PauseReason = historyimport.RateLimited
+	}
+	return meta, nil
+}
+
+func importUploadDirectory(files []retainedFile) sql.NullString {
+	for _, file := range files {
+		if file.Path != "" {
+			return nonempty(filepath.Dir(file.Path))
+		}
+	}
+	return sql.NullString{}
+}
+
 func writeImport(ctx context.Context, tx *storage.Tx, row *mongomigrate.Import, existing sql.NullInt64, files []retainedFile) (projection, error) {
 	owner, err := getMapping(ctx, tx.Queries, mongomigrate.Users, row.OwnerID)
 	if err != nil {
 		return projection{}, err
 	}
 	knownKind := row.Kind == mongomigrate.Privacy || row.Kind == mongomigrate.FullPrivacy
-	resumable := owner.DestinationID.Valid && knownKind && row.NeedsUploads() && len(files) > 0
+	resumable := owner.DestinationID.Valid && knownKind && row.NeedsUploads() &&
+		len(files) > 0 && len(files) <= historyimport.MaxUploadFiles
 	var p projection
 	for _, file := range files {
 		if file.Path == "" {
@@ -44,7 +84,11 @@ func writeImport(ctx context.Context, tx *storage.Tx, row *mongomigrate.Import, 
 		p.issue("unprojected-import")
 		return p, nil
 	}
-	metadata, err := jsonText(details)
+	runtime, err := runtimeImport(ctx, tx.Queries, details)
+	if err != nil {
+		return p, err
+	}
+	metadata, err := jsonText(runtime)
 	if err != nil {
 		return p, err
 	}
@@ -52,13 +96,9 @@ func writeImport(ctx context.Context, tx *storage.Tx, row *mongomigrate.Import, 
 	if !resumable && (row.Status == mongomigrate.ImportProgress || row.Status == mongomigrate.ImportWaiting) {
 		status = string(mongomigrate.ImportPaused)
 	}
-	var uploadPath sql.NullString
-	if resumable {
-		uploadPath = nonempty(files[0].Path)
-	}
 	args := storedb.UpsertMongoImportParams{
 		ID: existing, UserID: owner.DestinationID.Int64, Kind: string(row.Kind), Status: status,
-		UploadPath: uploadPath, Total: sql.NullInt64{Int64: row.Total, Valid: row.Total >= 0},
+		UploadPath: importUploadDirectory(files), Total: sql.NullInt64{Int64: row.Total, Valid: row.Total >= 0},
 		Checkpoint: "{}", MetadataJSON: metadata, RetryAtMS: millis(row.RateLimitedUntil),
 		CreatedAtMS: millis(row.CreatedAt).Int64, UpdatedAtMS: millis(row.UpdatedAt).Int64,
 	}
@@ -90,14 +130,18 @@ func (s *Sink) verifyImport(ctx context.Context, q *storedb.Queries, mapping sto
 		if err != nil {
 			return err
 		}
-		if job.MetadataJSON != mapping.DetailsJSON || owner.DestinationID != key(job.UserID) {
+		runtime, err := runtimeImport(ctx, q, details)
+		if err != nil {
+			return err
+		}
+		expectedMetadata, err := jsonText(runtime)
+		if err != nil {
+			return err
+		}
+		if job.MetadataJSON != expectedMetadata || owner.DestinationID != key(job.UserID) {
 			return errors.New("import job metadata or owner differs from the migrated job")
 		}
-		var expectedPath sql.NullString
-		if details.Resumable && len(details.Files) != 0 {
-			expectedPath = nonempty(details.Files[0].Path)
-		}
-		if job.UploadPath != expectedPath || (details.Legacy.NeedsUploads() && (job.Position != 0 || job.Checkpoint != "{}")) {
+		if job.UploadPath != importUploadDirectory(details.Files) || (details.Legacy.NeedsUploads() && (job.Position != 0 || job.Checkpoint != "{}")) {
 			return errors.New("import upload or checkpoint differs from the migrated job")
 		}
 	}
@@ -155,10 +199,11 @@ func verifyFile(ctx context.Context, root *os.Root, file retainedFile) error {
 // relative to Options.UploadDestinationRoot. The history worker can pass the
 // result to historyimport.Engine with the zero checkpoint stored on the job.
 func RetainedUploadPaths(job storedb.ImportJob) ([]string, error) {
-	var metadata importDetails
-	if err := json.Unmarshal([]byte(job.MetadataJSON), &metadata); err != nil {
+	var runtime runtimeImportDetails
+	if err := json.Unmarshal([]byte(job.MetadataJSON), &runtime); err != nil {
 		return nil, err
 	}
+	metadata := runtime.Migration
 	if metadata.Legacy == nil || !metadata.Resumable || len(metadata.Files) == 0 {
 		return nil, errors.New("import has no complete set of migrated uploads")
 	}

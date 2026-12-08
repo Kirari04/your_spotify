@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,7 +14,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Kirari04/your_spotify/internal/historyimport"
+	"github.com/Kirari04/your_spotify/internal/importdb"
+	"github.com/Kirari04/your_spotify/internal/importservice"
 	"github.com/Kirari04/your_spotify/internal/mongomigrate"
+	"github.com/Kirari04/your_spotify/internal/spotify"
+	"github.com/Kirari04/your_spotify/internal/spotifydb"
 	"github.com/Kirari04/your_spotify/internal/storage"
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -292,10 +298,11 @@ func checkMigratedFixture(t *testing.T, db *storage.Store, sink *Sink, opts Opti
 	if err != nil || job.Position != 0 || job.Checkpoint != "{}" || job.Total.Int64 != 5 {
 		t.Fatalf("new import checkpoint: %+v, %v", job, err)
 	}
-	var details importDetails
-	if err := json.Unmarshal([]byte(job.MetadataJSON), &details); err != nil || details.Legacy.Current != 3 {
-		t.Fatalf("legacy import checkpoint: %+v, %v", details, err)
+	var runtime runtimeImportDetails
+	if err := json.Unmarshal([]byte(job.MetadataJSON), &runtime); err != nil || runtime.Migration.Legacy.Current != 3 {
+		t.Fatalf("legacy import checkpoint: %+v, %v", runtime, err)
 	}
+	details := runtime.Migration
 	if edition == mongomigrate.Upstream120 {
 		if details.Resumable || job.UploadPath.Valid || job.Status != "paused" {
 			t.Fatal("an import without a source root was made runnable")
@@ -437,5 +444,95 @@ func TestValidationChecksRetainedUploadBytes(t *testing.T) {
 	}
 	if report, err := mongomigrate.Run(ctx, f, sink, mongomigrate.Options{}); err != nil || !report.Validated {
 		t.Fatalf("replay did not repair changed upload: %+v, %v", report, err)
+	}
+}
+
+type rejectSpotify struct{}
+
+func (rejectSpotify) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("fixture should run without accessing Spotify")
+}
+
+func TestRetainedImportRunsThroughApplicationWorker(t *testing.T) {
+	for _, edition := range []mongomigrate.Edition{mongomigrate.Upstream120, mongomigrate.Hanuta} {
+		t.Run(string(edition), func(t *testing.T) {
+			ctx := t.Context()
+			root := t.TempDir()
+			opts := Options{UploadSourceRoot: filepath.Join(root, "legacy"), UploadDestinationRoot: filepath.Join(root, "imports")}
+			if err := os.Mkdir(opts.UploadSourceRoot, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			data := `[{"endTime":"2025-01-02 12:45","artistName":"Fixture","trackName":"Short play","msPlayed":1000}]`
+			for _, name := range []string{"first.json", "second.json"} {
+				if err := os.WriteFile(filepath.Join(opts.UploadSourceRoot, name), []byte(data), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f := &fixture{source: mongomigrate.SourceInfo{
+				Database: "fixture", Edition: edition, CollectionUUIDs: map[mongomigrate.Collection]string{},
+			}, rows: map[mongomigrate.Collection][]bson.Raw{}}
+			f.add(t, mongomigrate.Users, 1, bson.M{
+				"username": "Fixture", "spotifyId": "fixture",
+				"accessToken": "synthetic-token", "expiresIn": time.Now().Add(time.Hour).UnixMilli(),
+			})
+			state := bson.M{
+				"user": objectID(1), "type": "privacy", "status": "progress", "current": 1, "total": 2,
+				"metadata": bson.A{"/tmp/imports/second.json", "/tmp/imports/first.json"},
+			}
+			if edition == mongomigrate.Hanuta {
+				state["status"] = "waiting"
+				state["rateLimitedUntil"] = time.Now().Add(-time.Minute)
+			}
+			f.add(t, mongomigrate.Imports, 2, state)
+			db, sink := openSink(t, filepath.Join(root, "migration.sqlite"), opts)
+			if report, err := mongomigrate.Run(ctx, f, sink, mongomigrate.Options{}); err != nil || !report.Validated {
+				t.Fatalf("migration: %v, validated %t", err, report.Validated)
+			}
+			job, err := db.Read().GetImportJob(ctx, lookupMapping(t, db, mongomigrate.Imports, 2).DestinationID.Int64)
+			if err != nil || !historyimport.ManagedUploadName(job.UploadPath.String) || job.Position != 0 {
+				t.Fatalf("invalid worker handoff: %+v (%v)", job, err)
+			}
+			importStore := importdb.New(db)
+			spotifyStore := spotifydb.New(db)
+			queue, err := spotify.NewQueue(ctx, spotifyStore, rejectSpotify{}, 0, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			client := spotify.NewClient(queue, spotifyStore, spotify.OAuthConfig{})
+			service, err := importservice.New(db, importStore, func(context.Context, historyimport.Job, string) (spotify.Track, []spotify.Artist, error) {
+				return spotify.Track{}, nil, errors.New("fixture unexpectedly needs catalog lookups")
+			}, client, root, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			worker, cancel := context.WithTimeout(ctx, 3*time.Second)
+			done := make(chan error, 1)
+			go func() { done <- service.Run(worker) }()
+			defer func() {
+				cancel()
+				if err := <-done; err != nil {
+					t.Error(err)
+				}
+			}()
+			tick := time.NewTicker(5 * time.Millisecond)
+			defer tick.Stop()
+			for {
+				result, err := service.GetJob(worker, job.UserID, job.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if result.Status == importservice.StatusDone {
+					if result.Position != 2 || importStore.ProcessedRows() != 2 {
+						t.Fatalf("migration replay did not process both uploaded rows: %+v", result)
+					}
+					return
+				}
+				select {
+				case <-worker.Done():
+					t.Fatalf("migrated import did not finish: %+v", result)
+				case <-tick.C:
+				}
+			}
+		})
 	}
 }

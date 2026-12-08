@@ -20,10 +20,12 @@ The reader supports the upstream `1.20.0` schema and the Hanuta schema used by `
 1. Take a consistent backup of legacy MongoDB and retain the legacy server's `/tmp/imports/` if pending import jobs need their files.
 2. Restore onto an isolated MongoDB instance with `--setParameter ttlMonitorEnabled=false`. Leave the restored database frozen throughout migration and retries. The migration account needs read access to that database. Use a fresh SQLite volume.
 3. Attach a one-off container from the rewrite image to the MongoDB copy's network. Pass `MONGO_ENDPOINT` in the container environment. Run `yourspotify migrate-mongo --mongo-db your_spotify` with the destination volume at `/data`. If you copied the upload directory, mount it read-only and pass its container path to `--legacy-uploads`.
-4. Check the validated counts and issue codes printed by the command. The source copy stays available for inspection. An interrupted migration can run again against the same source and destination; serving an incomplete migration fails at startup.
+4. Check the validated counts and issue codes printed by the command. Retain the source copy for inspection. An interrupted migration can run again against the same source and destination. The app rejects an incomplete migration at startup.
 5. Exercise History, date ranges, rankings, and new share links on the migrated volume. For a rehearsal with production-derived data, set `DISABLE_POLLING=true` and `DISABLE_MUSICBRAINZ=true`. Keep the old deployment and its Spotify collector on their own data.
 
 For cutover, stop the legacy app from writing before taking the final backup. After validation, configure the same-origin callback and switch the public proxy to the new service. Existing users establish fresh browser sessions. A Spotify grant that is no longer valid requires Spotify sign-in before collection resumes. Share links can be copied from Settings.
+
+The migration stores the legacy import checkpoint for review. Pending jobs with all their original files replay from the beginning with the rewrite's duplicate checks. The command reports jobs with missing or unusable upload files.
 
 ## Backup and rollback
 

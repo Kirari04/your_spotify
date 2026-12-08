@@ -17,7 +17,7 @@ const (
 
 	// ContractVersion identifies the mapping and validation rules used by a
 	// destination migration marker.
-	ContractVersion = 2
+	ContractVersion = 3
 )
 
 type Options struct {
