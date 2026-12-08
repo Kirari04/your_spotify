@@ -5,7 +5,7 @@
     "": {
       "name": "@your_spotify/root",
     },
-    "apps/web": {
+    "web": {
       "name": "@your_spotify/web",
       "dependencies": {
         "@bufbuild/protobuf": "^2.17.0",
@@ -253,7 +253,7 @@
 
     "@vueuse/shared": ["@vueuse/shared@14.4.0", "", { "peerDependencies": { "vue": "^3.5.0" } }, "sha512-JRgY90Sz8DDtPMsaDflvPMp9xYk69JZAmbuDvAquUVXKr2gEjqtzGNTTthLfckH0BzBqvnu31gb4a8TGLRe79g=="],
 
-    "@your_spotify/web": ["@your_spotify/web@workspace:apps/web"],
+    "@your_spotify/web": ["@your_spotify/web@workspace:web"],
 
     "alien-signals": ["alien-signals@3.2.1", "", {}, "sha512-I8FjmltrfnDFoZedi5CG8DghVYNhzb/Ijluz7tCSJH0xpd0484Kowhbb1XDYOxfJpU1p5wnM2X54dA+IfGyD1g=="],
 

@@ -23,13 +23,13 @@ Keep this file about current behavior.
 
 ## Vue application
 
-Routes and main UI live in `apps/web/src`. Use the generated Connect clients, stable viewer-scoped query keys, Reka UI controls, and shared layout tokens. Invalidate related history and stats when listening data changes. Use fake RPC replies for Playwright and cover keyboard and touch interactions in both themes.
+Routes and main UI live in `web/src`. Use the generated Connect clients, stable viewer-scoped query keys, Reka UI controls, and shared layout tokens. Invalidate related history and stats when listening data changes. Use fake RPC replies for Playwright and cover keyboard and touch interactions in both themes.
 
 ## Tests
 
 - Go unit and integration tests sit next to the code. Keep decisions and calculations in functions that can be tested independently of HTTP handlers, background workers, and database adapters.
 - The stats and listening story packages verify expected results from the legacy app using JSON fixtures. The Go migration uses separate fixtures for upstream and Hanuta MongoDB layouts.
-- Adjacent Vue `*.test.ts` files test UI logic with Vitest. Playwright coverage lives in `apps/web/tests` and uses fake RPC replies.
+- Adjacent Vue `*.test.ts` files test UI logic with Vitest. Playwright coverage lives in `web/tests` and uses fake RPC replies.
 
 ## Configuration
 

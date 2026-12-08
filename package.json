@@ -6,9 +6,9 @@
   "private": true,
   "scripts": {
     "dev:api": "exec \"$AIR\" -c .air.toml",
-    "dev:web": "exec bun run --cwd apps/web dev --host 127.0.0.1 --port \"$DEV_PORT\" --strictPort",
-    "test": "bun run --cwd apps/web test"
+    "dev:web": "exec bun run --cwd web dev --host 127.0.0.1 --port \"$DEV_PORT\" --strictPort",
+    "test": "bun run --cwd web test"
   },
   "packageManager": "bun@1.4.3",
-  "workspaces": ["apps/web"]
+  "workspaces": ["web"]
 }

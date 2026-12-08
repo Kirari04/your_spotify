@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-WEB := bun run --cwd apps/web
+WEB := bun run --cwd web
 DOCS := bun run --cwd docs
 BUF := bun x @bufbuild/buf@1.76.0
 AIR_VERSION := v1.67.5

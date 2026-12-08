@@ -2,7 +2,7 @@ tmp_dir = ".air/run"
 
 [build]
 cmd = "go build -o ./.air/run/yourspotify ./cmd/yourspotify"
-entrypoint = ["./.air/run/yourspotify", "serve", "--web-dir", "apps/web/dist"]
+entrypoint = ["./.air/run/yourspotify", "serve", "--web-dir", "web/dist"]
 include_dir = ["cmd", "internal"]
 include_file = ["go.mod", "go.sum"]
 include_ext = ["go", "sql"]
