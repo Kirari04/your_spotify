@@ -12,11 +12,12 @@ import (
 )
 
 const (
-	lookupBatch       = 50
-	lookupMaxAttempts = 3
-	lookupItemRetry   = idleInterval
-	lookupImportWait  = 5 * time.Second
-	maxSlowdown       = 16 * spotify.DefaultMinDelay
+	lookupBatch         = 50
+	lookupQuickAttempts = 3
+	lookupItemRetry     = idleInterval
+	lookupItemLongRetry = 30 * 24 * time.Hour
+	lookupImportWait    = 5 * time.Second
+	maxSlowdown         = 16 * spotify.DefaultMinDelay
 )
 
 type ISRCStatus struct {
@@ -178,12 +179,13 @@ func (s *Service) lookupISRCBatch(ctx context.Context, job storedb.ISRCEnrichmen
 		result := storedb.RecordISRCEnrichmentLookupParams{TrackID: track.ID, FetchedAtMS: now.UnixMilli()}
 		switch {
 		case errors.Is(err, spotify.ErrISRCItem):
-			result.Attempts = track.Attempts + 1
-			if result.Attempts < lookupMaxAttempts {
-				result.RetryAtMS = optionalTime(now.Add(lookupItemRetry))
-			} else {
-				s.logger.Debug("ISRC lookup recorded a miss after repeated item failures", "track", track.SpotifyID, "error", err)
+			result.Attempts = min(track.Attempts+1, lookupQuickAttempts)
+			delay := lookupItemRetry
+			if result.Attempts == lookupQuickAttempts {
+				delay = lookupItemLongRetry
 			}
+			result.RetryAtMS = optionalTime(now.Add(delay))
+			s.logger.Debug("ISRC lookup deferred", "track", track.SpotifyID, "error", err, "retry_in", delay)
 		case err != nil:
 			return s.lookupFailure(ctx, job, err)
 		default:

@@ -1,6 +1,7 @@
 package enrichment
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -168,6 +169,9 @@ func (c *MusicBrainzClient) get(ctx context.Context, endpoint string, dst any) e
 		if err != nil {
 			return err
 		}
+		if bytes.HasPrefix(bytes.TrimSpace(payload), []byte("<")) {
+			return errors.New("MusicBrainz returned a non-JSON page")
+		}
 		if len(payload) > maxMusicBrainzBody {
 			return fmt.Errorf("%w: response exceeds %d bytes", errMusicBrainzItem, maxMusicBrainzBody)
 		}
@@ -176,7 +180,7 @@ func (c *MusicBrainzClient) get(ctx context.Context, endpoint string, dst any) e
 		}
 		return nil
 	default:
-		if res.StatusCode != http.StatusTooManyRequests && res.StatusCode < http.StatusInternalServerError {
+		if res.StatusCode == http.StatusUnprocessableEntity {
 			return fmt.Errorf("%w: HTTP %d", errMusicBrainzItem, res.StatusCode)
 		}
 		retry := res.Header.Get("Retry-After")

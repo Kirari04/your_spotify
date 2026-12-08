@@ -21,20 +21,11 @@ import (
 func TestISRCItemFailuresRetryDurablyWithoutBlockingLaterTracks(t *testing.T) {
 	db, user := testStore(t)
 	ctx := t.Context()
-	for _, id := range []string{"malformed", "wrong-link", "forbidden", "transient", "relinked"} {
+	for _, id := range []string{"malformed", "wrong-link", "gone", "relinked"} {
 		addTrack(t, db, id, "", "{}")
 	}
-	must(t, db.Write(ctx, func(tx *storage.Tx) error {
-		_, err := tx.PutSpotifyCredentials(ctx, storedb.PutSpotifyCredentialsParams{
-			UserID: user, AccessToken: sql.NullString{String: "fake", Valid: true},
-			ExpiresAtMS: optionalTime(time.Now().Add(time.Hour)), TokenType: "Bearer",
-		})
-		return err
-	}))
 	var calls []string
-	transientCalls := 0
-	store := spotifydb.New(db)
-	queue, err := spotify.NewQueue(ctx, store, transportFunc(func(req *http.Request) (*http.Response, error) {
+	client, queue := newISRCFixtureClient(t, db, user, func(req *http.Request) (*http.Response, error) {
 		id := strings.TrimPrefix(req.URL.Path, "/v1/tracks/")
 		calls = append(calls, id)
 		switch id {
@@ -42,44 +33,29 @@ func TestISRCItemFailuresRetryDurablyWithoutBlockingLaterTracks(t *testing.T) {
 			return response(http.StatusOK, `{"id":`), nil
 		case "wrong-link":
 			return response(http.StatusOK, `{"id":"other","linked_from":{"id":"unrelated"},"external_ids":{"isrc":"BAD"}}`), nil
-		case "forbidden":
-			return response(http.StatusForbidden, `{}`), nil
-		case "transient":
-			transientCalls++
-			if transientCalls == 1 {
-				return response(http.StatusBadGateway, `{}`), nil
-			}
-			return response(http.StatusOK, `{"id":"transient","external_ids":{"isrc":"USXXX1234568"}}`), nil
+		case "gone":
+			return response(http.StatusNotFound, `{}`), nil
 		case "relinked":
 			return response(http.StatusOK, `{"id":"market-version","linked_from":{"id":"relinked"},"external_ids":{"isrc":"US-XXX-1234567"}}`), nil
 		default:
 			return nil, fmt.Errorf("unexpected Spotify request %s", req.URL.Path)
 		}
-	}), 0, nil)
-	must(t, err)
-	client := spotify.NewClient(queue, store, spotify.OAuthConfig{})
+	})
 	s := New(db, client, nil, nil, nil)
 	must(t, s.StartISRC(ctx, "admin"))
 	job, err := db.Read().GetISRCEnrichmentJob(ctx)
 	must(t, err)
 	must(t, s.recordLookupState(ctx, job, "running", time.Time{}, 0))
 
-	for attempt := int64(1); attempt <= lookupMaxAttempts; attempt++ {
+	for attempt := int64(1); attempt <= lookupQuickAttempts; attempt++ {
 		s = New(db, client, nil, nil, nil)
 		_, err := s.stepISRC(ctx)
 		must(t, err)
 		must(t, queue.Drain(ctx))
 		status, err := s.ISRCStatus(ctx)
 		must(t, err)
-		wantFound, wantNone, wantRemaining := int64(1), int64(0), int64(4)
-		if attempt == 2 {
-			wantFound, wantRemaining = 2, 3
-		}
-		if attempt == lookupMaxAttempts {
-			wantFound, wantNone, wantRemaining = 2, 3, 0
-		}
-		if status.LookupState != "running" || status.Found != wantFound || status.None != wantNone ||
-			status.Checked != wantFound+wantNone || status.Remaining != wantRemaining {
+		if status.LookupState != "running" || status.Found != 1 || status.None != 1 ||
+			status.Checked != 2 || status.Remaining != 2 {
 			t.Fatalf("attempt %d: unexpected status %+v", attempt, status)
 		}
 		before := len(calls)
@@ -92,7 +68,20 @@ func TestISRCItemFailuresRetryDurablyWithoutBlockingLaterTracks(t *testing.T) {
 			NowMS: optionalTime(time.Now().Add(2 * lookupItemRetry)), BatchSize: lookupBatch,
 		})
 		must(t, err)
-		if len(pending) != int(wantRemaining) {
+		if attempt == lookupQuickAttempts {
+			if len(pending) != 0 {
+				t.Fatalf("tracks remained eligible for quick retries: %+v", pending)
+			}
+			pending, err = db.Read().ListISRCEnrichmentUncheckedTracks(ctx, storedb.ListISRCEnrichmentUncheckedTracksParams{
+				NowMS: optionalTime(time.Now().Add(lookupItemLongRetry + time.Minute)), BatchSize: lookupBatch,
+			})
+			must(t, err)
+			if len(pending) != 2 {
+				t.Fatalf("tracks were not scheduled for a later retry: %+v", pending)
+			}
+			break
+		}
+		if len(pending) != 2 {
 			t.Fatalf("unexpected deferred tracks: %+v", pending)
 		}
 		must(t, db.Write(ctx, func(tx *storage.Tx) error {
@@ -110,10 +99,64 @@ func TestISRCItemFailuresRetryDurablyWithoutBlockingLaterTracks(t *testing.T) {
 			return nil
 		}))
 	}
-	want := []string{"malformed", "wrong-link", "forbidden", "transient", "relinked",
-		"malformed", "wrong-link", "forbidden", "transient", "malformed", "wrong-link", "forbidden"}
+	want := []string{"malformed", "wrong-link", "gone", "relinked", "malformed", "wrong-link", "malformed", "wrong-link"}
 	if !reflect.DeepEqual(calls, want) {
 		t.Fatalf("Spotify lookups %v, want %v", calls, want)
+	}
+}
+
+func newISRCFixtureClient(t *testing.T, db *storage.Store, user int64, transport transportFunc) (*spotify.Client, *spotify.Queue) {
+	t.Helper()
+	ctx := t.Context()
+	must(t, db.Write(ctx, func(tx *storage.Tx) error {
+		_, err := tx.PutSpotifyCredentials(ctx, storedb.PutSpotifyCredentialsParams{
+			UserID: user, AccessToken: sql.NullString{String: "fake", Valid: true},
+			ExpiresAtMS: optionalTime(time.Now().Add(time.Hour)), TokenType: "Bearer",
+		})
+		return err
+	}))
+	store := spotifydb.New(db)
+	queue, err := spotify.NewQueue(ctx, store, transport, 0, nil)
+	must(t, err)
+	return spotify.NewClient(queue, store, spotify.OAuthConfig{}), queue
+}
+
+func TestISRCProviderFailureDoesNotSweepBacklog(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusServiceUnavailable} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			db, user := testStore(t)
+			ctx := t.Context()
+			addTrack(t, db, "blocked", "", "{}")
+			addTrack(t, db, "next", "", "{}")
+			var calls int
+			client, queue := newISRCFixtureClient(t, db, user, func(*http.Request) (*http.Response, error) {
+				calls++
+				return response(status, "{}"), nil
+			})
+			s := New(db, client, nil, nil, nil)
+			must(t, s.StartISRC(ctx, "admin"))
+			job, err := db.Read().GetISRCEnrichmentJob(ctx)
+			must(t, err)
+			must(t, s.recordLookupState(ctx, job, "running", time.Time{}, 0))
+			delay, err := s.stepISRC(ctx)
+			var providerError *spotify.HTTPError
+			if delay != errorInterval || !errors.As(err, &providerError) || providerError.StatusCode != status {
+				t.Fatalf("unexpected lookup backoff: %v, %v", delay, err)
+			}
+			must(t, queue.Drain(ctx))
+			progress, err := s.ISRCStatus(ctx)
+			must(t, err)
+			if calls != 1 || progress.LookupState != "retry" || progress.Checked != 0 || progress.Remaining != 2 {
+				t.Fatalf("provider failure advanced the backlog: calls=%d progress=%+v", calls, progress)
+			}
+			eligible, err := db.Read().ListISRCEnrichmentUncheckedTracks(ctx, storedb.ListISRCEnrichmentUncheckedTracksParams{
+				NowMS: optionalTime(time.Now()), BatchSize: lookupBatch,
+			})
+			must(t, err)
+			if len(eligible) != 2 || eligible[0].Attempts != 0 || eligible[1].Attempts != 0 {
+				t.Fatalf("outage consumed per-track attempts: %+v", eligible)
+			}
+		})
 	}
 }
 
@@ -247,7 +290,7 @@ func TestMusicBrainzDefersBadArtistsAndDrainsBoundedBodies(t *testing.T) {
 }
 
 func TestMusicBrainzPreservesServiceWideFailures(t *testing.T) {
-	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable, 0} {
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable, http.StatusUnauthorized, http.StatusForbidden, http.StatusOK, 0} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			db, _ := testStore(t)
 			ctx := t.Context()
@@ -259,6 +302,9 @@ func TestMusicBrainzPreservesServiceWideFailures(t *testing.T) {
 				if status == 0 {
 					return nil, transportErr
 				}
+				if status == http.StatusOK {
+					return response(status, "<html>Maintenance</html>"), nil
+				}
 				res := response(status, "busy")
 				res.Header.Set("Retry-After", "7200")
 				return res, nil
@@ -268,7 +314,8 @@ func TestMusicBrainzPreservesServiceWideFailures(t *testing.T) {
 			count, err := s.enrichMusicBrainzBatch(ctx)
 			var httpErr *musicBrainzHTTPError
 			if status == 0 && !errors.Is(err, transportErr) ||
-				status != 0 && (!errors.As(err, &httpErr) || httpErr.status != status || time.Until(httpErr.retryAfter) < time.Hour) {
+				status == http.StatusOK && (err == nil || errors.Is(err, errMusicBrainzItem)) ||
+				status >= 400 && (!errors.As(err, &httpErr) || httpErr.status != status || time.Until(httpErr.retryAfter) < time.Hour) {
 				t.Fatalf("incorrect whole-service error: %v", err)
 			}
 			artists, err := db.Read().ListMusicBrainzEnrichmentArtists(ctx, storedb.ListMusicBrainzEnrichmentArtistsParams{

@@ -16,7 +16,8 @@ type CatalogIDs struct {
 }
 
 // ErrISRCItem identifies a track endpoint failure eligible for a per-track retry.
-// Credential, transport, budget, and rate-limit errors keep their own types.
+// Credential, transport, provider-wide, budget, and rate-limit errors keep
+// their own types.
 var ErrISRCItem = errors.New("Spotify ISRC item lookup failed")
 
 // Skip the rest of the optional lookups if multiple items fail on one page.
@@ -104,11 +105,14 @@ func (c *Client) catalogItem(ctx context.Context, userID, path string, dst any, 
 		switch response.StatusCode {
 		case http.StatusBadRequest, http.StatusNotFound:
 			return false, nil
-		case http.StatusUnauthorized, http.StatusTooManyRequests:
-			return false, err
+		case http.StatusUnprocessableEntity:
+			if opts.Source == SourceISRC {
+				err = fmt.Errorf("%w: %w", ErrISRCItem, err)
+			}
 		}
+		return false, err
 	}
-	if opts.Source == SourceISRC && (response != nil || errors.Is(err, errInvalidResponse)) {
+	if opts.Source == SourceISRC && errors.Is(err, errInvalidResponse) {
 		return false, fmt.Errorf("%w: %w", ErrISRCItem, err)
 	}
 	return err == nil, err
