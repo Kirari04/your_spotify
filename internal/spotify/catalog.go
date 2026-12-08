@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"time"
 )
 
 type CatalogIDs struct {
@@ -42,6 +43,15 @@ func (t trackDetails) catalogTrack() bool {
 }
 
 func (c *Client) TrackISRC(ctx context.Context, userID, trackID string) (string, error) {
+	return c.trackISRC(ctx, userID, trackID, RequestOptions{Source: SourceCatalog})
+}
+
+// LookupISRC uses the shared Spotify queue with the background ISRC budget and pacing.
+func (c *Client) LookupISRC(ctx context.Context, userID, trackID string, slowdown time.Duration) (string, error) {
+	return c.trackISRC(ctx, userID, trackID, RequestOptions{Source: SourceISRC, Slowdown: slowdown})
+}
+
+func (c *Client) trackISRC(ctx context.Context, userID, trackID string, opts RequestOptions) (string, error) {
 	var track struct {
 		trackDetails
 		ID     string `json:"id"`
@@ -49,7 +59,7 @@ func (c *Client) TrackISRC(ctx context.Context, userID, trackID string) (string,
 			ID string `json:"id"`
 		} `json:"linked_from"`
 	}
-	found, err := c.catalogItem(ctx, userID, "/tracks/"+url.PathEscape(trackID), &track)
+	found, err := c.catalogItem(ctx, userID, "/tracks/"+url.PathEscape(trackID), &track, opts)
 	if !found || err != nil {
 		return "", err
 	}
@@ -64,7 +74,7 @@ func (c *Client) TrackISRC(ctx context.Context, userID, trackID string) (string,
 
 func (c *Client) Artist(ctx context.Context, userID, artistID string) (Artist, error) {
 	var artist Artist
-	found, err := c.catalogItem(ctx, userID, "/artists/"+url.PathEscape(artistID), &artist)
+	found, err := c.catalogItem(ctx, userID, "/artists/"+url.PathEscape(artistID), &artist, RequestOptions{Source: SourceCatalog})
 	if !found || err != nil {
 		return Artist{}, err
 	}
@@ -74,8 +84,7 @@ func (c *Client) Artist(ctx context.Context, userID, artistID string) (Artist, e
 	return artist, nil
 }
 
-func (c *Client) catalogItem(ctx context.Context, userID, path string, dst any) (bool, error) {
-	opts := RequestOptions{Source: SourceCatalog}
+func (c *Client) catalogItem(ctx context.Context, userID, path string, dst any, opts RequestOptions) (bool, error) {
 	access, err := c.requestAccessToken(ctx, userID, opts)
 	if err != nil {
 		return false, err

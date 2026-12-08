@@ -54,6 +54,32 @@ type HistoryImportedListen struct {
 	ListenID int64
 }
 
+type ISRCEnrichmentCandidate struct {
+	TrackID int64
+	ISRC    sql.NullString
+	Pending int64
+}
+
+type ISRCEnrichmentJob struct {
+	ID               int64
+	OwnerID          sql.NullInt64
+	LookupState      string
+	RetryAtMS        sql.NullInt64
+	SlowdownMS       int64
+	LookupRevision   int64
+	Applying         bool
+	ApplyAfterISRC   string
+	TracksMerged     int64
+	ListensRepointed int64
+	IsrcsStored      int64
+}
+
+type ISRCEnrichmentLookup struct {
+	TrackID     int64
+	ISRC        sql.NullString
+	FetchedAtMS int64
+}
+
 type ImportJob struct {
 	ID           int64
 	UserID       int64
@@ -99,6 +125,12 @@ type ListenArtist struct {
 type MigrationCheckpoint struct {
 	Name     string
 	Position string
+}
+
+type MusicbrainzArtistGenre struct {
+	ArtistID        int64
+	GenresJSON      string
+	NextAttemptAtMS sql.NullInt64
 }
 
 type Session struct {
