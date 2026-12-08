@@ -512,6 +512,26 @@ async function sharedCache(page: Page): Promise<string[]> {
   });
 }
 
+test.describe("shared dates outside the owner's timezone", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  test("uses the share owner's local day for the first statistics request", async ({
+    page,
+  }) => {
+    const calls = await installStatisticsFixture(page, {
+      shares: new Map([["fixture-share", "Shared"]]),
+    });
+    await page.goto("/share/fixture-share?period=day&at=2026-10-08");
+    await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+    await expect
+      .poll(() => calls.find(({ method }) => method === "GetOverview")?.period)
+      .toStrictEqual({
+        start: "2026-10-07T20:59:59.999Z",
+        end: "2026-10-08T21:00:00Z",
+      });
+  });
+});
+
 test("token changes and exit clear the previous shared cache", async ({
   page,
 }) => {
