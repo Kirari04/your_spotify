@@ -17,6 +17,9 @@ hero:
       link: /screenshots
 
 features:
+  - title: About 90% less RAM
+    details: One Go container with SQLite averaged about 50 MiB of RAM in our homelab, compared with 474 MiB for upstream 1.20.0.
+    link: /about#resource-usage
   - title: Import past listens
     details: Bring your Spotify export into your listening history.
     link: /imports

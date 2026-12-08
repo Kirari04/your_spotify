@@ -1,8 +1,22 @@
+<script setup>
+import ResourceUsageCharts from './.vitepress/theme/components/ResourceUsageCharts.vue'
+</script>
+
 # About this fork
 
-YourSpotify was created by [Yooooomi](https://github.com/Yooooomi/your_spotify). This personal fork builds on [TheTastyHanuta’s fork](https://github.com/TheTastyHanuta/your_spotify) and is distributed under the [GNU General Public License v3.0](https://github.com/Kirari04/your_spotify/blob/main/LICENSE). For existing installations, see [Switching from the original YourSpotify](./migration.md).
+This project rewrites [Yooooomi’s original YourSpotify](https://github.com/Yooooomi/your_spotify) in Go and Vue. It builds on [TheTastyHanuta’s fork](https://github.com/TheTastyHanuta/your_spotify), which introduced listening insights, yearly recaps, track deduplication by ISRC, and MusicBrainz genre lookup. The project is distributed under the [GNU General Public License v3.0](https://github.com/Kirari04/your_spotify/blob/main/LICENSE).
 
-## This fork adds
+## Resource usage
+
+The rewrite serves the dashboard and API, collects listens, and stores data in SQLite from a single container. Upstream 1.20.0 ran separate web, API, and MongoDB services. On the same homelab host with roughly 158,000 listens, the rewrite used **about 90% less RAM** and **79% less space for active database files**, with similar average CPU usage.
+
+<ResourceUsageCharts />
+
+RAM and CPU are 26-minute averages from one installation on December 8, 2026. The UTC windows were 00:08–00:34 for upstream and 12:35–13:01 for 2.0.0 after the [frontend update](https://github.com/Kirari04/your_spotify/commit/30fda5a). The measurements include the ingress relay and exclude rollout periods. Spotify polling was enabled, with three accounts awaiting reconnection after the rewrite. Storage figures cover only the active database files and exclude retained backups and rollback copies.
+
+[Migrate your listening history from MongoDB](./migration.md).
+
+## Features
 
 - A responsive dashboard with light and dark themes, colors drawn from artwork, and comparisons with previous periods.
 - [Listening insights](./dashboard.md#listening-insights), including Taste, Habits, Discoveries, Your story, and On this day.
@@ -15,7 +29,6 @@ YourSpotify was created by [Yooooomi](https://github.com/Yooooomi/your_spotify).
 - A Spotify request budget and rate-limit handling that pause imports until they can resume. Administrators can inspect request counts, sources, and recent limits under **Settings → Spotify API**.
 - A sign-in prompt when Spotify revokes the grant used to collect listens.
 - Imports that save progress and retain their original uploads so failed jobs can be retried.
-- A single container that serves the dashboard and API, collects listens, and stores SQLite and retained uploads on one local volume.
 
 The software comes with no warranty. [Back up your data](./backup.md) before upgrading.
 
