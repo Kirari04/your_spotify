@@ -8,7 +8,7 @@ import { isSpotifyTrack, usePlaybackActions } from "../playback/actions";
 import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
 import TrackActionMenu from "../playback/TrackActionMenu.vue";
 import { catalog, formatDuration, formatPlays } from "./model";
-import { useStatistics, useTop } from "./queries";
+import { useStatistics, useTopPages } from "./queries";
 import QueryState from "./QueryState.vue";
 import RankRows from "./RankRows.vue";
 import { useStatisticsLinks } from "./share";
@@ -23,13 +23,21 @@ const playback = usePlaybackActions(() => context.user.value);
 const category = computed(
   () => catalog.find((item) => item.path === route.params.kind) ?? catalog[0],
 );
-const top = useTop(context, () => category.value, 50);
-const lead = computed(() => top.data.value?.items[0]);
+const top = useTopPages(context, () => category.value, 50);
+const items = computed(() => {
+  const seen = new Set<string>();
+  return (top.data.value?.pages.flatMap((page) => page.items) ?? []).filter(
+    (item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    },
+  );
+});
+const lead = computed(() => items.value[0]);
 const trackIds = computed(() =>
   category.value.detail === "song"
-    ? (top.data.value?.items ?? [])
-        .map((item) => item.id)
-        .filter(isSpotifyTrack)
+    ? items.value.map((item) => item.id).filter(isSpotifyTrack)
     : [],
 );
 const trackActions = computed(
@@ -122,11 +130,11 @@ const tabQuery = computed(() => ({
       <QueryState
         :subject="title.toLowerCase()"
         :pending="top.isPending.value"
-        :failed="top.isError.value"
+        :failed="top.isError.value && !lead"
         @retry="top.refetch()">
         <RankRows
           :query="tabQuery"
-          :items="top.data.value?.items ?? []"
+          :items="items"
           :catalog="category"
           :locale="locale"
           :metric="metric"
@@ -142,6 +150,28 @@ const tabQuery = computed(() => ({
           </template>
         </RankRows>
       </QueryState>
+      <p
+        v-if="top.isFetchNextPageError.value"
+        class="stats-message"
+        role="alert">
+        Could not load more {{ category.label.toLowerCase() }}.
+      </p>
+      <button
+        v-if="top.hasNextPage.value || (top.data.value?.pages.length ?? 0) > 1"
+        type="button"
+        class="button load-more"
+        :aria-disabled="top.isFetching.value || !top.hasNextPage.value"
+        @click="
+          !top.isFetching.value && top.hasNextPage.value && top.fetchNextPage()
+        ">
+        {{
+          top.isFetchingNextPage.value
+            ? "Loading…"
+            : top.hasNextPage.value
+              ? "Load more"
+              : "All results loaded"
+        }}
+      </button>
     </StatsSection>
     <PlaybackFeedback :actions="playback" />
   </div>
@@ -150,5 +180,11 @@ const tabQuery = computed(() => ({
 <style scoped>
 .ranking-with-actions {
   margin-inline-end: 40px;
+}
+.load-more {
+  margin-block-start: 16px;
+}
+.load-more[aria-disabled="true"] {
+  cursor: default;
 }
 </style>

@@ -748,6 +748,7 @@ type GetTopRequest struct {
 	Kind          CatalogKind            `protobuf:"varint,2,opt,name=kind,proto3,enum=yourspotify.v1.CatalogKind" json:"kind,omitempty"`
 	Metric        RankingMetric          `protobuf:"varint,3,opt,name=metric,proto3,enum=yourspotify.v1.RankingMetric" json:"metric,omitempty"`
 	Limit         uint32                 `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset        uint32                 `protobuf:"varint,5,opt,name=offset,proto3" json:"offset,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -810,9 +811,18 @@ func (x *GetTopRequest) GetLimit() uint32 {
 	return 0
 }
 
+func (x *GetTopRequest) GetOffset() uint32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
 type GetTopResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Items         []*RankedItem          `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Items []*RankedItem          `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	// Use with the same period, kind, and metric. Absent at the end of the chart.
+	NextOffset    *uint32 `protobuf:"varint,2,opt,name=next_offset,json=nextOffset,proto3,oneof" json:"next_offset,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -852,6 +862,13 @@ func (x *GetTopResponse) GetItems() []*RankedItem {
 		return x.Items
 	}
 	return nil
+}
+
+func (x *GetTopResponse) GetNextOffset() uint32 {
+	if x != nil && x.NextOffset != nil {
+		return *x.NextOffset
+	}
+	return 0
 }
 
 type GetItemRequest struct {
@@ -1293,14 +1310,18 @@ const file_yourspotify_v1_statistics_proto_rawDesc = "" +
 	"\x0ecurrent_streak\x18\b \x01(\rR\rcurrentStreak\x12%\n" +
 	"\x0elongest_streak\x18\t \x01(\rR\rlongestStreak\x12\x1a\n" +
 	"\btimezone\x18\n" +
-	" \x01(\tR\btimezone\"\xc6\x01\n" +
+	" \x01(\tR\btimezone\"\xde\x01\n" +
 	"\rGetTopRequest\x127\n" +
 	"\x06period\x18\x01 \x01(\v2\x1f.yourspotify.v1.ListeningPeriodR\x06period\x12/\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1b.yourspotify.v1.CatalogKindR\x04kind\x125\n" +
 	"\x06metric\x18\x03 \x01(\x0e2\x1d.yourspotify.v1.RankingMetricR\x06metric\x12\x14\n" +
-	"\x05limit\x18\x04 \x01(\rR\x05limit\"B\n" +
+	"\x05limit\x18\x04 \x01(\rR\x05limit\x12\x16\n" +
+	"\x06offset\x18\x05 \x01(\rR\x06offset\"x\n" +
 	"\x0eGetTopResponse\x120\n" +
-	"\x05items\x18\x01 \x03(\v2\x1a.yourspotify.v1.RankedItemR\x05items\"\x8a\x01\n" +
+	"\x05items\x18\x01 \x03(\v2\x1a.yourspotify.v1.RankedItemR\x05items\x12$\n" +
+	"\vnext_offset\x18\x02 \x01(\rH\x00R\n" +
+	"nextOffset\x88\x01\x01B\x0e\n" +
+	"\f_next_offset\"\x8a\x01\n" +
 	"\x0eGetItemRequest\x127\n" +
 	"\x06period\x18\x01 \x01(\v2\x1f.yourspotify.v1.ListeningPeriodR\x06period\x12/\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1b.yourspotify.v1.CatalogKindR\x04kind\x12\x0e\n" +
@@ -1435,6 +1456,7 @@ func file_yourspotify_v1_statistics_proto_init() {
 		return
 	}
 	file_yourspotify_v1_statistics_proto_msgTypes[1].OneofWrappers = []any{}
+	file_yourspotify_v1_statistics_proto_msgTypes[11].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

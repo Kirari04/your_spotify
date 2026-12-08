@@ -24,6 +24,8 @@ type RPC = {
   method: string;
   kind: keyof typeof ranking;
   metric: string;
+  limit?: number;
+  offset?: number;
   id: string;
   userIds?: string[];
   useMinimum?: boolean;
@@ -41,6 +43,7 @@ async function installStatisticsFixture(
     loggedOut?: boolean;
     expire?: string;
     metric?: "number" | "duration";
+    rankedCount?: number;
     shares?: ReadonlyMap<string, string>;
   } = {},
 ) {
@@ -143,8 +146,27 @@ async function installStatisticsFixture(
                 timezone: "Europe/Helsinki",
               },
         });
-      case "GetTop":
-        return route.fulfill({ json: { items: options.empty ? [] : [item] } });
+      case "GetTop": {
+        if (options.empty) return route.fulfill({ json: { items: [] } });
+        if (!options.rankedCount)
+          return route.fulfill({ json: { items: [item] } });
+        const offset = request.offset ?? 0;
+        const end = Math.min(
+          offset + (request.limit ?? 50),
+          options.rankedCount,
+        );
+        const items = Array.from({ length: end - offset }, (_, i) => ({
+          ...item,
+          id: `${item.id}-${i + offset + 1}`,
+          name: `${item.name} ${i + offset + 1}`,
+        }));
+        return route.fulfill({
+          json: {
+            items,
+            nextOffset: end < options.rankedCount ? end : undefined,
+          },
+        });
+      }
       case "GetItem":
         return route.fulfill({
           json: {
@@ -419,6 +441,31 @@ test("rankings use the saved metric until the viewer changes it", async ({
       () => calls.filter(({ method }) => method === "GetTop").at(-1)?.metric,
     )
     .toBe("RANKING_METRIC_LISTENS");
+});
+
+test("top pages append results and keep each chart's ranking separate", async ({
+  page,
+}) => {
+  const calls = await installStatisticsFixture(page, { rankedCount: 52 });
+  await page.goto("/top/songs");
+  await expect(page.getByRole("listitem")).toHaveCount(50);
+  const more = page.getByRole("button", { name: "Load more" });
+  await more.click();
+  await expect(page.getByRole("listitem")).toHaveCount(52);
+  await expect(
+    page.getByRole("button", { name: "All results loaded" }),
+  ).toBeFocused();
+  expect(
+    calls
+      .filter(({ method }) => method === "GetTop")
+      .map(({ offset }) => offset ?? 0),
+  ).toStrictEqual([0, 50]);
+  await page
+    .getByRole("navigation", { name: "Charts" })
+    .getByRole("link", { name: "Artists" })
+    .click();
+  await expect(page.getByRole("listitem")).toHaveCount(50);
+  await expect(more).toBeVisible();
 });
 
 test("a logged-out visitor makes no statistics requests", async ({ page }) => {

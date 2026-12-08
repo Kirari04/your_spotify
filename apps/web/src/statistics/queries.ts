@@ -1,5 +1,5 @@
 import { createClient } from "@connectrpc/connect";
-import { useQuery } from "@tanstack/vue-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/vue-query";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
@@ -25,7 +25,12 @@ import {
   type Period,
 } from "../history/period";
 import { useAccountPreferences } from "../settings/account";
-import { asListeningPeriod, periodQuery, previousBounds } from "./model";
+import {
+  asListeningPeriod,
+  periodQuery,
+  previousBounds,
+  type Catalog,
+} from "./model";
 import { useSharedStatistics } from "./share";
 
 export const statisticsClient = createClient(StatisticsService, transport);
@@ -205,36 +210,72 @@ export function useOverview(
   );
 }
 
+function topQuery(
+  context: ReturnType<typeof useStatistics>,
+  { kind }: Catalog,
+  limit: number,
+) {
+  const [start, end] = context.requestBounds.value;
+  const metric = context.metric.value;
+  return {
+    key: [...context.sessionScope.value, start, end, kind, metric, limit],
+    enabled: context.enabled.value && context.metricReady.value,
+    fetch: (signal: AbortSignal, offset?: number) =>
+      context.request(
+        signal,
+        context.client.getTop(
+          {
+            period: asListeningPeriod(start, end),
+            kind,
+            metric,
+            limit,
+            offset,
+          },
+          { signal },
+        ),
+      ),
+  };
+}
+
 export function useTop(
   context: ReturnType<typeof useStatistics>,
-  catalog: () => import("./model").Catalog,
+  catalog: () => Catalog,
   limit: number,
 ) {
   return useQuery(
     computed(() => {
-      const [start, end] = context.requestBounds.value;
-      const { kind } = catalog();
-      const metric = context.metric.value;
+      const query = topQuery(context, catalog(), limit);
       return {
-        queryKey: [
-          ...context.sessionScope.value,
-          "top",
-          start,
-          end,
-          kind,
-          metric,
-          limit,
-        ],
-        enabled: context.enabled.value && context.metricReady.value,
+        queryKey: [...query.key, "top"],
+        enabled: query.enabled,
         staleTime: 0,
-        queryFn: ({ signal }: { signal: AbortSignal }) =>
-          context.request(
-            signal,
-            context.client.getTop(
-              { period: asListeningPeriod(start, end), kind, metric, limit },
-              { signal },
-            ),
-          ),
+        queryFn: ({ signal }: { signal: AbortSignal }) => query.fetch(signal),
+      };
+    }),
+  );
+}
+
+export function useTopPages(
+  context: ReturnType<typeof useStatistics>,
+  catalog: () => Catalog,
+  limit: number,
+) {
+  return useInfiniteQuery(
+    computed(() => {
+      const query = topQuery(context, catalog(), limit);
+      return {
+        queryKey: [...query.key, "top-pages"],
+        enabled: query.enabled,
+        initialPageParam: 0,
+        getNextPageParam: (last: Awaited<ReturnType<typeof query.fetch>>) =>
+          last.nextOffset,
+        queryFn: ({
+          signal,
+          pageParam,
+        }: {
+          signal: AbortSignal;
+          pageParam: number;
+        }) => query.fetch(signal, pageParam),
       };
     }),
   );

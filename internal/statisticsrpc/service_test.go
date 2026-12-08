@@ -195,8 +195,13 @@ func TestListeningResponses(t *testing.T) {
 	var top yourspotifyv1.GetTopResponse
 	decode(t, f.post(t, statsPath+"GetTop", `{"kind":"CATALOG_KIND_TRACK"}`, true), &top)
 	if len(top.Items) != 1 || top.Items[0].Id != "owner-only" || top.Items[0].Score != 300000 ||
-		top.Items[0].Subtitle != "Artist" || top.Items[0].ImageUrl != "https://img.example/album" {
+		top.Items[0].Subtitle != "Artist" || top.Items[0].ImageUrl != "https://img.example/album" ||
+		top.GetNextOffset() != 1 {
 		t.Fatalf("default top = %s", &top)
+	}
+	decode(t, f.post(t, statsPath+"GetTop", `{"kind":1,"offset":1}`, true), &top)
+	if len(top.Items) != 1 || top.Items[0].Id != "shared" || top.NextOffset != nil {
+		t.Fatalf("last page = %s", &top)
 	}
 	decode(t, f.post(t, statsPath+"GetTop", `{"kind":1,"metric":1,"limit":2}`, true), &top)
 	if len(top.Items) != 2 || top.Items[0].Id != "shared" || top.Items[0].Score != 2 || top.Items[0].Total.GetDurationMs() != 105000 {

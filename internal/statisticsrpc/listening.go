@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"time"
 
@@ -92,12 +93,22 @@ func (s *Service) GetTop(ctx context.Context, req *yourspotifyv1.GetTopRequest) 
 			metric = readstats.Metric(settings.MetricUsed)
 		}
 	}
-	top, err := s.stats.Top(ctx, readstats.TopQuery{Scope: scope, Kind: kind, Metric: metric, Limit: limit})
+	offset := req.GetOffset()
+	if offset > math.MaxUint32-uint32(limit) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "ranking offset is too large")
+	}
+	top, err := s.stats.Top(ctx, readstats.TopQuery{
+		Scope: scope, Kind: kind, Metric: metric, Limit: limit + 1, Offset: int(offset),
+	})
 	if err != nil {
 		return nil, queryError(ctx, "read top items", err)
 	}
 	out := &yourspotifyv1.GetTopResponse{}
-	for _, rank := range top.Items {
+	if len(top.Items) > limit {
+		next := offset + uint32(limit)
+		out.NextOffset = &next
+	}
+	for _, rank := range top.Items[:min(len(top.Items), limit)] {
 		out.Items = append(out.Items, rankedItem(rank.Item, rank.Counts, metricScore(rank.Counts, metric)))
 	}
 	return out, nil
