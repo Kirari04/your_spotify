@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"path"
 	"strings"
 
@@ -31,17 +32,22 @@ func (e *RowError) Error() string {
 type IssueCode string
 
 const (
-	MissingListenOwner    IssueCode = "missing-listen-owner"
-	UnknownListenOwner    IssueCode = "unresolved-listen-owner"
-	MissingPlaybackFacts  IssueCode = "missing-playback-facts"
-	MissingTrackID        IssueCode = "missing-listen-track-id"
-	AmbiguousVisibility   IssueCode = "ambiguous-listen-visibility"
-	MissingImportOwner    IssueCode = "missing-import-owner"
-	UnknownImportOwner    IssueCode = "unresolved-import-owner"
-	MissingImportUploads  IssueCode = "missing-import-upload-references"
-	InvalidImportPath     IssueCode = "invalid-import-upload-path"
-	UnrecognizedImport    IssueCode = "unrecognized-import-type-or-status"
-	InvalidImportProgress IssueCode = "invalid-import-progress"
+	MissingListenOwner     IssueCode = "missing-listen-owner"
+	UnknownListenOwner     IssueCode = "unresolved-listen-owner"
+	MissingPlaybackFacts   IssueCode = "missing-playback-facts"
+	MissingTrackID         IssueCode = "missing-listen-track-id"
+	AmbiguousVisibility    IssueCode = "ambiguous-listen-visibility"
+	MissingImportOwner     IssueCode = "missing-import-owner"
+	UnknownImportOwner     IssueCode = "unresolved-import-owner"
+	MissingImportUploads   IssueCode = "missing-import-upload-references"
+	InvalidImportPath      IssueCode = "invalid-import-upload-path"
+	UnrecognizedImport     IssueCode = "unrecognized-import-type-or-status"
+	InvalidImportProgress  IssueCode = "invalid-import-progress"
+	InvalidLookupProgress  IssueCode = "invalid-import-lookup-progress"
+	MissingSpotifyID       IssueCode = "missing-account-spotify-id"
+	IncompleteSpotifyGrant IssueCode = "incomplete-account-spotify-grant"
+	InvalidAccountSettings IssueCode = "invalid-account-settings"
+	MissingCatalogID       IssueCode = "missing-catalog-spotify-id"
 )
 
 // Decode accepts the document layouts used by upstream 1.20.0, adopted
@@ -96,12 +102,23 @@ func Decode(collection Collection, raw bson.Raw) (Record, []IssueCode, error) {
 	var issues []IssueCode
 	var err error
 	switch row := record.(type) {
+	case *Account:
+		issues = accountIssues(row)
+	case *Artist:
+		issues = catalogIssues(row.SpotifyID)
+	case *Album:
+		issues = catalogIssues(row.SpotifyID)
+	case *Track:
+		issues = catalogIssues(row.SpotifyID)
 	case *Listen:
 		issues, err = decodeListenVisibility(row, raw.Lookup("blacklistedBy"))
 	case *AlbumTracklist:
 		err = decodeTracklistISRCState(row, raw.Lookup("entries"))
 	case *Import:
 		issues = importIssues(row)
+		err = checkSlowdown(raw.Lookup("slowdownMs"), row.SlowdownMS)
+	case *ISRCMergeJob:
+		err = checkSlowdown(raw.Lookup("slowdownMs"), row.SlowdownMS)
 	}
 	if err != nil {
 		return nil, nil, &RowError{Collection: collection, SourceID: record.MongoID(), Problem: err.Error()}
@@ -111,8 +128,9 @@ func Decode(collection Collection, raw bson.Raw) (Record, []IssueCode, error) {
 
 func decodeProblem(err error) string {
 	var decodeErr *bson.DecodeError
-	if errors.As(err, &decodeErr) {
-		return "invalid BSON type or value at " + strings.Join(decodeErr.Keys(), ".")
+	if errors.As(err, &decodeErr) && len(decodeErr.Keys()) > 0 {
+		// Nested keys can be arbitrary strings from the source document.
+		return "invalid BSON type or value at " + decodeErr.Keys()[0]
 	}
 	return "invalid BSON document"
 }
@@ -191,6 +209,51 @@ func decodeTracklistISRCState(row *AlbumTracklist, value bson.RawValue) error {
 	return nil
 }
 
+func checkSlowdown(raw bson.RawValue, ms *float64) error {
+	switch raw.Type {
+	case 0, bson.TypeNull:
+		return nil
+	case bson.TypeDouble, bson.TypeInt32, bson.TypeInt64:
+		if ms != nil && *ms >= 0 && !math.IsInf(*ms, 0) {
+			return nil
+		}
+	}
+	return errors.New("slowdownMs must be a nonnegative finite number or null")
+}
+
+func nonempty(value *string) bool {
+	return value != nil && *value != ""
+}
+
+func accountIssues(row *Account) []IssueCode {
+	var issues []IssueCode
+	if !nonempty(row.SpotifyID) {
+		issues = append(issues, MissingSpotifyID)
+	}
+	if row.ExpiresAtMS < 0 ||
+		(!row.SpotifyReauthRequired && nonempty(row.AccessToken) && !nonempty(row.RefreshToken)) {
+		issues = append(issues, IncompleteSpotifyGrant)
+	}
+	settings := row.Settings
+	switch settings.PreferredStatsPeriod {
+	case "day", "week", "month", "year":
+		if settings.NBElements >= 5 && settings.NBElements <= 50 &&
+			settings.WeekStartsOn >= 0 && settings.WeekStartsOn <= 6 &&
+			(settings.MetricUsed == "number" || settings.MetricUsed == "duration") &&
+			(settings.DarkMode == "follow" || settings.DarkMode == "dark" || settings.DarkMode == "light") {
+			return issues
+		}
+	}
+	return append(issues, InvalidAccountSettings)
+}
+
+func catalogIssues(spotifyID string) []IssueCode {
+	if spotifyID == "" {
+		return []IssueCode{MissingCatalogID}
+	}
+	return nil
+}
+
 func importIssues(row *Import) []IssueCode {
 	var issues []IssueCode
 	if row.OwnerID == "" {
@@ -198,6 +261,10 @@ func importIssues(row *Import) []IssueCode {
 	}
 	if row.Current < 0 || row.Total < 0 || row.Current > row.Total {
 		issues = append(issues, InvalidImportProgress)
+	}
+	if row.Lookups != nil &&
+		(row.Lookups.Done < 0 || row.Lookups.Total < 0 || row.Lookups.Done > row.Lookups.Total) {
+		issues = append(issues, InvalidLookupProgress)
 	}
 	knownStatus := true
 	switch row.Status {

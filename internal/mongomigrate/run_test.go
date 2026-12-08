@@ -16,11 +16,18 @@ type fixtureSource struct {
 	rows         map[Collection][]bson.Raw
 	streams      []Collection
 	changeOnRead bool
+	beforeStream func(Collection)
 }
 
 func (s *fixtureSource) Inspect(context.Context) (SourceInfo, error) {
 	out := s.info
 	out.CollectionUUIDs = maps.Clone(s.info.CollectionUUIDs)
+	out.Counts = make(map[Collection]int64)
+	for _, collection := range collectionOrder {
+		if _, ok := out.CollectionUUIDs[collection]; ok {
+			out.Counts[collection] = int64(len(s.rows[collection]))
+		}
+	}
 	if s.changeOnRead && len(s.streams) != 0 {
 		out.CollectionUUIDs[Listens] = "changed"
 	}
@@ -32,6 +39,9 @@ func (s *fixtureSource) Stream(_ context.Context, collection Collection, batchSi
 		return errors.New("batch size must be bounded")
 	}
 	s.streams = append(s.streams, collection)
+	if s.beforeStream != nil {
+		s.beforeStream(collection)
+	}
 	for _, raw := range s.rows[collection] {
 		if err := visit(raw); err != nil {
 			return err
@@ -43,12 +53,13 @@ func (s *fixtureSource) Stream(_ context.Context, collection Collection, batchSi
 var errTestInterrupted = errors.New("interrupted after SQLite commit")
 
 type fixtureSink struct {
-	source        SourceInfo
-	rows          map[Collection]map[SourceID]Record
-	batches       []int
-	failAfter     int
-	finished      bool
-	alterReadback func(Record) Record
+	source         SourceInfo
+	rows           map[Collection]map[SourceID]Record
+	batches        []int
+	failAfter      int
+	finished       bool
+	alterReadback  func(Record) Record
+	beforeReadback func()
 }
 
 func (s *fixtureSink) Begin(_ context.Context, source SourceInfo, contractVersion int) error {
@@ -56,7 +67,8 @@ func (s *fixtureSink) Begin(_ context.Context, source SourceInfo, contractVersio
 		return errors.New("contract changed")
 	}
 	if s.rows != nil && (source.Database != s.source.Database ||
-		!maps.Equal(source.CollectionUUIDs, s.source.CollectionUUIDs)) {
+		!maps.Equal(source.CollectionUUIDs, s.source.CollectionUUIDs) ||
+		!maps.Equal(source.Counts, s.source.Counts)) {
 		return errors.New("different source")
 	}
 	if s.rows == nil {
@@ -82,6 +94,9 @@ func (s *fixtureSink) WriteBatch(_ context.Context, batch Batch) error {
 }
 
 func (s *fixtureSink) Readback(context.Context) (Validation, error) {
+	if s.beforeReadback != nil {
+		s.beforeReadback()
+	}
 	v := NewValidator()
 	for collection, rows := range s.rows {
 		for _, id := range slices.Sorted(maps.Keys(rows)) {
@@ -206,9 +221,20 @@ func TestRunRejectsReadbackMismatches(t *testing.T) {
 				return &row
 			},
 		},
+		{
+			name: "lost unknown visibility reason", problem: "recorded playback facts or visibility differ",
+			alter: func(record Record) Record {
+				row := *record.(*Listen)
+				row.VisibilityReasons = nil
+				return &row
+			},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			source := migrationFixture(t)
+			hidden := listenFixture()
+			hidden["blacklistedBy"] = bson.A{"legacy-reason"}
+			source.rows[Listens][0] = document(t, 3, hidden)
 			sink := &fixtureSink{
 				alterReadback: func(record Record) Record {
 					if record.MongoID() == "000000000000000000000003" {
@@ -220,6 +246,37 @@ func TestRunRejectsReadbackMismatches(t *testing.T) {
 			report, err := Run(t.Context(), source, sink, Options{})
 			if err == nil || !strings.Contains(err.Error(), tt.problem) || report.Validated || sink.finished {
 				t.Fatalf("validation must fail: validated=%v, finished=%v, err=%v", report.Validated, sink.finished, err)
+			}
+		})
+	}
+}
+
+func TestRunRejectsSourceCountDrift(t *testing.T) {
+	for _, when := range []string{"before streaming", "during readback"} {
+		t.Run(when, func(t *testing.T) {
+			source := migrationFixture(t)
+			source.info.CollectionUUIDs[SpotifyUsages] = "spotifyusages"
+			source.rows[SpotifyUsages] = []bson.Raw{document(t, 8, bson.M{"hour": testDate})}
+			expire := func() { source.rows[SpotifyUsages] = nil }
+			sink := &fixtureSink{}
+			detail := "initially 1, streamed 0"
+			if when == "before streaming" {
+				source.beforeStream = func(collection Collection) {
+					if collection == SpotifyUsages {
+						expire()
+					}
+				}
+			} else {
+				sink.beforeReadback = expire
+				detail = "initially 1, now 0"
+			}
+			report, err := Run(t.Context(), source, sink, Options{})
+			if err == nil || !strings.Contains(err.Error(), "source count changed for spotifyusages: "+detail) ||
+				report.Validated || sink.finished {
+				t.Fatalf("changed source: validated=%v, finished=%v, err=%v", report.Validated, sink.finished, err)
+			}
+			if _, err := Run(t.Context(), source, sink, Options{}); err == nil || !strings.Contains(err.Error(), "different source") {
+				t.Fatalf("replay after source expiry: err=%v", err)
 			}
 		})
 	}

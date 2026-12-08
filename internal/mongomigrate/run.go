@@ -17,7 +17,7 @@ const (
 
 	// ContractVersion identifies the mapping and validation rules used by a
 	// destination migration marker.
-	ContractVersion = 1
+	ContractVersion = 2
 )
 
 type Options struct {
@@ -53,9 +53,9 @@ type Sink interface {
 	WriteBatch(context.Context, Batch) error
 
 	// Readback builds validation from persisted destination rows using
-	// NewValidator. Check references, report unresolved data for review, and
-	// verify retained files needed for retries or report the affected jobs
-	// as unable to resume. Build the result from persisted destination rows.
+	// NewValidator. Preserve visibility reasons for each listen. Check
+	// references and report unresolved data for review. Verify retained
+	// files needed for retries or report the affected jobs as unable to resume.
 	Readback(context.Context) (Validation, error)
 
 	// Finish marks the migration complete. Run calls it only after
@@ -82,10 +82,10 @@ type Report struct {
 }
 
 // Run reads a stable source, in collection order with _id-ordered batches.
-// Stop legacy writers and use a stable copy if expiry or other background
-// Mongo activity can change the collections. The schema check is not a DB
-// snapshot. Resume an interrupted run against the same source by calling Run
-// again, with any valid batch size.
+// Freeze the source as described in the package documentation. Identity and
+// count checks catch many source changes but do not provide snapshot isolation.
+// Resume an interrupted run against the same frozen source by calling Run
+// again with any valid batch size.
 func Run(ctx context.Context, source Source, sink Sink, opts Options) (Report, error) {
 	batchRows := opts.BatchRows
 	if batchRows == 0 {
@@ -97,6 +97,13 @@ func Run(ctx context.Context, source Source, sink Sink, opts Options) (Report, e
 	info, err := source.Inspect(ctx)
 	if err != nil {
 		return Report{}, fmt.Errorf("inspect source: %w", err)
+	}
+	for _, collection := range collectionOrder {
+		_, present := info.CollectionUUIDs[collection]
+		count, counted := info.Counts[collection]
+		if present != counted || count < 0 {
+			return Report{}, fmt.Errorf("inspect source: missing or invalid count for %s", collection)
+		}
 	}
 	report := Report{Source: info, Issues: make(map[IssueCode]IssueSummary)}
 	if err := sink.Begin(ctx, info, ContractVersion); err != nil {
@@ -114,14 +121,11 @@ func Run(ctx context.Context, source Source, sink Sink, opts Options) (Report, e
 		}
 	}
 	report.Expected = validator.Validation()
-
-	current, err := source.Inspect(ctx)
-	if err != nil {
-		return report, fmt.Errorf("recheck source: %w", err)
-	}
-	if current.Database != info.Database || current.Edition != info.Edition ||
-		current.LastMigration != info.LastMigration || !maps.Equal(current.CollectionUUIDs, info.CollectionUUIDs) {
-		return report, errors.New("source collection identities or schema changed during migration")
+	for _, collection := range collectionOrder {
+		want, got := info.Counts[collection], report.Expected.Counts[collection]
+		if want != got {
+			return report, fmt.Errorf("source count changed for %s: initially %d, streamed %d", collection, want, got)
+		}
 	}
 	actual, err := sink.Readback(ctx)
 	if err != nil {
@@ -130,11 +134,44 @@ func Run(ctx context.Context, source Source, sink Sink, opts Options) (Report, e
 	if err := compareValidation(report.Expected, actual); err != nil {
 		return report, err
 	}
+	if err := recheckSource(ctx, source, info); err != nil {
+		return report, err
+	}
 	if err := sink.Finish(ctx); err != nil {
 		return report, fmt.Errorf("finish migration: %w", err)
 	}
 	report.Validated = true
 	return report, nil
+}
+
+func recheckSource(ctx context.Context, source Source, initial SourceInfo) error {
+	current, err := source.Inspect(ctx)
+	if err != nil {
+		return fmt.Errorf("recheck source: %w", err)
+	}
+	if current.Database != initial.Database || current.Edition != initial.Edition ||
+		current.LastMigration != initial.LastMigration {
+		return errors.New("source database or schema changed during migration")
+	}
+	if !maps.Equal(current.CollectionUUIDs, initial.CollectionUUIDs) {
+		for _, collection := range collectionOrder {
+			if current.CollectionUUIDs[collection] != initial.CollectionUUIDs[collection] {
+				return fmt.Errorf("source collection identities changed during migration: %s", collection)
+			}
+		}
+		return errors.New("source collection identities changed during migration")
+	}
+	for _, collection := range collectionOrder {
+		want, initiallyCounted := initial.Counts[collection]
+		got, counted := current.Counts[collection]
+		if initiallyCounted != counted {
+			return fmt.Errorf("source count availability changed for %s", collection)
+		}
+		if want != got {
+			return fmt.Errorf("source count changed for %s: initially %d, now %d", collection, want, got)
+		}
+	}
+	return nil
 }
 
 func transfer(ctx context.Context, source Source, sink Sink, collection Collection, batchRows int32,

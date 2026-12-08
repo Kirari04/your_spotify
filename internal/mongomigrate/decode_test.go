@@ -3,6 +3,7 @@ package mongomigrate
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -49,6 +50,7 @@ func TestDecodeListenVisibility(t *testing.T) {
 		name                                string
 		value                               any
 		present, artist, removed, ambiguous bool
+		reasons                             []string
 	}{
 		{name: "absent"},
 		{name: "upstream scalar", value: "artist", present: true, artist: true},
@@ -57,7 +59,8 @@ func TestDecodeListenVisibility(t *testing.T) {
 		{name: "both", value: bson.A{"listen", "artist"}, present: true, artist: true, removed: true},
 		{name: "empty", value: bson.A{}, present: true, ambiguous: true},
 		{name: "null", present: true, ambiguous: true},
-		{name: "unknown flag", value: bson.A{"alien", "listen"}, present: true, removed: true, ambiguous: true},
+		{name: "unknown flag", value: bson.A{"alien", "listen", "alien"}, present: true, removed: true, ambiguous: true,
+			reasons: []string{"alien", "listen", "alien"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			fields := listenFixture()
@@ -83,6 +86,9 @@ func TestDecodeListenVisibility(t *testing.T) {
 			}
 			if slices.Contains(issues, AmbiguousVisibility) != tt.ambiguous {
 				t.Fatalf("unexpected issues: %v", issues)
+			}
+			if tt.reasons != nil && !slices.Equal(listen.VisibilityReasons, tt.reasons) {
+				t.Fatal("source visibility reasons or order differ")
 			}
 		})
 	}
@@ -225,12 +231,12 @@ func TestDecodeJobsAndSpotifyState(t *testing.T) {
 		t.Fatalf("ISRC lookup: %+v", lookup)
 	}
 	job := decodeFixture[*ISRCMergeJob](t, ISRCMergeJobs, bson.M{
-		"startedBy": testOwner, "slowdownMs": 300, "rateLimitedUntil": testDate,
+		"startedBy": testOwner, "slowdownMs": 5062.5, "rateLimitedUntil": testDate,
 		"budgetWait": true, "stoppedReason": "paused", "applying": true,
 		"lastApply": bson.M{"at": testDate, "tracksMerged": 1, "listensRepointed": 8},
 	})
 	if job.Key != "job" || job.StartedBy != SourceID(testOwner.Hex()) || !job.Applying || !job.BudgetWait ||
-		job.SlowdownMS == nil || *job.SlowdownMS != 300 || job.StoppedReason == nil || *job.StoppedReason != "paused" ||
+		job.SlowdownMS == nil || *job.SlowdownMS != 5062.5 || job.StoppedReason == nil || *job.StoppedReason != "paused" ||
 		job.RateLimitedUntil == nil || *job.RateLimitedUntil != testDate ||
 		job.LastApply == nil || *job.LastApply != (MergeApply{At: testDate, TracksMerged: 1, ListensRepointed: 8}) {
 		t.Fatalf("merge job: %+v", job)
@@ -261,14 +267,14 @@ func TestDecodeImportCheckpoints(t *testing.T) {
 				"user": testOwner, "type": "full-privacy", "status": status, "current": 3, "total": 20,
 				"metadata":  bson.A{"/tmp/imports/second-by-name", "/tmp/imports/first-by-name"},
 				"createdAt": testDate, "updatedAt": testDate, "rateLimitedUntil": testDate,
-				"budgetWait": status == ImportWaiting, "lookups": bson.M{"done": 4, "total": 5}, "slowdownMs": 160,
+				"budgetWait": status == ImportWaiting, "lookups": bson.M{"done": 4, "total": 5}, "slowdownMs": 15187.5,
 			})
 			if importState.Kind != FullPrivacy || importState.Status != status ||
 				importState.Current != 3 || importState.Total != 20 || importState.OwnerID != SourceID(testOwner.Hex()) ||
 				!slices.Equal(importState.UploadPaths, []string{"/tmp/imports/second-by-name", "/tmp/imports/first-by-name"}) ||
 				importState.CreatedAt == nil || *importState.CreatedAt != testDate ||
 				importState.RateLimitedUntil == nil || *importState.RateLimitedUntil != testDate ||
-				importState.SlowdownMS == nil || *importState.SlowdownMS != 160 ||
+				importState.SlowdownMS == nil || *importState.SlowdownMS != 15187.5 ||
 				importState.Lookups == nil || *importState.Lookups != (LookupProgress{Done: 4, Total: 5}) ||
 				importState.BudgetWait != (status == ImportWaiting) {
 				t.Fatal("import state differs")
@@ -277,6 +283,58 @@ func TestDecodeImportCheckpoints(t *testing.T) {
 				t.Fatal("incorrect upload requirement")
 			}
 		})
+	}
+}
+
+func TestDecodeSlowdownShapes(t *testing.T) {
+	nilFields := bson.M{"slowdownMs": nil}
+	if row := decodeFixture[*ISRCMergeJob](t, ISRCMergeJobs, nilFields); row.SlowdownMS != nil {
+		t.Fatal("null slowdown did not remain unset")
+	}
+	if row := decodeFixture[*ISRCMergeJob](t, ISRCMergeJobs, bson.M{}); row.SlowdownMS != nil {
+		t.Fatal("absent slowdown did not remain unset")
+	}
+	if row := decodeFixture[*ISRCMergeJob](t, ISRCMergeJobs, bson.M{"slowdownMs": int32(0)}); row.SlowdownMS == nil || *row.SlowdownMS != 0 {
+		t.Fatal("explicit integer zero did not survive")
+	}
+	for _, invalid := range []any{true, -1.5, math.NaN(), math.Inf(1), "private"} {
+		for _, collection := range []Collection{Imports, ISRCMergeJobs} {
+			_, _, err := Decode(collection, document(t, 11, bson.M{"slowdownMs": invalid}))
+			var rowErr *RowError
+			if !errors.As(err, &rowErr) || !strings.Contains(rowErr.Problem, "slowdownMs") ||
+				strings.Contains(rowErr.Problem, "private") {
+				t.Fatalf("invalid slowdown must produce a safe %s row error", collection)
+			}
+		}
+	}
+}
+
+func TestDecodeReportsQuestionableSourceRows(t *testing.T) {
+	record, issues, err := Decode(Users, document(t, 11, bson.M{
+		"accessToken": "synthetic-token", "settings": bson.M{"weekStartsOn": 7},
+	}))
+	if err != nil || !slices.Equal(issues, []IssueCode{MissingSpotifyID, IncompleteSpotifyGrant, InvalidAccountSettings}) {
+		t.Fatalf("account issues: %v, error: %v", issues, err)
+	}
+	if row := record.(*Account); row.Settings.WeekStartsOn != 7 || !nonempty(row.AccessToken) {
+		t.Fatal("source account values were overwritten")
+	}
+	record, issues, err = Decode(Tracks, document(t, 12, bson.M{"album": "retained-album"}))
+	if err != nil || !slices.Equal(issues, []IssueCode{MissingCatalogID}) {
+		t.Fatalf("catalog issues: %v, error: %v", issues, err)
+	}
+	if row := record.(*Track); row.AlbumID != "retained-album" {
+		t.Fatal("source album link was overwritten")
+	}
+	record, issues, err = Decode(Imports, document(t, 13, bson.M{
+		"user": testOwner, "type": "privacy", "status": "waiting", "current": 3, "total": 2,
+		"lookups": bson.M{"done": 4, "total": 3}, "metadata": bson.A{"/tmp/imports/retained"},
+	}))
+	if err != nil || !slices.Equal(issues, []IssueCode{InvalidImportProgress, InvalidLookupProgress}) {
+		t.Fatalf("import issues: %v, error: %v", issues, err)
+	}
+	if row := record.(*Import); row.Current != 3 || row.Lookups.Done != 4 {
+		t.Fatal("source checkpoints were overwritten")
 	}
 }
 
@@ -306,5 +364,10 @@ func TestDecodeMalformedDocumentRedactsValues(t *testing.T) {
 	malformed = document(t, 7, bson.M{"owner": "wrong-id-type"})
 	if _, _, err := Decode(Listens, malformed); !errors.As(err, &rowErr) {
 		t.Fatal("non-ObjectID owner should fail closed")
+	}
+	malformed = document(t, 8, bson.M{"sources": bson.M{"synthetic-private-key": "synthetic-private-value"}})
+	if _, _, err := Decode(SpotifyUsages, malformed); !errors.As(err, &rowErr) ||
+		!strings.Contains(rowErr.Problem, "sources") || strings.Contains(rowErr.Problem, "synthetic-private") {
+		t.Fatal("expected a safe row error for a malformed map entry")
 	}
 }

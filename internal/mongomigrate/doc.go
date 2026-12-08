@@ -11,8 +11,18 @@
 // Run replays ordered MongoDB ObjectIDs on restart. The sink owns atomic
 // writes, upserts by MongoDB identity, and a durable marker bound to the
 // source and contract version. Use a stable source copy for the entire run
-// and any replays. The validator checks counts, per-owner playback totals,
-// date extrema and an ordered digest of listen identities and playback facts.
+// and any replays. Stop the old app and other writers before taking the
+// backup. Restore onto an isolated MongoDB instance started with
+// --setParameter ttlMonitorEnabled=false, or restore without TTL indexes
+// (mongorestore --noIndexRestore omits all restored secondary indexes).
+// Stopping the app alone leaves MongoDB's TTL monitor running. Hanuta's
+// spotifyusages and spotifylimitevents can lose documents after 91 days.
+// The runner only reads the source. It checks collection identities
+// and exact counts before streaming and before completion, and checks
+// streamed counts against the initial ones. Equal counts cannot detect
+// in-place updates or changes that cancel out, so keep the copy frozen.
+// Destination validation also checks per-owner playback totals, date extrema
+// and a digest of listen identities, playback facts and visibility reasons.
 //
 // Import jobs retain the original status, next input offset and upload paths
 // in file order. The uploads were on the legacy server filesystem. Use
@@ -25,7 +35,9 @@
 // duplicate check. Hanuta resumes "progress" and "waiting" jobs on startup
 // and leaves "paused" jobs for the user. Upstream had no startup resume.
 // ISRC lookup and merge jobs retain their wait and apply state for the
-// destination worker to interpret.
+// destination worker to interpret. Both jobs' slowdownMs fields represent
+// optional, possibly fractional milliseconds. Preserve them through BSON
+// decoding and apply any required rounding only in the destination mapping.
 //
 // Upstream's users.tracks array was a redundant reverse index over infos.
 // Application session keys and Mongo migration history do not enter the

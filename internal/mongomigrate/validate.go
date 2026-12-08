@@ -111,16 +111,19 @@ func (v *Validator) addListen(row *Listen) error {
 	evidence := struct {
 		ID, Owner                    SourceID
 		Track, Album, MainArtist     string
-		Artists                      []string
+		Artists, VisibilityReasons   []string
 		PlayedAtMS, DurationMS       *int64
 		Hidden, Blacklisted, Removed bool
 	}{
 		row.SourceID, row.OwnerID, row.TrackID, row.AlbumID, row.PrimaryArtistID,
-		row.ArtistIDs, playedAtMS, row.DurationMS,
+		row.ArtistIDs, row.VisibilityReasons, playedAtMS, row.DurationMS,
 		row.OverallHidden, row.ArtistBlacklisted, row.Removed,
 	}
 	if len(evidence.Artists) == 0 {
 		evidence.Artists = nil
+	}
+	if len(evidence.VisibilityReasons) == 0 {
+		evidence.VisibilityReasons = nil
 	}
 	return json.NewEncoder(v.listens).Encode(evidence)
 }

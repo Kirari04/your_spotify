@@ -54,11 +54,15 @@ type SourceInfo struct {
 	// CollectionUUIDs identifies the source namespace across reruns and
 	// detects dropping and recreating collections under the same name.
 	CollectionUUIDs map[Collection]string
+	// Counts contains the exact document count of each present collection
+	// in collectionOrder. A missing collection has no entry.
+	Counts map[Collection]int64
 }
 
-// Source exposes read operations only. Stream must visit BSON documents in
-// ascending _id order and stop if the visitor returns an error. Each BSON
-// buffer need only stay valid until the visitor returns.
+// Source exposes read operations only. Inspect reports collection identity and
+// document counts for the source checks and destination marker. Stream must
+// visit BSON documents in ascending _id order and stop if the visitor returns
+// an error. Each BSON buffer need only stay valid until the visitor returns.
 type Source interface {
 	Inspect(context.Context) (SourceInfo, error)
 	Stream(context.Context, Collection, int32, func(bson.Raw) error) error
@@ -111,9 +115,23 @@ func (s *MongoSource) Inspect(ctx context.Context) (SourceInfo, error) {
 	if err != nil {
 		return SourceInfo{}, err
 	}
+	counts := make(map[Collection]int64, len(collectionIDs))
+	for _, collection := range collectionOrder {
+		if _, ok := collectionIDs[collection]; !ok {
+			continue
+		}
+		// Count via the _id index. Estimated counts cannot distinguish TTL
+		// drift reliably, and a collection scan would read entire documents.
+		count, err := s.db.Collection(string(collection)).CountDocuments(ctx,
+			bson.D{}, options.Count().SetHint("_id_"))
+		if err != nil {
+			return SourceInfo{}, fmt.Errorf("count source documents in %s: %w", collection, err)
+		}
+		counts[collection] = count
+	}
 	return SourceInfo{
 		Database: s.db.Name(), Edition: edition,
-		LastMigration: lastMigration, CollectionUUIDs: collectionIDs,
+		LastMigration: lastMigration, CollectionUUIDs: collectionIDs, Counts: counts,
 	}, nil
 }
 

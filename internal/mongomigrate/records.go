@@ -222,18 +222,20 @@ const (
 
 type Import struct {
 	Identity         `bson:",inline"`
-	OwnerID          SourceID        `bson:"user"`
-	Kind             ImportKind      `bson:"type"`
-	Status           ImportStatus    `bson:"status"`
-	Current          int64           `bson:"current"`
-	Total            int64           `bson:"total"`
-	UploadPaths      []string        `bson:"metadata" json:"-"`
-	CreatedAt        *time.Time      `bson:"createdAt"`
-	UpdatedAt        *time.Time      `bson:"updatedAt"`
-	RateLimitedUntil *time.Time      `bson:"rateLimitedUntil"`
-	SlowdownMS       *int64          `bson:"slowdownMs"`
-	BudgetWait       bool            `bson:"budgetWait"`
-	Lookups          *LookupProgress `bson:"lookups"`
+	OwnerID          SourceID     `bson:"user"`
+	Kind             ImportKind   `bson:"type"`
+	Status           ImportStatus `bson:"status"`
+	Current          int64        `bson:"current"`
+	Total            int64        `bson:"total"`
+	UploadPaths      []string     `bson:"metadata" json:"-"`
+	CreatedAt        *time.Time   `bson:"createdAt"`
+	UpdatedAt        *time.Time   `bson:"updatedAt"`
+	RateLimitedUntil *time.Time   `bson:"rateLimitedUntil"`
+	// SlowdownMS is optional, nonnegative, finite milliseconds. It can be
+	// fractional and retains the legacy value up to the destination mapping.
+	SlowdownMS *float64        `bson:"slowdownMs"`
+	BudgetWait bool            `bson:"budgetWait"`
+	Lookups    *LookupProgress `bson:"lookups"`
 }
 
 type LookupProgress struct {
@@ -260,10 +262,11 @@ type ISRCLookup struct {
 }
 
 type ISRCMergeJob struct {
-	Identity         `bson:",inline"`
-	Key              string      `bson:"key"`
-	StartedBy        SourceID    `bson:"startedBy"`
-	SlowdownMS       *int64      `bson:"slowdownMs"`
+	Identity  `bson:",inline"`
+	Key       string   `bson:"key"`
+	StartedBy SourceID `bson:"startedBy"`
+	// SlowdownMS has the same fractional millisecond contract as Import.
+	SlowdownMS       *float64    `bson:"slowdownMs"`
 	RateLimitedUntil *time.Time  `bson:"rateLimitedUntil"`
 	BudgetWait       bool        `bson:"budgetWait"`
 	StoppedReason    *string     `bson:"stoppedReason"`
