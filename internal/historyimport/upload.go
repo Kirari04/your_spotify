@@ -3,6 +3,7 @@ package historyimport
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -42,7 +43,7 @@ type extendedRow struct {
 func scanUploads[T any](ctx context.Context, uploads fs.FS, paths []string, visit func(int64, T) error) (int64, error) {
 	var rowIndex int64
 	if uploads == nil && len(paths) != 0 {
-		return 0, fmt.Errorf("history import uploads are unavailable")
+		return 0, fmt.Errorf("%w: uploads are unavailable", ErrInvalidImport)
 	}
 	for _, path := range paths {
 		if err := ctx.Err(); err != nil {
@@ -50,6 +51,9 @@ func scanUploads[T any](ctx context.Context, uploads fs.FS, paths []string, visi
 		}
 		file, err := uploads.Open(path)
 		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return rowIndex, fmt.Errorf("%w: %w", ErrInvalidImport, err)
+			}
 			return rowIndex, err
 		}
 		err = scanArray(ctx, file, func(row T) error {
@@ -74,10 +78,10 @@ func scanArray[T any](ctx context.Context, file io.Reader, visit func(T) error) 
 	decoder := json.NewDecoder(file)
 	start, err := decoder.Token()
 	if err != nil {
-		return err
+		return classifyJSONError(err)
 	}
 	if start != json.Delim('[') {
-		return fmt.Errorf("expected a JSON array")
+		return fmt.Errorf("%w: expected a JSON array", ErrInvalidImport)
 	}
 	for decoder.More() {
 		if err := ctx.Err(); err != nil {
@@ -85,24 +89,36 @@ func scanArray[T any](ctx context.Context, file io.Reader, visit func(T) error) 
 		}
 		var row T
 		if err := decoder.Decode(&row); err != nil {
-			return err
+			return classifyJSONError(err)
 		}
 		if err := visit(row); err != nil {
 			return err
 		}
 	}
 	if _, err := decoder.Token(); err != nil { // closing bracket
-		return err
+		return classifyJSONError(err)
 	}
 	if _, err := decoder.Token(); err != io.EOF {
-		return fmt.Errorf("unexpected content after the JSON array")
+		if err != nil {
+			return classifyJSONError(err)
+		}
+		return fmt.Errorf("%w: unexpected content after the JSON array", ErrInvalidImport)
 	}
 	return nil
 }
 
+func classifyJSONError(err error) error {
+	var syntax *json.SyntaxError
+	var shape *json.UnmarshalTypeError
+	if errors.As(err, &syntax) || errors.As(err, &shape) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return fmt.Errorf("%w: %w", ErrInvalidImport, err)
+	}
+	return err
+}
+
 func (row privacyRow) play() (int64, bool, error) {
 	if row.EndTime == nil || row.ArtistName == nil || row.TrackName == nil || row.MSPlayed == nil {
-		return 0, false, fmt.Errorf("missing required Privacy field")
+		return 0, false, fmt.Errorf("%w: missing required Privacy field", ErrInvalidImport)
 	}
 	if *row.MSPlayed < MinPlayMS {
 		return 0, false, nil
@@ -114,13 +130,13 @@ func (row privacyRow) play() (int64, bool, error) {
 			return parsed.UnixMilli(), true, nil
 		}
 	}
-	return 0, false, fmt.Errorf("invalid Privacy endTime")
+	return 0, false, fmt.Errorf("%w: invalid Privacy endTime", ErrInvalidImport)
 }
 
 func (row extendedRow) play(index int64) (ExportPlay, bool, error) {
 	if row.TS == nil || row.MSPlayed == nil || !row.TrackURI.present ||
 		!row.TrackName.present || !row.ArtistName.present {
-		return ExportPlay{}, false, fmt.Errorf("missing required Extended field")
+		return ExportPlay{}, false, fmt.Errorf("%w: missing required Extended field", ErrInvalidImport)
 	}
 	uri := strings.SplitN(row.TrackURI.value, ":", 4)
 	if len(uri) != 3 || uri[0] != "spotify" || uri[1] != "track" || uri[2] == "" {

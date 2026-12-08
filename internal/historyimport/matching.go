@@ -3,8 +3,9 @@ package historyimport
 import (
 	"slices"
 	"sort"
-	"strings"
 	"time"
+
+	"github.com/Kirari04/your_spotify/internal/spotify"
 )
 
 const (
@@ -64,12 +65,12 @@ func recordingKey(tracks map[string]StoredTrack, id string) string {
 		}
 		id = next
 	}
-	isrc := tracks[id].ISRC
+	isrc := spotify.NormalizeISRC(tracks[id].ISRC)
 	if isrc == "" {
-		isrc = tracks[source].ISRC
+		isrc = spotify.NormalizeISRC(tracks[source].ISRC)
 	}
 	if isrc != "" {
-		return "isrc:" + strings.ReplaceAll(strings.ToUpper(isrc), "-", "")
+		return "isrc:" + isrc
 	}
 	return "id:" + id
 }

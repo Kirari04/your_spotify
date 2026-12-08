@@ -10,6 +10,9 @@ import (
 	"sort"
 )
 
+// ErrInvalidImport identifies an input or retained checkpoint that cannot be retried as-is.
+var ErrInvalidImport = errors.New("invalid history import")
+
 type Engine struct {
 	Sink     Sink
 	Planner  Planner
@@ -36,7 +39,7 @@ func (e Engine) Run(ctx context.Context, job Job, uploads fs.FS, paths []string)
 			return fmt.Errorf("Extended import requires a planner")
 		}
 	default:
-		return fmt.Errorf("unknown history import format %q", job.Format)
+		return fmt.Errorf("%w: unknown format %q", ErrInvalidImport, job.Format)
 	}
 	size := e.BatchSize
 	if size == 0 {
@@ -55,7 +58,7 @@ func (e Engine) Run(ctx context.Context, job Job, uploads fs.FS, paths []string)
 	}
 	if checkpoint.NextRow < 0 || checkpoint.NextRow > checkpoint.TotalRows || checkpoint.NextMove < 0 ||
 		(!checkpoint.Validated && checkpoint != (Checkpoint{})) {
-		return fmt.Errorf("invalid history import checkpoint")
+		return fmt.Errorf("%w: invalid checkpoint", ErrInvalidImport)
 	}
 
 	r := run{engine: e, ctx: ctx, job: job, size: size, batch: Batch{Before: checkpoint, After: checkpoint}}
@@ -89,10 +92,10 @@ func (r *run) commit() error {
 
 func (r *run) onLookupError(err error) error {
 	if _, paused := errors.AsType[*Pause](err); paused && r.ctx.Err() == nil {
-		// Commit only the prefix preceding the interrupted row. A failed
-		// commit takes precedence since its outcome determines where to retry.
+		// Commit only the prefix preceding the interrupted row. A retry rereads
+		// the checkpoint even when the previous commit's outcome is unknown.
 		if commitErr := r.commit(); commitErr != nil {
-			return commitErr
+			return errors.Join(err, commitErr)
 		}
 	}
 	return err
@@ -158,7 +161,7 @@ func (r *run) privacy(uploads fs.FS, paths []string) error {
 			return nil
 		}
 		if index >= r.batch.After.TotalRows {
-			return fmt.Errorf("Privacy uploads have changed since validation")
+			return fmt.Errorf("%w: Privacy uploads have changed since validation", ErrInvalidImport)
 		}
 		played, eligible, err := row.play()
 		if err != nil {
@@ -179,7 +182,7 @@ func (r *run) privacy(uploads fs.FS, paths []string) error {
 		return err
 	}
 	if total != r.batch.After.TotalRows {
-		return fmt.Errorf("Privacy uploads have changed since validation")
+		return fmt.Errorf("%w: Privacy uploads have changed since validation", ErrInvalidImport)
 	}
 	r.batch.After.Done = true
 	return r.commit()
@@ -216,7 +219,7 @@ func (r *run) extended(uploads fs.FS, paths []string) error {
 		}
 	}
 	if r.batch.Before.TotalRows != plan.TotalRows || r.batch.Before.NextMove > len(plan.Moves) {
-		return fmt.Errorf("Extended plan does not match checkpoint")
+		return fmt.Errorf("%w: Extended plan does not match checkpoint", ErrInvalidImport)
 	}
 	for r.batch.After.NextMove < len(plan.Moves) {
 		from := r.batch.After.NextMove
@@ -257,7 +260,7 @@ func (r *run) loadOrPlan(uploads fs.FS, paths []string) (*Plan, error) {
 		return plan, err
 	}
 	if r.batch.Before.Validated {
-		return nil, fmt.Errorf("retained Extended import plan is missing")
+		return nil, fmt.Errorf("%w: retained Extended plan is missing", ErrInvalidImport)
 	}
 	var plays []ExportPlay
 	total, err := scanUploads(r.ctx, uploads, paths, func(index int64, row extendedRow) error {
