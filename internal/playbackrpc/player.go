@@ -17,8 +17,11 @@ import (
 )
 
 const (
-	// Open tabs of one user share a recent read instead of each spending a request.
-	playerCacheTTL = 2 * time.Second
+	// Open tabs and window focus of one user share a recent read instead of
+	// each spending a request, so the user's reads stay at about one per
+	// playerCacheTTL however many tabs are open. A command or the end of the
+	// cached track ends the sharing early.
+	playerCacheTTL = 30 * time.Second
 	// Each request waits in the shared queue behind other high-priority work.
 	playerReadTimeout    = 15 * time.Second
 	playerCommandTimeout = 20 * time.Second
@@ -49,7 +52,7 @@ func (c *playerCache) read(ctx context.Context, owner string, now func() time.Ti
 	if entry != nil {
 		select {
 		case <-entry.done:
-			if entry.err != nil || now().Sub(entry.at) >= playerCacheTTL {
+			if !entry.fresh(now()) {
 				entry = nil
 			}
 		default:
@@ -80,6 +83,21 @@ func (c *playerCache) read(ctx context.Context, owner string, now func() time.Ti
 		return nil, entry.err
 	}
 	return advance(entry.state, now()), nil
+}
+
+// fresh reports whether a completed read can still be shared at now. A read
+// of a playing track expires when the track ends, so the next read shows the
+// following track.
+func (e *playerEntry) fresh(now time.Time) bool {
+	if e.err != nil {
+		return false
+	}
+	expires := e.at.Add(playerCacheTTL)
+	if state := e.state; state.GetPlaying() && state.GetItem().GetDurationMs() > 0 {
+		remaining := time.Duration(int64(state.GetItem().GetDurationMs())-int64(state.GetProgressMs())) * time.Millisecond
+		expires = e.at.Add(min(playerCacheTTL, max(remaining, 0)))
+	}
+	return now.Before(expires)
 }
 
 // forget drops the shared read so the next request sees a command's effect.

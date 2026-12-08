@@ -20,11 +20,18 @@ export type PlayerSnapshot = {
 
 export type PlayerCommand = ControlPlayerRequest["command"];
 
-const idleDelay = 30_000;
-const pausedDelay = 15_000;
-const playingDelay = 10_000;
+// Every player read counts toward the instance's Spotify request limits,
+// which background imports share. One open tab that plays music all day
+// reads 60 to 80 times an hour: once a minute and right after each track
+// ends. Progress advances locally between reads, and commands from this app
+// read the player again once Spotify settles.
+const idleDelay = 120_000;
+const pausedDelay = 60_000;
+const playingDelay = 60_000;
 const minDelay = 2_000;
 const trackEndSlack = 1_200;
+// Spotify sometimes still reports the finished track right after it ends.
+const endedDelay = 10_000;
 const failureDelay = 60_000;
 
 export function positionAt(snapshot: PlayerSnapshot | undefined, now: number) {
@@ -43,6 +50,7 @@ export function pollDelay(snapshot: PlayerSnapshot | undefined, now: number) {
   if (!state.playing) return pausedDelay;
   const duration = state.item?.durationMs ?? 0;
   if (duration <= 0) return playingDelay;
+  if (state.progressMs >= duration) return endedDelay;
   const remaining = duration - positionAt(snapshot, now);
   return Math.min(playingDelay, Math.max(minDelay, remaining + trackEndSlack));
 }

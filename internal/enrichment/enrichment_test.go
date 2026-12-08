@@ -450,3 +450,91 @@ func TestMusicBrainzCancellationLeavesArtistEligible(t *testing.T) {
 		t.Fatalf("cancelled MusicBrainz request consumed artist: %+v", artists)
 	}
 }
+
+// A budget pause holds the lookup until its retry time unless the allowance
+// that paused it has resume room, as import jobs do.
+func TestISRCBudgetPauseHonorsRetryTime(t *testing.T) {
+	ctx := t.Context()
+	db, _ := testStore(t)
+	addTrack(t, db, "first", "", "{}")
+	calls := 0
+	s := New(db, lookupFunc(func(context.Context, string, string, time.Duration) (string, error) {
+		calls++
+		return "USXXX1234567", nil
+	}), nil, nil, nil)
+	must(t, s.StartISRC(ctx, "admin"))
+
+	now := time.Now().UTC()
+	pause := func(window string, used int64) {
+		t.Helper()
+		must(t, db.Write(ctx, func(tx *storage.Tx) error {
+			later := now.Add(48 * time.Hour).UnixMilli()
+			if _, err := tx.DeleteSpotifyRecentRequestsBefore(ctx, later); err != nil {
+				return err
+			}
+			if _, err := tx.DeleteSpotifyUsageBefore(ctx, later); err != nil {
+				return err
+			}
+			if err := tx.PutMongoRecentRequests(ctx, storedb.PutMongoRecentRequestsParams{
+				BucketMS: now.Truncate(spotify.RecentBucketSize).UnixMilli(), Count: used,
+			}); err != nil {
+				return err
+			}
+			if err := tx.AddSpotifyUsage(ctx, storedb.AddSpotifyUsageParams{
+				HourMS: now.Truncate(time.Hour).UnixMilli(), Dimension: "source", Label: "isrc", Count: used,
+			}); err != nil {
+				return err
+			}
+			job, err := tx.GetISRCEnrichmentJob(ctx)
+			if err != nil {
+				return err
+			}
+			return tx.SetISRCEnrichmentBudgetPause(ctx, storedb.SetISRCEnrichmentBudgetPauseParams{
+				RetryAtMS: optionalTime(now.Add(30 * time.Minute)), BudgetWindow: window, ExpectedRevision: job.LookupRevision,
+			})
+		}))
+	}
+	limits := func(daily, hourly int64) {
+		t.Helper()
+		must(t, db.Write(ctx, func(tx *storage.Tx) error {
+			if err := tx.PutInstanceSettings(ctx, storedb.PutInstanceSettingsParams{
+				AllowRegistrations: true, AllowAffinity: true, SpotifyDailyBudget: daily,
+			}); err != nil {
+				return err
+			}
+			return tx.PutSpotifyHourlyBudget(ctx, hourly)
+		}))
+	}
+	step := func(name string, wantCalls int) {
+		t.Helper()
+		delay, err := s.stepISRC(ctx)
+		must(t, err)
+		if calls != wantCalls {
+			t.Fatalf("%s: %d lookups, want %d", name, calls, wantCalls)
+		}
+		if wantCalls == 0 && (delay <= 0 || delay > budgetRecheckInterval) {
+			t.Fatalf("%s: recheck in %v", name, delay)
+		}
+	}
+
+	// One request left the rolling hour, but the resume room is five.
+	limits(4500, 50)
+	pause("hourly", 49)
+	step("one free request", 0)
+	pause("hourly", 46)
+	step("partial expiry", 0)
+
+	// A pause recorded without its window needs room in both limits, so a
+	// raised hourly limit does not end it while the daily window is nearly full.
+	limits(500, 50)
+	pause("", 450)
+	limits(500, 1000)
+	step("older daily pause with raised hourly limit", 0)
+
+	// Raising the hourly limit ends an hourly pause although the daily
+	// window, which did not pause it, is inside its resume room: 49 of 60.
+	limits(500, 50)
+	pause("hourly", 49)
+	limits(60, 1000)
+	step("raised hourly limit", 1)
+}

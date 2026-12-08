@@ -91,6 +91,7 @@ type ISRCEnrichmentJob struct {
 	ProviderRetryTrackID  sql.NullInt64
 	ProviderRetryAttempts int64
 	ProviderFailureStreak int64
+	BudgetWindow          string
 }
 
 type ISRCEnrichmentLookup struct {

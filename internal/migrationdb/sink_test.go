@@ -593,3 +593,66 @@ func TestRetainedImportResumesFromRestoredBackup(t *testing.T) {
 		})
 	}
 }
+
+// A fresh cutover applies migration 00017 to an empty database before the
+// usage history arrives, so the migration itself must fill the rolling hour.
+func TestMigratedUsageCountsTowardTheRollingHour(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "migration.sqlite")
+	previous := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+	current := previous.Add(time.Hour)
+	f := sourceFixture(t, mongomigrate.Hanuta)
+	f.rows[mongomigrate.SpotifyUsages] = nil
+	f.add(t, mongomigrate.SpotifyUsages, 40, bson.M{"hour": previous,
+		"sources": bson.M{"import": 200, "polling": 41}, "outcomes": bson.M{"ok": 241}})
+	f.add(t, mongomigrate.SpotifyUsages, 41, bson.M{"hour": current,
+		"sources": bson.M{"import": 50, "player": 10}, "outcomes": bson.M{"ok": 60}})
+	f.add(t, mongomigrate.SpotifyUsages, 42, bson.M{"hour": previous.Add(-3 * time.Hour),
+		"sources": bson.M{}, "outcomes": bson.M{}})
+
+	// The first run stops after the first usage row and the second replays it.
+	db, sink := openSink(t, path, Options{})
+	f.stop = mongomigrate.SpotifyUsages
+	if _, err := mongomigrate.Run(ctx, f, sink, mongomigrate.Options{BatchRows: 1}); !errors.Is(err, interrupted) {
+		t.Fatalf("interrupted run returned %v", err)
+	}
+	if count, err := db.Read().GetMongoRecentRequests(ctx, previous.Add(55*time.Minute).UnixMilli()); err != nil || count != 241 {
+		t.Fatalf("first run stored %d recent requests, error %v", count, err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, sink = openSink(t, path, Options{})
+	f.stop = ""
+	if report, err := mongomigrate.Run(ctx, f, sink, mongomigrate.Options{BatchRows: 2}); err != nil || !report.Validated {
+		t.Fatalf("migration result %+v, error %v", report, err)
+	}
+
+	budget := func(now time.Time) spotify.BudgetUsage {
+		t.Helper()
+		records, err := spotifydb.ReadBudgetRecords(ctx, db.Read(), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return spotify.CalculateBudget(records, now)
+	}
+	for _, test := range []struct {
+		at                time.Time
+		hourlyUsed, daily int
+		exhausted         spotify.BudgetWindow
+	}{
+		// Both hours count right after the cutover. The replayed row was not added twice.
+		{at: current.Add(20 * time.Minute), hourlyUsed: 301, daily: 301, exhausted: spotify.BudgetHourly},
+		// The previous hour leaves the rolling hour once a full hour has passed since its end.
+		{at: current.Add(time.Hour + 2*time.Minute), hourlyUsed: 60, daily: 301},
+		// Attempts from the current hour count for at most two hours from its start.
+		{at: current.Add(time.Hour + 59*time.Minute), hourlyUsed: 60, daily: 301},
+		{at: current.Add(2 * time.Hour), hourlyUsed: 0, daily: 301},
+	} {
+		usage := budget(test.at)
+		if usage.HourlyUsed != test.hourlyUsed || usage.Used != test.daily || usage.Exhausted != test.exhausted ||
+			usage.Budget != 5312 || usage.HourlyBudget != spotify.DefaultHourlyBudget {
+			t.Errorf("at %v: %+v", test.at.Format(time.TimeOnly), usage)
+		}
+	}
+}

@@ -74,6 +74,10 @@ Spotify can block an app for hours after heavy use without warning, and it does 
 | Requests per rolling hour | 300 | 50 |
 | Requests per day (last 24 hours) | 4,500 | 500 |
 
-Requests from every source count toward both limits, including playback polling, sign-in and token refreshes. Only background work pauses at a limit, so polling and sign-in keep working. The rolling hour is counted in five-minute steps, so a request counts toward it for 60 to 65 minutes. Paused work resumes on its own once about a tenth of the hourly limit, or 250 requests of the daily limit, is free again, and sooner if an administrator raises a limit.
+Requests from every source count toward both limits, including the [Spotify player](./dashboard.md#spotify-player), collecting new plays, sign-in and token refreshes. Only background work pauses at a limit, so the player, collecting and sign-in keep working. A tab that plays music all day and collecting new plays for an active listener use about 110 requests an hour, which leaves an import about 190 requests an hour and about 1,800 a day with the defaults.
+
+The rolling hour is counted in five-minute steps, so a request counts toward it for 60 to 65 minutes. Requests counted before the rolling hour existed, after an upgrade or a [MongoDB migration](./migration.md), only have hourly totals. They count as if they were sent at the end of their hour, so they can count toward the rolling hour for up to two hours after they were sent.
+
+Paused work resumes on its own once the limit that paused it has room again: about a tenth of the hourly limit, or 250 requests of the daily limit. It resumes sooner if an administrator raises that limit and the other limit is not used up.
 
 The defaults are cautious guesses. No value guarantees avoiding a Spotify block, because Spotify can also count requests from other apps that use the same client ID. Higher limits finish imports sooner and make a long block more likely. The **Spotify API** page shows whether background work is paused by a local limit or Spotify is blocking every request. During a Spotify block, all requests wait for the time Spotify sets.

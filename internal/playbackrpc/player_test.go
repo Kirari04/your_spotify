@@ -141,6 +141,55 @@ func TestGetPlayerSharesRecentReadsAndForgetsThemAfterCommands(t *testing.T) {
 	}
 }
 
+// However many tabs poll, one user's reads stay at about one per
+// playerCacheTTL, and a read is not shared past the end of its track.
+func TestGetPlayerReadsAreBoundedPerUser(t *testing.T) {
+	var reads atomic.Int32
+	s := fixtureService(t, func(req *http.Request) (*http.Response, error) {
+		reads.Add(1)
+		// 61 of 200 seconds played, so the track ends 139 seconds after a read.
+		return fixtureResponse(200, fixturePlayback), nil
+	})
+	start := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	now := start
+	s.now = func() time.Time { return now }
+	read := func() {
+		t.Helper()
+		if _, err := s.GetPlayer(t.Context(), &yourspotifyv1.GetPlayerRequest{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Three tabs each read every second for ten minutes.
+	for ; now.Before(start.Add(10 * time.Minute)); now = now.Add(time.Second) {
+		read()
+		read()
+		read()
+	}
+	if got := reads.Load(); got != 20 {
+		t.Fatalf("%d reads in ten minutes, want one per %v", got, playerCacheTTL)
+	}
+
+	// The cached track ends ten seconds after this read.
+	reads.Store(0)
+	s = fixtureService(t, func(req *http.Request) (*http.Response, error) {
+		reads.Add(1)
+		return fixtureResponse(200, strings.Replace(fixturePlayback, `"progress_ms": 61000`, `"progress_ms": 190000`, 1)), nil
+	})
+	s.now = func() time.Time { return now }
+	read()
+	now = now.Add(9 * time.Second)
+	read()
+	if reads.Load() != 1 {
+		t.Fatalf("%d reads before the track ended", reads.Load())
+	}
+	now = now.Add(time.Second)
+	read()
+	if reads.Load() != 2 {
+		t.Fatalf("%d reads after the track ended", reads.Load())
+	}
+}
+
 func TestControlPlayerSendsDocumentedCommands(t *testing.T) {
 	for _, tc := range []struct {
 		command *yourspotifyv1.ControlPlayerRequest

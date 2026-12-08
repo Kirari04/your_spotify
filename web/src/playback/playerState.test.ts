@@ -51,12 +51,40 @@ describe("player position", () => {
 
 describe("player polling", () => {
   it("polls sparsely and checks again right after the track ends", () => {
-    expect(pollDelay(undefined, 0)).toBe(30_000);
-    expect(pollDelay({ receivedAt: 0 }, 0)).toBe(30_000);
-    expect(pollDelay(snapshot(false, 10_000), 1_000)).toBe(15_000);
-    expect(pollDelay(snapshot(true, 10_000), 1_000)).toBe(10_000);
+    expect(pollDelay(undefined, 0)).toBe(120_000);
+    expect(pollDelay({ receivedAt: 0 }, 0)).toBe(120_000);
+    expect(pollDelay(snapshot(false, 10_000), 1_000)).toBe(60_000);
+    expect(pollDelay(snapshot(true, 10_000), 1_000)).toBe(60_000);
     expect(pollDelay(snapshot(true, 196_000), 1_000)).toBe(5_200);
-    expect(pollDelay(snapshot(true, 200_000), 1_000)).toBe(2_000);
+    expect(pollDelay(snapshot(true, 199_500), 1_000)).toBe(2_000);
+    // Spotify still reports the finished track.
+    expect(pollDelay(snapshot(true, 200_000), 1_000)).toBe(10_000);
+  });
+
+  // Background imports share the request limits (300 an hour by default)
+  // with every player read, so a tab left playing must leave most of them.
+  it("reads at most 80 times an hour while one tab plays all the time", () => {
+    const hour = 3_600_000;
+    function readsPerHour(trackMs: number) {
+      let reads = 0;
+      for (let now = 0; now < hour; reads++) {
+        const progressMs = now % trackMs;
+        const reply: PlayerSnapshot = {
+          receivedAt: now,
+          state: create(PlayerStateSchema, {
+            playing: true,
+            progressMs,
+            item: { durationMs: trackMs },
+          }),
+        };
+        now += pollDelay(reply, now);
+      }
+      return reads;
+    }
+    expect(readsPerHour(210_000)).toBeLessThanOrEqual(80);
+    // Short tracks add a read after each one.
+    expect(readsPerHour(120_000)).toBeLessThanOrEqual(90);
+    expect(readsPerHour(600_000)).toBeLessThanOrEqual(66);
   });
 
   it("stops for missing access and waits out Spotify rate limits", () => {

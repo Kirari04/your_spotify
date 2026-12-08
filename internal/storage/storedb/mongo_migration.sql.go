@@ -19,6 +19,15 @@ func (q *Queries) ClearMongoListenArtists(ctx context.Context, listenID int64) e
 	return err
 }
 
+const clearMongoRecentRequests = `-- name: ClearMongoRecentRequests :exec
+DELETE FROM spotify_recent_requests WHERE bucket_ms = ?
+`
+
+func (q *Queries) ClearMongoRecentRequests(ctx context.Context, bucketMs int64) error {
+	_, err := q.db.ExecContext(ctx, clearMongoRecentRequests, bucketMs)
+	return err
+}
+
 const clearMongoSpotifyBlock = `-- name: ClearMongoSpotifyBlock :exec
 DELETE FROM spotify_block WHERE id = 1
 `
@@ -265,6 +274,17 @@ func (q *Queries) GetMongoMusicBrainzGenres(ctx context.Context, artistID int64)
 	return i, err
 }
 
+const getMongoRecentRequests = `-- name: GetMongoRecentRequests :one
+SELECT count FROM spotify_recent_requests WHERE bucket_ms = ?
+`
+
+func (q *Queries) GetMongoRecentRequests(ctx context.Context, bucketMs int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getMongoRecentRequests, bucketMs)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const getMongoSourceByDestination = `-- name: GetMongoSourceByDestination :one
 SELECT collection, source_id, destination_id, details_json, issues_json FROM mongo_source_records WHERE collection = ? AND destination_id = ?
 `
@@ -351,6 +371,7 @@ SELECT EXISTS (
     SELECT 1 FROM import_jobs UNION ALL
     SELECT 1 FROM spotify_block UNION ALL
     SELECT 1 FROM spotify_usage UNION ALL
+    SELECT 1 FROM spotify_recent_requests UNION ALL
     SELECT 1 FROM spotify_limit_events UNION ALL
     SELECT 1 FROM mongo_source_records UNION ALL
     SELECT 1 FROM migration_checkpoints UNION ALL
@@ -453,6 +474,21 @@ type PutMongoISRCEnrichmentLookupParams struct {
 
 func (q *Queries) PutMongoISRCEnrichmentLookup(ctx context.Context, arg PutMongoISRCEnrichmentLookupParams) error {
 	_, err := q.db.ExecContext(ctx, putMongoISRCEnrichmentLookup, arg.TrackID, arg.ISRC, arg.FetchedAtMS)
+	return err
+}
+
+const putMongoRecentRequests = `-- name: PutMongoRecentRequests :exec
+INSERT INTO spotify_recent_requests (bucket_ms, count) VALUES (?, ?)
+ON CONFLICT (bucket_ms) DO UPDATE SET count = excluded.count
+`
+
+type PutMongoRecentRequestsParams struct {
+	BucketMS int64
+	Count    int64
+}
+
+func (q *Queries) PutMongoRecentRequests(ctx context.Context, arg PutMongoRecentRequestsParams) error {
+	_, err := q.db.ExecContext(ctx, putMongoRecentRequests, arg.BucketMS, arg.Count)
 	return err
 }
 
