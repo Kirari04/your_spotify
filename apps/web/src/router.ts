@@ -5,6 +5,35 @@ export const router = createRouter({
   routes: [
     { path: "/", redirect: { name: "login" } },
     {
+      path: "/overview",
+      name: "overview",
+      component: () => import("./statistics/OverviewPage.vue"),
+    },
+    {
+      path: "/top",
+      redirect: { name: "stats-top", params: { kind: "songs" } },
+    },
+    {
+      path: "/top/:kind(songs|artists|albums)",
+      name: "stats-top",
+      component: () => import("./statistics/TopPage.vue"),
+    },
+    {
+      path: "/:item(song|artist|album)/:id",
+      name: "stats-item",
+      component: () => import("./statistics/ItemPage.vue"),
+    },
+    {
+      path: "/collaborative/affinity",
+      name: "stats-affinity",
+      component: () => import("./statistics/AffinityPage.vue"),
+    },
+    {
+      path: "/collaborative/top/:kind(songs|artists|albums)/:mode(minima|average)",
+      name: "stats-affinity-top",
+      component: () => import("./statistics/AffinityPage.vue"),
+    },
+    {
       path: "/history",
       name: "history",
       component: () => import("./history/HistoryPage.vue"),

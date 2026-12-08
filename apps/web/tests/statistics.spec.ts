@@ -1,0 +1,307 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const ranking = {
+  CATALOG_KIND_TRACK: {
+    id: "song-fixture",
+    name: "Fixture Song",
+    subtitle: "Fixture Artist",
+  },
+  CATALOG_KIND_ARTIST: { id: "artist-fixture", name: "Fixture Artist" },
+  CATALOG_KIND_ALBUM: {
+    id: "album-fixture",
+    name: "Fixture Album",
+    subtitle: "Fixture Artist",
+  },
+} as const;
+
+const total = { listens: "24", durationMs: "3600000" };
+const days = [
+  { date: "2026-10-08", total: { listens: "12", durationMs: "2400000" } },
+  { date: "2026-10-10", total: { listens: "12", durationMs: "1200000" } },
+];
+
+type RPC = {
+  method: string;
+  kind: keyof typeof ranking;
+  metric: string;
+  id: string;
+  userIds?: string[];
+  useMinimum?: boolean;
+  period?: { start: string; end: string };
+};
+
+async function installStatisticsFixture(
+  page: Page,
+  options: {
+    empty?: boolean;
+    failOnce?: string;
+    loggedOut?: boolean;
+    expire?: string;
+  } = {},
+) {
+  const calls: RPC[] = [];
+  let failOnce = options.failOnce;
+  await page.route("**/fixture-stats.svg", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112"><rect width="112" height="112" fill="#6a176e"/><circle cx="56" cy="56" r="36" fill="#ea9840"/></svg>',
+    }),
+  );
+  await page.route("**/api/yourspotify.v1.*/**", async (route) => {
+    const method = new URL(route.request().url()).pathname.split("/").at(-1)!;
+    const request: RPC = { ...route.request().postDataJSON(), method };
+    calls.push(request);
+    if (method === "GetSession") {
+      const user = {
+        id: "self",
+        displayName: "Fixture Listener",
+        timezone: "Europe/Helsinki",
+        dateFormat: "en-US",
+      };
+      return route.fulfill({ json: options.loggedOut ? {} : { user } });
+    }
+    if (method === options.expire) {
+      return route.fulfill({
+        status: 401,
+        json: { code: "unauthenticated", message: "Session expired" },
+      });
+    }
+    if (method === failOnce) {
+      failOnce = undefined;
+      return route.fulfill({
+        status: 500,
+        json: { code: "internal", message: "Fixture error" },
+      });
+    }
+
+    const tracks = [
+      { ...ranking.CATALOG_KIND_TRACK, imageUrl: "/fixture-stats.svg", total },
+    ];
+    const kind = request.kind ?? "CATALOG_KIND_TRACK";
+    const item = { ...ranking[kind], imageUrl: "/fixture-stats.svg", total };
+    switch (method) {
+      case "GetOverview":
+        return route.fulfill({
+          json: options.empty
+            ? {}
+            : {
+                total,
+                days,
+                distinctTracks: "8",
+                distinctArtists: "5",
+                distinctAlbums: "6",
+                heatmap: [{ weekday: 4, hour: 21, total }],
+                timezone: "Europe/Helsinki",
+              },
+        });
+      case "GetTop":
+        return route.fulfill({ json: { items: options.empty ? [] : [item] } });
+      case "GetItem":
+        return route.fulfill({
+          json: {
+            item,
+            days,
+            firstPlayedAt: "2026-10-08T10:00:00Z",
+            lastPlayedAt: "2026-10-10T10:00:00Z",
+            relatedTracks: kind === "CATALOG_KIND_TRACK" ? [] : tracks,
+          },
+        });
+      case "ListCollaborators":
+        return route.fulfill({
+          json: {
+            collaborators: [{ id: "friend", displayName: "Fixture Friend" }],
+          },
+        });
+      case "GetCollaborativeTop":
+        return route.fulfill({ json: { items: [{ ...item, score: 0.125 }] } });
+      default:
+        return route.fulfill({ status: 404 });
+    }
+  });
+  return calls;
+}
+
+test.use({ locale: "en-US", timezoneId: "Europe/Helsinki" });
+
+test("overview timeline has hover, keyboard dates, a table and a cover tint", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await installStatisticsFixture(page);
+  await page.goto("/overview?period=all");
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Your top artist" }),
+  ).toHaveAttribute("href", "/artist/artist-fixture?period=all");
+  const timeline = page.getByRole("group", { name: "Listening timeline" });
+  await expect(timeline.locator("svg")).toBeVisible();
+  await expect(page.locator("body")).toHaveClass(/dark-vars/);
+  const stroke = timeline.locator('svg [stroke="var(--tint)"]').first();
+  await expect(stroke).toBeVisible();
+  const darkStroke = await stroke.evaluate(
+    (line) => getComputedStyle(line).stroke,
+  );
+
+  await timeline.focus();
+  await expect(timeline.getByRole("status")).toHaveText("Oct 8, 2026 · 40m");
+  await timeline.press("ArrowRight");
+  await expect(timeline.getByRole("status")).toHaveText("Oct 9, 2026 · 0m");
+  await timeline.press("End");
+  await expect(timeline.getByRole("status")).toHaveText("Oct 10, 2026 · 20m");
+  await timeline.press("Escape");
+  await expect(timeline.getByRole("status")).toBeEmpty();
+  await timeline.hover({ position: { x: 55, y: 80 } });
+  await expect(
+    timeline.locator("svg").getByText("Oct 8, 2026 · 40m"),
+  ).toBeVisible();
+
+  await page.getByText("Listening data table", { exact: true }).click();
+  await expect(
+    page.getByRole("table", { name: "Listening over time" }).getByRole("row"),
+  ).toHaveCount(4);
+  await expect(
+    page.getByRole("table", { name: "Listening time by weekday and hour" }),
+  ).toBeVisible();
+  const desktopWidth = Number(
+    await timeline.locator("svg").getAttribute("width"),
+  );
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await expect(page.locator("body")).toHaveClass(/light-vars/);
+  await expect
+    .poll(() => stroke.evaluate((line) => getComputedStyle(line).stroke))
+    .not.toBe(darkStroke);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(async () =>
+      Number(await timeline.locator("svg").getAttribute("width")),
+    )
+    .toBeLessThan(desktopWidth);
+});
+
+test("mobile ranks by time, follows all three kinds and fits the viewport in light mode", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "light" });
+  const calls = await installStatisticsFixture(page);
+  await page.goto("/top/songs?period=month&at=2026-10-01");
+  const charts = page.getByRole("navigation", { name: "Charts" });
+  await page.getByRole("button", { name: "Time", exact: true }).click();
+  await expect
+    .poll(
+      () =>
+        calls.find((call) => call.metric === "RANKING_METRIC_DURATION")?.period,
+    )
+    .toStrictEqual({
+      start: "2026-09-30T20:59:59.999Z",
+      end: "2026-10-31T22:00:00Z",
+    });
+  for (const [tab, name, path] of [
+    ["Songs", "Fixture Song", "song"],
+    ["Albums", "Fixture Album", "album"],
+    ["Artists", "Fixture Artist", "artist"],
+  ]) {
+    await charts.getByRole("link", { name: tab }).click();
+    await page
+      .getByRole("link", { name: new RegExp(name) })
+      .last()
+      .click();
+    await expect(page).toHaveURL(
+      new RegExp(`/${path}/${path}-fixture\\?period=month`),
+    );
+    await expect(
+      page.getByRole("heading", { name: "Over time" }),
+    ).toBeVisible();
+    await expect(page.getByText("Oct 8, 2026").first()).toBeVisible();
+    const plot = page
+      .getByRole("group", { name: "Listening timeline" })
+      .locator("svg");
+    await expect(plot).toBeVisible();
+    await expect(page.locator("body")).toHaveClass(/light-vars/);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
+    await page.goBack();
+  }
+});
+
+test("collaborator selection opens URL-addressable average rankings", async ({
+  page,
+}) => {
+  const calls = await installStatisticsFixture(page);
+  await page.goto("/collaborative/affinity");
+  const friend = page.getByRole("checkbox", { name: "Fixture Friend" });
+  await friend.check();
+  await page.getByRole("button", { name: "Year", exact: true }).click();
+  await expect(friend).toBeChecked();
+
+  await page.getByLabel("Compare by").selectOption("albums");
+  await page
+    .getByRole("combobox", { name: "Mode", exact: true })
+    .selectOption({ label: "Average" });
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await expect(page).toHaveURL(
+    /\/collaborative\/top\/albums\/average\?.*ids=friend/,
+  );
+  await expect(page.getByRole("heading", { name: "By album" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Fixture Album.*12\.5% affinity/ }),
+  ).toBeVisible();
+  const expected = {
+    method: "GetCollaborativeTop",
+    kind: "CATALOG_KIND_ALBUM",
+    userIds: ["self", "friend"],
+  };
+  expect(calls.at(-1)).toMatchObject(expected);
+  await page.reload();
+  await expect(
+    page.getByRole("link", { name: /Fixture Album.*12\.5% affinity/ }),
+  ).toBeVisible();
+  expect(calls.filter((call) => call.method === expected.method)).toHaveLength(
+    2,
+  );
+});
+
+test("top shows a retryable failure and then an empty result", async ({
+  page,
+}) => {
+  await installStatisticsFixture(page, { failOnce: "GetTop", empty: true });
+  await page.goto("/top/artists");
+  await expect(page.getByRole("alert")).toContainText(
+    "Could not load top artists.",
+  );
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(
+    page.getByText("Nothing played in this period.", { exact: true }).last(),
+  ).toBeVisible();
+});
+
+test("a logged-out visitor makes no statistics requests", async ({ page }) => {
+  const calls = await installStatisticsFixture(page, { loggedOut: true });
+  await page.goto("/overview");
+  await expect(page).toHaveURL(/\/login$/);
+  expect(calls.map((call) => call.method)).toStrictEqual(["GetSession"]);
+});
+
+test("an expired authenticated stats session returns to login", async ({
+  page,
+}) => {
+  await installStatisticsFixture(page, { expire: "GetTop" });
+  await page.goto("/top/artists");
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test("the data table remains available when the chart code fails to load", async ({
+  page,
+}) => {
+  await installStatisticsFixture(page);
+  await page.route("**/ChartPlot.vue", (route) => route.abort());
+  await page.goto("/overview?period=all");
+  await expect(
+    page.getByText("Chart unavailable.", { exact: false }),
+  ).toBeVisible();
+  await page.getByText("Listening data table", { exact: true }).click();
+  await expect(
+    page.getByRole("table", { name: "Listening over time" }),
+  ).toContainText("Oct 10, 2026");
+});

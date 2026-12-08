@@ -1,0 +1,99 @@
+<script setup lang="ts">
+import { ref, watch } from "vue";
+import { RouterLink, type LocationQueryRaw } from "vue-router";
+
+import {
+  RankingMetric,
+  type RankedItem,
+} from "../gen/yourspotify/v1/statistics_pb";
+import {
+  formatDuration,
+  formatPlays,
+  itemLocation,
+  metricValue,
+  type Catalog,
+} from "./model";
+
+const props = defineProps<{
+  items: RankedItem[];
+  catalog: Catalog;
+  locale?: string;
+  full?: boolean;
+  affinity?: boolean;
+  metric?: RankingMetric;
+  query?: LocationQueryRaw;
+}>();
+const errors = ref(new Set<string>());
+watch(
+  () => props.items,
+  () => {
+    errors.value.clear();
+  },
+);
+
+function share(item: RankedItem) {
+  const max = metricValue(
+    props.items[0]?.total,
+    props.metric ?? RankingMetric.LISTENS,
+  );
+  const value = metricValue(item.total, props.metric ?? RankingMetric.LISTENS);
+  return max > 0n ? Math.min(Number(value) / Number(max), 1) : 0;
+}
+</script>
+
+<template>
+  <ol
+    class="stats-ranked"
+    :class="{ 'stats-ranked-full': full, 'stats-ranked-affinity': affinity }">
+    <li v-for="(item, index) in items" :key="item.id">
+      <component
+        :is="item.id ? RouterLink : 'div'"
+        class="stats-row"
+        v-bind="item.id ? { to: itemLocation(catalog, item.id, query) } : {}">
+        <span class="stats-row-rank num" aria-hidden="true">{{
+          index + 1
+        }}</span>
+        <span
+          class="stats-row-cover"
+          :class="{ 'stats-round': catalog.detail === 'artist' }"
+          aria-hidden="true">
+          <img
+            v-if="item.imageUrl && !errors.has(item.id)"
+            :src="item.imageUrl"
+            alt=""
+            loading="lazy"
+            @error="errors.add(item.id)" />
+          <span v-else>{{ item.name.slice(0, 1).toUpperCase() }}</span>
+        </span>
+        <span class="stats-row-name">
+          <strong>{{
+            item.name || item.id || `Unknown ${catalog.singular.toLowerCase()}`
+          }}</strong>
+          <small v-if="item.subtitle">{{ item.subtitle }}</small>
+        </span>
+        <span v-if="affinity" class="stats-row-value num">
+          {{
+            item.score.toLocaleString(locale, {
+              style: "percent",
+              maximumFractionDigits: 1,
+            })
+          }}
+          <span class="stats-sr-only"> affinity</span>
+        </span>
+        <template v-else>
+          <span v-if="full" class="stats-row-track" aria-hidden="true">
+            <span :style="{ inlineSize: `${share(item) * 100}%` }"></span>
+          </span>
+          <span
+            class="stats-row-value num"
+            :aria-label="formatPlays(item.total?.listens ?? 0n, locale)">
+            {{ (item.total?.listens ?? 0n).toLocaleString(locale) }}
+          </span>
+          <span v-if="full" class="stats-row-value num">
+            {{ formatDuration(item.total?.durationMs ?? 0n, locale) }}
+          </span>
+        </template>
+      </component>
+    </li>
+  </ol>
+</template>

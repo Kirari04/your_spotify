@@ -1,0 +1,92 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import { useRoute } from "vue-router";
+
+import PageHero from "../components/PageHero.vue";
+import { RankingMetric } from "../gen/yourspotify/v1/statistics_pb";
+import { catalog, formatDuration, formatPlays, itemLocation } from "./model";
+import { useStatistics, useTop } from "./queries";
+import QueryState from "./QueryState.vue";
+import RankRows from "./RankRows.vue";
+import StatsPeriod from "./StatsPeriod.vue";
+import StatsSection from "./StatsSection.vue";
+
+const route = useRoute();
+const context = useStatistics("all", RankingMetric.LISTENS);
+const { locale, query, metric, changeMetric } = context;
+const category = computed(
+  () => catalog.find((item) => item.path === route.params.kind) ?? catalog[0],
+);
+const top = useTop(context, () => category.value, 50);
+const lead = computed(() => top.data.value?.items[0]);
+const title = computed(() => `Top ${category.value.label.toLowerCase()}`);
+const tabQuery = computed(() => ({
+  ...query.value,
+  metric: route.query.metric,
+}));
+</script>
+
+<template>
+  <div class="stats-page">
+    <PageHero
+      :class="{ 'stats-artist-hero': category.detail === 'artist' }"
+      :title="title"
+      :name="lead?.name"
+      :cover="lead?.imageUrl"
+      :loading="top.isPending.value"
+      :empty="
+        top.isSuccess.value ? 'Nothing played in this period' : undefined
+      ">
+      <template #controls><StatsPeriod :context="context" /></template>
+      <template v-if="lead" #meta>
+        <RouterLink
+          v-if="lead.id"
+          class="stats-hero-link"
+          :to="itemLocation(category, lead.id, query)">
+          {{ lead.subtitle || `Your top ${category.singular.toLowerCase()}` }}
+        </RouterLink>
+        · {{ formatPlays(lead.total?.listens ?? 0n, locale) }} ·
+        {{ formatDuration(lead.total?.durationMs ?? 0n, locale) }}
+      </template>
+    </PageHero>
+    <nav class="stats-tabs" aria-label="Charts">
+      <RouterLink
+        v-for="tab in catalog"
+        :key="tab.path"
+        :to="{ name: 'stats-top', params: { kind: tab.path }, query: tabQuery }"
+        >{{ tab.label }}</RouterLink
+      >
+    </nav>
+    <StatsSection :title="category.label">
+      <div class="stats-ranking-head" role="group" aria-label="Ranking metric">
+        <span>{{ category.singular }}</span>
+        <button
+          type="button"
+          :aria-pressed="metric === RankingMetric.LISTENS"
+          @click="changeMetric(RankingMetric.LISTENS)">
+          Plays
+        </button>
+        <button
+          type="button"
+          :aria-pressed="metric === RankingMetric.DURATION"
+          @click="changeMetric(RankingMetric.DURATION)">
+          Time
+        </button>
+      </div>
+      <QueryState
+        :subject="title.toLowerCase()"
+        :pending="top.isPending.value"
+        :failed="top.isError.value"
+        :empty="!top.data.value?.items.length"
+        @retry="top.refetch()">
+        <RankRows
+          :query="tabQuery"
+          :items="top.data.value?.items ?? []"
+          :catalog="category"
+          :locale="locale"
+          :metric="metric"
+          full />
+      </QueryState>
+    </StatsSection>
+  </div>
+</template>

@@ -1,0 +1,186 @@
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { addDays, differenceInCalendarDays } from "date-fns";
+import type { LocationQueryRaw } from "vue-router";
+
+import {
+  CatalogKind,
+  RankingMetric,
+  type ListeningDay,
+  type ListeningPeriod,
+  type ListeningTotal,
+} from "../gen/yourspotify/v1/statistics_pb";
+import { periodBounds, stepPeriod, type Period } from "../history/period";
+
+export const catalog = [
+  {
+    path: "songs",
+    detail: "song",
+    label: "Songs",
+    singular: "Song",
+    kind: CatalogKind.TRACK,
+  },
+  {
+    path: "artists",
+    detail: "artist",
+    label: "Artists",
+    singular: "Artist",
+    kind: CatalogKind.ARTIST,
+  },
+  {
+    path: "albums",
+    detail: "album",
+    label: "Albums",
+    singular: "Album",
+    kind: CatalogKind.ALBUM,
+  },
+] as const;
+
+export type Catalog = (typeof catalog)[number];
+
+export function itemLocation(
+  item: Catalog,
+  id: string,
+  query: LocationQueryRaw = {},
+) {
+  return { name: "stats-item", params: { item: item.detail, id }, query };
+}
+
+export function asListeningPeriod(
+  start?: number,
+  end?: number,
+): ListeningPeriod | undefined {
+  if (start === undefined || end === undefined) return undefined;
+  return {
+    $typeName: "yourspotify.v1.ListeningPeriod",
+    // The exclusive start needs to include plays at local midnight.
+    start: timestampFromDate(new Date(start - 1)),
+    end: timestampFromDate(new Date(end)),
+  };
+}
+
+export function previousBounds(...args: Parameters<typeof periodBounds>) {
+  const [period, now, zone, weekStart] = args;
+  if (period.kind === "all") return undefined;
+  if (period.kind === "preset") {
+    return periodBounds(
+      stepPeriod(period, -1, now, zone, weekStart),
+      now,
+      zone,
+      weekStart,
+    );
+  }
+  const bounds = periodBounds(...args);
+  if (!bounds) return undefined;
+  const { start, end } = bounds;
+  return {
+    start: addDays(start, -differenceInCalendarDays(end, start)),
+    end: start,
+  };
+}
+
+export function periodQuery(period: Period) {
+  switch (period.kind) {
+    case "all":
+      return { period: "all" };
+    case "custom":
+      return { period: "custom", from: period.from, to: period.to };
+    case "preset":
+      return { period: period.unit, at: period.anchor };
+  }
+}
+
+export function formatDuration(ms: bigint | number, locale?: string) {
+  const minutes =
+    typeof ms === "bigint" ? ms / 60_000n : BigInt(Math.floor(ms / 60_000));
+  const hours = minutes / 60n;
+  const left = minutes % 60n;
+  if (ms > 0 && minutes === 0n) return "<1m";
+  return hours
+    ? `${hours.toLocaleString(locale)}h ${left.toLocaleString(locale)}m`
+    : `${left.toLocaleString(locale)}m`;
+}
+
+export function formatPlays(listens: bigint, locale?: string) {
+  return `${listens.toLocaleString(locale)} ${listens === 1n ? "play" : "plays"}`;
+}
+
+export function metricValue(
+  total: Pick<ListeningTotal, "listens" | "durationMs"> | undefined,
+  metric: RankingMetric,
+) {
+  return (
+    (metric === RankingMetric.DURATION ? total?.durationMs : total?.listens) ??
+    0n
+  );
+}
+
+export type Point = { date: string; listens: bigint; durationMs: bigint };
+export type Bucket = "day" | "month" | "year";
+
+export function timeline(
+  days: ListeningDay[],
+  preferMonths: boolean,
+  start?: string,
+  end?: string,
+) {
+  const observed = days.map((day) => day.date).sort();
+  const first = start ?? observed[0];
+  const last = end ?? observed.at(-1);
+  if (!first || !last || days.length === 0 || last < first)
+    return { bucket: "day" as const, points: [] };
+  const span = (Date.parse(last) - Date.parse(first)) / 86_400_000;
+  const bucket: Bucket =
+    span >= 366 * 4 ? "year" : preferMonths || span >= 62 ? "month" : "day";
+  const length = bucket === "day" ? 10 : bucket === "month" ? 7 : 4;
+  const sums = new Map<string, Point>();
+  for (const day of days) {
+    if (day.date < first || day.date > last) continue;
+    const date = day.date.slice(0, length);
+    const point = sums.get(date) ?? { date, listens: 0n, durationMs: 0n };
+    point.listens += day.total?.listens ?? 0n;
+    point.durationMs += day.total?.durationMs ?? 0n;
+    sums.set(date, point);
+  }
+  const points = [];
+  const cursor = new Date(
+    `${first.slice(0, length).padEnd(10, "-01")}T00:00:00Z`,
+  );
+  for (
+    let date = first.slice(0, length);
+    date <= last.slice(0, length);
+    date = cursor.toISOString().slice(0, length)
+  ) {
+    points.push(sums.get(date) ?? { date, listens: 0n, durationMs: 0n });
+    if (bucket === "day") cursor.setUTCDate(cursor.getUTCDate() + 1);
+    else if (bucket === "month") cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+    else cursor.setUTCFullYear(cursor.getUTCFullYear() + 1);
+  }
+  return { bucket, points };
+}
+
+export function dateLabel(
+  date: string,
+  bucket: Bucket,
+  locale?: string,
+  compact = false,
+) {
+  const value = new Date(`${date.padEnd(10, "-01")}T00:00:00Z`);
+  return new Intl.DateTimeFormat(locale, {
+    timeZone: "UTC",
+    year: bucket === "day" && compact ? undefined : "numeric",
+    month: bucket === "year" ? undefined : "short",
+    day: bucket === "day" ? "numeric" : undefined,
+  }).format(value);
+}
+
+export function collaboratorIds(query: unknown, self?: string) {
+  if (typeof query !== "string") return [];
+  return [
+    ...new Set(
+      query
+        .split(",")
+        .map((id) => id.trim())
+        .filter((id) => id && id !== self),
+    ),
+  ];
+}
