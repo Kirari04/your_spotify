@@ -23,6 +23,10 @@ message SessionUser {
   bool admin = 3;
   string timezone = 4;
   bool spotify_reauth_required = 5;
+  string date_format = 6;
+  // Sunday is 0. Unset means Monday.
+  optional uint32 week_starts_on = 7;
+  google.protobuf.Timestamp spotify_blocked_until = 8;
 }
 
 message LogoutRequest {}

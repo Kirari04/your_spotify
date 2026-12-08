@@ -1,0 +1,17 @@
+services:
+  yourspotify:
+    build:
+      context: .
+      dockerfile: Dockerfile.rewrite
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - yourspotify-data:/data
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:-http://127.0.0.1:8080}
+      SPOTIFY_PUBLIC: ${SPOTIFY_PUBLIC:-}
+      SPOTIFY_SECRET: ${SPOTIFY_SECRET:-}
+
+volumes:
+  yourspotify-data:

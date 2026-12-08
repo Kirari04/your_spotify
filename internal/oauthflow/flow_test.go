@@ -13,11 +13,12 @@ import (
 
 type testProvider struct{ exchanges int }
 
-func (*testProvider) AuthorizationURL(state string) string {
-	return "https://spotify.example.test/authorize?state=" + url.QueryEscape(state)
+func (*testProvider) AuthorizationURL() (string, string, error) {
+	const state = "fixture-state"
+	return "https://spotify.example.test/authorize?state=" + url.QueryEscape(state), state, nil
 }
 
-func (p *testProvider) ExchangeAccount(_ context.Context, _ string) (Account, error) {
+func (p *testProvider) ExchangeAccount(_ context.Context, _, _, _ string) (Account, error) {
 	p.exchanges++
 	return Account{SpotifyID: "listener", AccessToken: "fixture-access"}, nil
 }

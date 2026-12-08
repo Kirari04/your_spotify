@@ -2,12 +2,11 @@ package oauthflow
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/subtle"
-	"encoding/base64"
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/Kirari04/your_spotify/internal/session"
@@ -16,6 +15,10 @@ import (
 const stateLifetime = 10 * time.Minute
 
 var ErrRegistrationsClosed = errors.New("registrations are closed")
+
+type RateLimitedError struct{ Until time.Time }
+
+func (e *RateLimitedError) Error() string { return "Spotify login is rate limited" }
 
 // Account holds the Spotify profile and the credentials returned by an exchange.
 type Account struct {
@@ -27,8 +30,8 @@ type Account struct {
 }
 
 type Provider interface {
-	AuthorizationURL(state string) string
-	ExchangeAccount(ctx context.Context, code string) (Account, error)
+	AuthorizationURL() (authorizeURL, state string, err error)
+	ExchangeAccount(ctx context.Context, code, state, expectedState string) (Account, error)
 }
 
 type Accounts interface {
@@ -51,17 +54,16 @@ func New(provider Provider, accounts Accounts, sessions *session.Manager, secure
 }
 
 func (f *Flow) Start(w http.ResponseWriter, r *http.Request) {
-	var random [32]byte
-	if _, err := rand.Read(random[:]); err != nil {
+	authorizeURL, state, err := f.provider.AuthorizationURL()
+	if err != nil {
 		http.Error(w, "could not start login", http.StatusInternalServerError)
 		return
 	}
-	state := base64.RawURLEncoding.EncodeToString(random[:])
 	cookie := f.stateCookie(state)
 	cookie.MaxAge = int(stateLifetime / time.Second)
 	w.Header().Set("Cache-Control", "no-store")
 	http.SetCookie(w, cookie)
-	http.Redirect(w, r, f.provider.AuthorizationURL(state), http.StatusFound)
+	http.Redirect(w, r, authorizeURL, http.StatusFound)
 }
 
 func (f *Flow) Callback(w http.ResponseWriter, r *http.Request) {
@@ -75,13 +77,19 @@ func (f *Flow) Callback(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	state, code := query.Get("state"), query.Get("code")
 	saved, err := r.Cookie(cookie.Name)
-	if err != nil || len(state) != base64.RawURLEncoding.EncodedLen(32) ||
+	if err != nil || state == "" ||
 		subtle.ConstantTimeCompare([]byte(state), []byte(saved.Value)) != 1 || code == "" {
 		f.failed(w, r, "login_failed")
 		return
 	}
-	account, err := f.provider.ExchangeAccount(r.Context(), code)
+	account, err := f.provider.ExchangeAccount(r.Context(), code, state, saved.Value)
 	if err != nil {
+		var limited *RateLimitedError
+		if errors.As(err, &limited) {
+			values := url.Values{"error": {"spotify_rate_limited"}, "until": {limited.Until.UTC().Format(time.RFC3339)}}
+			http.Redirect(w, r, "/login?"+values.Encode(), http.StatusSeeOther)
+			return
+		}
 		// Provider response bodies can contain OAuth credentials and are kept out of logs.
 		f.logger.WarnContext(r.Context(), "Spotify account exchange failed")
 		f.failed(w, r, "login_failed")

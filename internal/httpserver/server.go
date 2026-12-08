@@ -22,6 +22,7 @@ import (
 	"github.com/Kirari04/your_spotify/internal/session"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 var ErrUserNotFound = errors.New("user not found")
@@ -41,6 +42,9 @@ type User struct {
 	Admin                 bool
 	Timezone              string
 	SpotifyReauthRequired bool
+	DateFormat            string
+	WeekStartsOn          uint32
+	SpotifyBlockedUntil   time.Time
 }
 
 type Config struct {
@@ -250,10 +254,15 @@ func (a *api) GetSession(ctx context.Context, _ *yourspotifyv1.GetSessionRequest
 	if err != nil {
 		return nil, a.internalError(ctx, "load signed-in user", err)
 	}
-	return &yourspotifyv1.GetSessionResponse{User: &yourspotifyv1.SessionUser{
+	response := &yourspotifyv1.SessionUser{
 		Id: strconv.FormatInt(user.ID, 10), DisplayName: user.DisplayName, Admin: user.Admin,
 		Timezone: user.Timezone, SpotifyReauthRequired: user.SpotifyReauthRequired,
-	}}, nil
+		DateFormat: user.DateFormat, WeekStartsOn: &user.WeekStartsOn,
+	}
+	if !user.SpotifyBlockedUntil.IsZero() {
+		response.SpotifyBlockedUntil = timestamppb.New(user.SpotifyBlockedUntil)
+	}
+	return &yourspotifyv1.GetSessionResponse{User: response}, nil
 }
 
 func (a *api) Logout(ctx context.Context, _ *yourspotifyv1.LogoutRequest) (*yourspotifyv1.LogoutResponse, error) {
