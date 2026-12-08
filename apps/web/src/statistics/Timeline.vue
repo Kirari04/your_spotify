@@ -2,7 +2,13 @@
 import { defineAsyncComponent, h, ref } from "vue";
 
 import type { RankingMetric } from "../gen/yourspotify/v1/statistics_pb";
-import { dateLabel, formatDuration, type Bucket, type Point } from "./model";
+import {
+  dateLabel,
+  formatDuration,
+  formatPlays,
+  type Bucket,
+  type Point,
+} from "./model";
 
 defineProps<{
   points: Point[];
@@ -34,6 +40,17 @@ const ChartPlot = defineAsyncComponent({
   <p v-if="!points.length" class="stats-message">
     Nothing played in this period.
   </p>
+  <div v-else-if="!bars && points.length === 1" class="timeline-single">
+    <time :datetime="points[0].date">{{
+      dateLabel(points[0].date, bucket, locale)
+    }}</time>
+    <p>
+      <strong class="num">{{
+        formatDuration(points[0].durationMs, locale)
+      }}</strong>
+      listened · {{ formatPlays(points[0].listens, locale) }}
+    </p>
+  </div>
   <template v-else>
     <ChartPlot
       :points="points"
@@ -51,7 +68,9 @@ const ChartPlot = defineAsyncComponent({
         </caption>
         <thead>
           <tr>
-            <th scope="col">Date</th>
+            <th scope="col">
+              {{ bucket === "hour" ? "Date and time" : "Date" }}
+            </th>
             <th scope="col">Plays</th>
             <th scope="col">Time listened</th>
           </tr>
@@ -69,6 +88,18 @@ const ChartPlot = defineAsyncComponent({
 </template>
 
 <style scoped>
+.timeline-single {
+  border-inline-start: 2px solid var(--tint);
+  padding: 8px 14px;
+  margin-block: 4px 8px;
+  color: var(--muted);
+}
+
+.timeline-single p {
+  margin: 4px 0 0;
+  color: var(--text);
+}
+
 .timeline-data {
   color: var(--muted);
   font-size: 13px;

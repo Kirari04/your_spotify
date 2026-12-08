@@ -10,6 +10,7 @@ import {
   catalog,
   formatDuration,
   formatPlays,
+  hourlyPoints,
   itemLocation,
   timeline,
 } from "./model";
@@ -48,18 +49,18 @@ const strip = computed(() => {
     value: bigint,
     before?: bigint,
     format = (n: bigint) => n.toLocaleString(locale.value),
-  ) => ({
-    label,
-    value: format(value),
-    delta:
-      listens.value > 0n && before && before > 0n
+  ) => {
+    const delta =
+      before !== undefined && before > 0n
         ? Number(value - before) / Number(before)
-        : undefined,
-    note:
-      listens.value > 0n && before && before > 0n
-        ? "vs previous period"
-        : undefined,
-  });
+        : undefined;
+    return {
+      label,
+      value: format(value),
+      delta,
+      note: delta === undefined ? undefined : "vs previous period",
+    };
+  };
   return [
     stat("Plays", listens.value, last?.total?.listens),
     stat(
@@ -74,14 +75,17 @@ const strip = computed(() => {
 });
 
 const series = computed(() => {
+  const data = overview.data.value;
   const period = bounds.value;
-  return timeline(
-    overview.data.value?.days ?? [],
-    false,
-    period && dayOf(period.start),
-    period &&
-      dayOf(new TZDate(Math.min(+period.end - 1, +now.value), zone.value)),
-  );
+  if (!period) return timeline(data?.days ?? [], false);
+  const first = dayOf(period.start);
+  const end = new TZDate(+period.end - 1, zone.value);
+  const latest = new TZDate(Math.min(+end, +now.value), zone.value);
+  if (data?.days.some((day) => day.date === first) && first === dayOf(end)) {
+    const points = hourlyPoints(first, data.heatmap, latest.getHours());
+    if (points.length) return { bucket: "hour" as const, points };
+  }
+  return timeline(data?.days ?? [], false, first, dayOf(latest));
 });
 </script>
 
@@ -112,7 +116,7 @@ const series = computed(() => {
       </template>
     </PageHero>
 
-    <StatStrip v-if="overview.data.value" :stats="strip" />
+    <StatStrip v-if="overview.data.value" :stats="strip" :locale="locale" />
 
     <div class="stats-columns">
       <StatsSection title="Listening over time">
@@ -124,6 +128,7 @@ const series = computed(() => {
           <Timeline
             v-bind="series"
             :locale="locale"
+            :bars="series.bucket === 'hour'"
             :metric="RankingMetric.DURATION" />
         </QueryState>
       </StatsSection>

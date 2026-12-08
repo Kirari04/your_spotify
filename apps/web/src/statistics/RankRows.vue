@@ -8,7 +8,7 @@ import {
 } from "../gen/yourspotify/v1/statistics_pb";
 import {
   formatDuration,
-  formatPlays,
+  formatSpokenDuration,
   itemLocation,
   metricValue,
   type Catalog,
@@ -43,8 +43,12 @@ function share(item: RankedItem) {
 
 <template>
   <ol
+    role="list"
     class="stats-ranked"
-    :class="{ 'stats-ranked-full': full, 'stats-ranked-affinity': affinity }">
+    :class="{
+      'stats-ranked-full': full,
+      'stats-ranked-by-time': metric === RankingMetric.DURATION,
+    }">
     <li v-for="(item, index) in items" :key="item.id">
       <component
         :is="item.id ? RouterLink : 'div'"
@@ -84,13 +88,20 @@ function share(item: RankedItem) {
           <span v-if="full" class="stats-row-track" aria-hidden="true">
             <span :style="{ inlineSize: `${share(item) * 100}%` }"></span>
           </span>
-          <span
-            class="stats-row-value num"
-            :aria-label="formatPlays(item.total?.listens ?? 0n, locale)">
+          <span class="stats-row-value stats-row-plays num">
             {{ (item.total?.listens ?? 0n).toLocaleString(locale) }}
+            <span class="stats-sr-only">
+              {{ item.total?.listens === 1n ? " play" : " plays" }}
+            </span>
           </span>
-          <span v-if="full" class="stats-row-value num">
-            {{ formatDuration(item.total?.durationMs ?? 0n, locale) }}
+          <span v-if="full" class="stats-row-value stats-row-time num">
+            <span aria-hidden="true">{{
+              formatDuration(item.total?.durationMs ?? 0n, locale)
+            }}</span>
+            <span class="stats-sr-only">
+              {{ formatSpokenDuration(item.total?.durationMs ?? 0n, locale) }}
+              listened
+            </span>
           </span>
         </template>
       </component>

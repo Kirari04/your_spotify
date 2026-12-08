@@ -87,7 +87,7 @@ const strip = computed(() => {
     { label: "First play", value: formatDate(data.value?.firstPlayedAt) },
     { label: "Last play", value: formatDate(data.value?.lastPlayedAt) },
     {
-      label: series.value.bucket === "year" ? "Best year" : "Best month",
+      label: "Best month",
       value: best
         ? dateLabel(best.date, series.value.bucket, locale.value)
         : "—",
@@ -127,8 +127,8 @@ const strip = computed(() => {
         >
       </template>
     </PageHero>
-    <StatStrip v-if="result" :stats="strip" />
-    <StatsSection title="Over time">
+    <StatStrip v-if="result" :stats="strip" :locale="locale" />
+    <StatsSection title="Monthly listening">
       <template v-if="result && series.points.length" #controls>
         <div class="item-metric" role="group" aria-label="Timeline metric">
           <button

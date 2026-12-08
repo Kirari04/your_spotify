@@ -22,6 +22,7 @@ import {
   formatDuration,
   formatPlays,
   metricValue,
+  timelineScale,
   type Bucket,
   type Point,
 } from "./model";
@@ -44,9 +45,20 @@ const isTime = computed(() => props.metric === RankingMetric.DURATION);
 const numbers = computed(() =>
   props.points.map((point) => Number(metricValue(point, props.metric))),
 );
-const hours = computed(
-  () => isTime.value && numbers.value.some((value) => value > 7_200_000),
+const scale = computed(() =>
+  timelineScale(
+    numbers.value.reduce((peak, value) => Math.max(peak, value), 0),
+    props.metric,
+  ),
 );
+const chartValues = computed(() =>
+  numbers.value.map((value) => value / scale.value.divisor),
+);
+const axisFont = {
+  color: "var(--muted)",
+  fontFamily: '"Geist Mono", ui-monospace, monospace',
+  fontSize: 11,
+};
 const options = computed<
   ComposeOption<
     | GridComponentOption
@@ -56,14 +68,16 @@ const options = computed<
   >
 >(() => ({
   animation: false,
-  grid: { top: 14, left: 47, bottom: 32, right: 20 },
+  grid: { top: 14, left: 47, bottom: 32, right: 27 },
   xAxis: {
     type: "category",
-    boundaryGap: Boolean(props.bars) || props.points.length === 1,
+    boundaryGap: Boolean(props.bars),
     data: props.points.map((point) => point.date),
     axisLabel: {
-      color: "var(--muted)",
+      ...axisFont,
       hideOverlap: true,
+      showMinLabel: true,
+      showMaxLabel: props.points.length > 1 ? true : undefined,
       formatter: (value: string) =>
         dateLabel(value, props.bucket, props.locale, true),
     },
@@ -72,15 +86,13 @@ const options = computed<
   },
   yAxis: {
     type: "value",
-    minInterval: isTime.value ? (hours.value ? 3_600_000 : 60_000) : 1,
+    min: 0,
+    max: scale.value.max,
+    interval: scale.value.interval,
     axisLabel: {
-      color: "var(--muted)",
-      formatter: (value: number) => {
-        if (!isTime.value) return numberFormat.value.format(value);
-        return hours.value
-          ? `${numberFormat.value.format(value / 3_600_000)}h`
-          : `${numberFormat.value.format(value / 60_000)}m`;
-      },
+      ...axisFont,
+      formatter: (value: number) =>
+        `${numberFormat.value.format(value)}${scale.value.suffix}`,
     },
     splitLine: { lineStyle: { color: "var(--line)" } },
   },
@@ -99,7 +111,7 @@ const options = computed<
     ? [
         {
           type: "bar",
-          data: numbers.value,
+          data: chartValues.value,
           barMaxWidth: 42,
           itemStyle: { color: "var(--tint)" },
         },
@@ -107,8 +119,8 @@ const options = computed<
     : [
         {
           type: "line",
-          data: numbers.value,
-          showSymbol: props.points.length === 1,
+          data: chartValues.value,
+          showSymbol: false,
           symbolSize: 7,
           lineStyle: { color: "var(--tint)", width: 2 },
           itemStyle: { color: "var(--tint)" },

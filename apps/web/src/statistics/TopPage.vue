@@ -65,12 +65,18 @@ const tabQuery = computed(() => ({
           :aria-pressed="metric === RankingMetric.LISTENS"
           @click="changeMetric(RankingMetric.LISTENS)">
           Plays
+          <span aria-hidden="true">{{
+            metric === RankingMetric.LISTENS ? "↓" : ""
+          }}</span>
         </button>
         <button
           type="button"
           :aria-pressed="metric === RankingMetric.DURATION"
           @click="changeMetric(RankingMetric.DURATION)">
           Time
+          <span aria-hidden="true">{{
+            metric === RankingMetric.DURATION ? "↓" : ""
+          }}</span>
         </button>
       </div>
       <QueryState

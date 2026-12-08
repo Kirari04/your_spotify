@@ -35,6 +35,7 @@ async function installStatisticsFixture(
   options: {
     empty?: boolean;
     failOnce?: string;
+    dayHours?: boolean;
     loggedOut?: boolean;
     expire?: string;
   } = {},
@@ -81,6 +82,17 @@ async function installStatisticsFixture(
     const item = { ...ranking[kind], imageUrl: "/fixture-stats.svg", total };
     switch (method) {
       case "GetOverview":
+        if (request.period?.start === "2026-10-07T20:59:59.999Z") {
+          return route.fulfill({
+            json: {
+              total: days[0].total,
+              days: [days[0]],
+              heatmap: options.dayHours
+                ? [{ weekday: 4, hour: 21, total: days[0].total }]
+                : [],
+            },
+          });
+        }
         return route.fulfill({
           json: options.empty
             ? {}
@@ -135,6 +147,12 @@ test("overview timeline has hover, keyboard dates, a table and a cover tint", as
   ).toHaveAttribute("href", "/artist/artist-fixture?period=all");
   const timeline = page.getByRole("group", { name: "Listening timeline" });
   await expect(timeline.locator("svg")).toBeVisible();
+  await expect(
+    timeline.locator("svg").getByText("20m", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    timeline.locator("svg").getByText("Oct 8", { exact: true }),
+  ).toHaveCSS("font-family", /Geist Mono/);
   await expect(page.locator("body")).toHaveClass(/dark-vars/);
   const stroke = timeline.locator('svg [stroke="var(--tint)"]').first();
   await expect(stroke).toBeVisible();
@@ -178,15 +196,74 @@ test("overview timeline has hover, keyboard dates, a table and a cover tint", as
     .toBeLessThan(desktopWidth);
 });
 
+test("the overview stacks its columns as the sidebar collapses to a rail", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1101, height: 900 });
+  await installStatisticsFixture(page);
+  await page.goto("/overview?period=all");
+  const activity = page.getByRole("region", { name: "Listening over time" });
+  const songs = page.getByRole("region", { name: "Top songs" });
+  await expect(activity).toBeVisible();
+  await expect(songs).toBeVisible();
+  expect((await activity.boundingBox())!.y).toBe(
+    (await songs.boundingBox())!.y,
+  );
+  await page.setViewportSize({ width: 1050, height: 900 });
+  expect((await songs.boundingBox())!.y).toBeGreaterThan(
+    (await activity.boundingBox())!.y,
+  );
+  expect((await songs.boundingBox())!.x).toBe(
+    (await activity.boundingBox())!.x,
+  );
+});
+
+test("a day without hourly totals shows the date, time and plays together", async ({
+  page,
+}) => {
+  await installStatisticsFixture(page);
+  await page.goto("/overview?period=day&at=2026-10-08");
+  const activity = page.getByRole("region", { name: "Listening over time" });
+  await expect(activity.getByText("Oct 8, 2026")).toBeVisible();
+  await expect(activity).toContainText("40m listened · 12 plays");
+});
+
+test("a day with hourly totals shows local time buckets", async ({ page }) => {
+  await installStatisticsFixture(page, { dayHours: true });
+  await page.goto("/overview?period=day&at=2026-10-08");
+  const timeline = page.getByRole("group", { name: "Listening timeline" });
+  await timeline.focus();
+  await expect(timeline.getByRole("status")).toContainText("00:00 · 0m");
+  await page.getByText("Listening data table", { exact: true }).click();
+  const hour = page.getByRole("row", { name: /21:00/ });
+  await expect(
+    hour.getByRole("cell", { name: "12", exact: true }),
+  ).toBeVisible();
+  await expect(hour.getByRole("cell", { name: "40m" })).toBeVisible();
+});
+
 test("mobile ranks by time, follows all three kinds and fits the viewport in light mode", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 320, height: 844 });
   await page.emulateMedia({ colorScheme: "light" });
   const calls = await installStatisticsFixture(page);
   await page.goto("/top/songs?period=month&at=2026-10-01");
   const charts = page.getByRole("navigation", { name: "Charts" });
+  const songs = page.getByRole("region", { name: "Songs", exact: true });
+  const row = songs.getByRole("link", { name: /Fixture Song/ });
+  await expect(row).toHaveAccessibleName(
+    "Fixture Song Fixture Artist 24 plays",
+  );
+  await expect(row.locator(".stats-row-time")).toBeHidden();
   await page.getByRole("button", { name: "Time", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Time", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(row).toHaveAccessibleName(
+    "Fixture Song Fixture Artist 1 hour listened",
+  );
+  await expect(row.locator(".stats-row-plays")).toBeHidden();
   await expect
     .poll(
       () =>
@@ -210,7 +287,7 @@ test("mobile ranks by time, follows all three kinds and fits the viewport in lig
       new RegExp(`/${path}/${path}-fixture\\?period=month`),
     );
     await expect(
-      page.getByRole("heading", { name: "Over time" }),
+      page.getByRole("heading", { name: "Monthly listening" }),
     ).toBeVisible();
     await expect(page.getByText("Oct 8, 2026").first()).toBeVisible();
     const plot = page
@@ -220,7 +297,7 @@ test("mobile ranks by time, follows all three kinds and fits the viewport in lig
     await expect(page.locator("body")).toHaveClass(/light-vars/);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(390);
+    ).toBeLessThanOrEqual(320);
     await page.goBack();
   }
 });
@@ -228,6 +305,7 @@ test("mobile ranks by time, follows all three kinds and fits the viewport in lig
 test("collaborator selection opens URL-addressable average rankings", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 680 });
   const calls = await installStatisticsFixture(page);
   await page.goto("/collaborative/affinity");
   const friend = page.getByRole("checkbox", { name: "Fixture Friend" });
@@ -243,10 +321,12 @@ test("collaborator selection opens URL-addressable average rankings", async ({
   await expect(page).toHaveURL(
     /\/collaborative\/top\/albums\/average\?.*ids=friend/,
   );
-  await expect(page.getByRole("heading", { name: "By album" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Shared albums" }),
+  ).toBeVisible();
   await expect(
     page.getByRole("link", { name: /Fixture Album.*12\.5% affinity/ }),
-  ).toBeVisible();
+  ).toBeInViewport();
   const expected = {
     method: "GetCollaborativeTop",
     kind: "CATALOG_KIND_ALBUM",
@@ -260,6 +340,9 @@ test("collaborator selection opens URL-addressable average rankings", async ({
   expect(calls.filter((call) => call.method === expected.method)).toHaveLength(
     2,
   );
+  await expect(friend).toBeHidden();
+  await page.getByText("Edit comparison", { exact: true }).click();
+  await expect(friend).toBeChecked();
 });
 
 test("top shows a retryable failure and then an empty result", async ({

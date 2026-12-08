@@ -1,6 +1,7 @@
 <script setup lang="ts">
 defineProps<{
   stats: { label: string; value: string; note?: string; delta?: number }[];
+  locale?: string;
 }>();
 </script>
 
@@ -15,10 +16,10 @@ defineProps<{
           class="num"
           :class="{ up: stat.delta > 0, down: stat.delta < 0 }">
           {{
-            new Intl.NumberFormat(undefined, {
+            new Intl.NumberFormat(locale, {
               style: "percent",
               signDisplay: "exceptZero",
-              maximumFractionDigits: 0,
+              maximumFractionDigits: 1,
             }).format(stat.delta)
           }}
         </span>

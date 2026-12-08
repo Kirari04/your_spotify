@@ -137,15 +137,14 @@ function compare() {
 <template>
   <div class="stats-page">
     <PageHero
+      class="affinity-hero"
       title="Affinity"
       :name="lead?.name"
       :cover="lead?.imageUrl"
       :class="{ 'stats-artist-hero': kind.detail === 'artist' }"
       :loading="showingResults && ids.length > 0 && rankings.isPending.value"
       :empty="
-        showingResults
-          ? undefined
-          : 'What you and the people you pick listen to in common.'
+        showingResults ? undefined : 'Compare your listening with other people.'
       ">
       <template #controls><StatsPeriod :context="context" /></template>
       <template v-if="lead" #meta>
@@ -159,74 +158,77 @@ function compare() {
       </template>
     </PageHero>
 
-    <form class="affinity-form" @submit.prevent="compare">
-      <StatsSection title="Who">
-        <p>{{ user?.displayName || "Your account" }} (you)</p>
-        <QueryState
-          subject="listeners"
-          :pending="collaborators.isPending.value"
-          :failed="collaborators.isError.value && !unavailable"
-          :empty="!people.length"
-          :empty-text="
-            unavailable
-              ? 'Affinity is unavailable for this account.'
-              : 'No other listeners are available to compare.'
-          "
-          @retry="collaborators.refetch()">
-          <div
-            class="affinity-people"
-            role="group"
-            aria-label="Other listeners">
-            <label v-for="person in people" :key="person.id">
-              <input v-model="selected" type="checkbox" :value="person.id" />
-              {{ person.displayName || person.id }}
+    <component :is="showingResults ? 'details' : 'div'" class="affinity-setup">
+      <summary v-if="showingResults">Edit comparison</summary>
+      <form class="affinity-form" @submit.prevent="compare">
+        <StatsSection title="Who">
+          <p>{{ user?.displayName || "Your account" }} (you)</p>
+          <QueryState
+            subject="listeners"
+            :pending="collaborators.isPending.value"
+            :failed="collaborators.isError.value && !unavailable"
+            :empty="!people.length"
+            :empty-text="
+              unavailable
+                ? 'Affinity is unavailable for this account.'
+                : 'No other listeners are available to compare.'
+            "
+            @retry="collaborators.refetch()">
+            <div
+              class="affinity-people"
+              role="group"
+              aria-label="Other listeners">
+              <label v-for="person in people" :key="person.id">
+                <input v-model="selected" type="checkbox" :value="person.id" />
+                {{ person.displayName || person.id }}
+              </label>
+            </div>
+          </QueryState>
+        </StatsSection>
+        <StatsSection title="Compare">
+          <div class="affinity-options">
+            <label
+              >Compare by
+              <select v-model="compareBy" class="button">
+                <option
+                  v-for="category in catalog"
+                  :key="category.path"
+                  :value="category.path">
+                  {{ category.label }}
+                </option>
+              </select>
             </label>
+            <label
+              >Mode
+              <select v-model="useMinimum" class="button">
+                <option :value="true">Minima</option>
+                <option :value="false">Average</option>
+              </select>
+            </label>
+            <button
+              type="submit"
+              class="button primary"
+              :disabled="!selected.length || unavailable">
+              Compare
+            </button>
           </div>
-        </QueryState>
-      </StatsSection>
-      <StatsSection title="Compare">
-        <div class="affinity-options">
-          <label
-            >Compare by
-            <select v-model="compareBy" class="button">
-              <option
-                v-for="category in catalog"
-                :key="category.path"
-                :value="category.path">
-                {{ category.label }}
-              </option>
-            </select>
-          </label>
-          <label
-            >Mode
-            <select v-model="useMinimum" class="button">
-              <option :value="true">Minima</option>
-              <option :value="false">Average</option>
-            </select>
-          </label>
-          <button
-            type="submit"
-            class="button primary"
-            :disabled="!selected.length || unavailable">
-            Compare
-          </button>
-        </div>
-        <p class="stats-note">
-          {{
-            useMinimum
-              ? "Minima ranks by the smallest listening share among the selected people."
-              : "Average ranks by the mean listening share across the selected people."
-          }}
-        </p>
-        <p v-if="!selected.length && people.length" class="stats-note">
-          Pick at least one other person.
-        </p>
-      </StatsSection>
-    </form>
+          <p class="stats-note">
+            {{
+              useMinimum
+                ? "Minima ranks by the smallest listening share among the selected people."
+                : "Average ranks by the mean listening share across the selected people."
+            }}
+          </p>
+          <p v-if="!selected.length && people.length" class="stats-note">
+            Pick at least one other person.
+          </p>
+        </StatsSection>
+      </form>
+    </component>
 
     <StatsSection
       v-if="showingResults"
-      :title="`By ${kind.singular.toLowerCase()}`"
+      :title="`Shared ${kind.label.toLowerCase()}`"
       class="affinity-results">
       <QueryState
         subject="shared rankings"
@@ -253,9 +255,30 @@ function compare() {
 </template>
 
 <style scoped>
-.affinity-form,
+.affinity-hero :deep(.title-row:has(+ .empty)) {
+  margin-bottom: 8px;
+}
+
+.affinity-hero :deep(.empty) {
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.affinity-setup,
 .affinity-results {
   border-block-start: 1px solid var(--line);
+}
+
+.affinity-setup summary {
+  padding: 10px 28px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  .affinity-setup summary {
+    padding-inline: 16px;
+  }
 }
 
 .affinity-people,

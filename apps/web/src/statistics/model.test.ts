@@ -1,12 +1,18 @@
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
 
-import type { ListeningDay } from "../gen/yourspotify/v1/statistics_pb";
+import {
+  RankingMetric,
+  type ListeningDay,
+} from "../gen/yourspotify/v1/statistics_pb";
 import {
   asListeningPeriod,
   collaboratorIds,
+  formatSpokenDuration,
+  hourlyPoints,
   previousBounds,
   timeline,
+  timelineScale,
 } from "./model";
 
 function day(date: string, listens: bigint): ListeningDay {
@@ -51,6 +57,69 @@ describe("listening statistics", () => {
         { date: "2026-03", listens: 2n, durationMs: 240_000n },
       ],
     });
+  });
+
+  it("keeps item histories monthly across years", () => {
+    const days = [day("2019-10-01", 1n), day("2026-10-01", 2n)];
+    expect(timeline(days, true).points).toHaveLength(85);
+    expect(timeline(days, true).bucket).toBe("month");
+    expect(timeline(days, false).bucket).toBe("year");
+  });
+
+  it("fills local hours and uses only the selected weekday", () => {
+    const heatmap = [
+      {
+        $typeName: "yourspotify.v1.ListeningHour" as const,
+        weekday: 7,
+        hour: 1,
+        total: day("2026-10-11", 2n).total,
+      },
+      {
+        $typeName: "yourspotify.v1.ListeningHour" as const,
+        weekday: 1,
+        hour: 0,
+        total: day("2026-10-12", 3n).total,
+      },
+    ];
+    expect(hourlyPoints("2026-10-11", heatmap, 1)).toStrictEqual([
+      { date: "2026-10-11T00:00", listens: 0n, durationMs: 0n },
+      { date: "2026-10-11T01:00", listens: 2n, durationMs: 240_000n },
+    ]);
+    expect(hourlyPoints("2026-10-13", heatmap, 23)).toStrictEqual([]);
+  });
+
+  it("uses readable ticks in seconds, minutes, hours, and whole plays", () => {
+    expect(timelineScale(8_000, RankingMetric.DURATION)).toStrictEqual({
+      divisor: 1_000,
+      suffix: "s",
+      interval: 2,
+      max: 8,
+    });
+    expect(timelineScale(2_400_000, RankingMetric.DURATION)).toStrictEqual({
+      divisor: 60_000,
+      suffix: "m",
+      interval: 10,
+      max: 40,
+    });
+    expect(timelineScale(3 * 3_600_000, RankingMetric.DURATION)).toStrictEqual({
+      divisor: 3_600_000,
+      suffix: "h",
+      interval: 1,
+      max: 3,
+    });
+    expect(timelineScale(1, RankingMetric.LISTENS)).toStrictEqual({
+      divisor: 1,
+      suffix: "",
+      interval: 1,
+      max: 1,
+    });
+  });
+
+  it("speaks short durations without rounding them to zero minutes", () => {
+    expect(formatSpokenDuration(15_000n, "en-US")).toBe("15 seconds");
+    expect(formatSpokenDuration(3_661_000n, "en-US")).toBe(
+      "1 hour 1 minute 1 second",
+    );
   });
 
   it("deduplicates collaborator IDs and removes the current user from the selection", () => {
