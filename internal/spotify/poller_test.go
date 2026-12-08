@@ -113,7 +113,7 @@ func TestPollerUsesOriginalCreditsAndMatchesRemovedOrBlacklistedPlays(t *testing
 		}
 		for i, value := range []string{"1999-12-31T23:40:00.123Z", "1999-12-31T23:40:10.123Z"} {
 			l := poll.plays[4+i].listen
-			if l.UserID != "user" || l.TrackID != "canonical" || l.AlbumID != "original-album" ||
+			if l.UserID != "user" || l.TrackID != "canonical" || l.OriginalTrackID != "edition" || l.AlbumID != "original-album" ||
 				l.PrimaryArtistID != "primary" || !slices.Equal(l.ArtistIDs, []string{"primary", "guest"}) ||
 				l.DurationMS != 12345 || l.PlayedAt.Format(time.RFC3339Nano) != value || l.PlayedAt.Location() != time.UTC {
 				t.Fatalf("play = %+v, want canonical identity and original playback facts", l)

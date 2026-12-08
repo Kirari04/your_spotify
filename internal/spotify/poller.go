@@ -25,6 +25,7 @@ type PollAccount struct {
 type Listen struct {
 	UserID          string
 	TrackID         string // Resolved canonical Spotify ID.
+	OriginalTrackID string // Spotify ID of the version that was played.
 	AlbumID         string // Album credited on this play.
 	PrimaryArtistID string
 	ArtistIDs       []string // Ordered credits from this play.
@@ -240,6 +241,7 @@ func newListens(ctx context.Context, tx IngestionTx, userID string, plays []Play
 		listens = append(listens, Listen{
 			UserID:          userID,
 			TrackID:         canonicalID,
+			OriginalTrackID: track.ID,
 			AlbumID:         track.Album.ID,
 			PrimaryArtistID: artistIDs[0],
 			ArtistIDs:       artistIDs,

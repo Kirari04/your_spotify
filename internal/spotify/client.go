@@ -38,6 +38,8 @@ type Credentials struct {
 	RefreshToken   string
 	ExpiresAt      time.Time
 	ReauthRequired bool
+	// Revision identifies the stored grant read by LoadCredentials.
+	Revision int64
 }
 
 type CredentialsStore interface {
