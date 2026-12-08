@@ -1,12 +1,15 @@
 package importservice
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -35,7 +38,8 @@ type claim struct {
 	ctx      context.Context
 }
 
-// Run allows up to two distinct owners to work concurrently. Both workers
+// Run allows up to two distinct owners to work concurrently, one import per
+// owner at a time. Both workers
 // share the SQLite writer and the client's request queue with the poller.
 func (s *Service) Run(ctx context.Context) error {
 	if !s.running.CompareAndSwap(false, true) {
@@ -50,7 +54,14 @@ func (s *Service) Run(ctx context.Context) error {
 	defer ticker.Stop()
 	var workers sync.WaitGroup
 	defer workers.Wait()
+	var expired time.Time
 	for ctx.Err() == nil {
+		if time.Since(expired) >= time.Minute {
+			if err := s.expireUploads(ctx); err != nil && ctx.Err() == nil {
+				s.logger.Error("could not expire unfinished history uploads", "error", err)
+			}
+			expired = time.Now()
+		}
 		s.mu.Lock()
 		free := len(s.active) < maxActiveClaims
 		s.mu.Unlock()
@@ -130,9 +141,16 @@ func (s *Service) recover(ctx context.Context) error {
 	return err
 }
 
+// claimNext keeps each owner's imports in submission order: only the owner's
+// oldest queued or waiting import can start, so a wait for Spotify holds the
+// imports behind it. Owners who started an import least recently go first.
 func (s *Service) claimNext(ctx context.Context) (*claim, error) {
 	now := time.Now().UTC()
-	var budget *spotify.BudgetUsage
+	type head struct {
+		row  storedb.ImportJob
+		meta metadata
+	}
+	heads := make(map[int64]head)
 	for _, status := range []string{StatusWaiting, StatusQueued} {
 		rows, err := s.db.Read().ListImportJobsByStatus(ctx, status)
 		if err != nil {
@@ -140,33 +158,78 @@ func (s *Service) claimNext(ctx context.Context) (*claim, error) {
 		}
 		for _, row := range rows {
 			meta, managed := jobMetadata(row)
-			if !managed {
-				continue
-			}
-			if row.RetryAtMS.Valid && row.RetryAtMS.Int64 > now.UnixMilli() {
-				if meta.PauseReason != historyimport.BudgetExceeded || meta.BudgetLimit == 0 {
-					continue
-				}
-				if budget == nil {
-					hour := now.Truncate(time.Hour)
-					limit, hours, err := s.usage.ReadBudget(ctx, hour.Add(-24*time.Hour), hour)
-					if err != nil {
-						return nil, err
-					}
-					usage := spotify.CalculateBudget(hours, now, limit)
-					budget = &usage
-				}
-				if budget.Budget <= meta.BudgetLimit || budget.Used > max(0, budget.Budget-spotify.BudgetResumeRoom) {
-					continue
-				}
-			}
-			current, err := s.claimJob(ctx, row, meta)
-			if err != nil || current != nil {
-				return current, err
+			if current, seen := heads[row.UserID]; managed && (!seen || row.ID < current.row.ID) {
+				heads[row.UserID] = head{row: row, meta: meta}
 			}
 		}
 	}
+	candidates := slices.Collect(maps.Values(heads))
+	s.mu.Lock()
+	served := maps.Clone(s.served)
+	s.mu.Unlock()
+	slices.SortFunc(candidates, func(a, b head) int {
+		return cmp.Or(served[a.row.UserID].Compare(served[b.row.UserID]), cmp.Compare(a.row.ID, b.row.ID))
+	})
+
+	var budget *spotify.BudgetUsage
+	for _, next := range candidates {
+		row, meta := next.row, next.meta
+		if row.RetryAtMS.Valid && row.RetryAtMS.Int64 > now.UnixMilli() {
+			if meta.PauseReason != historyimport.BudgetExceeded || meta.BudgetLimit == 0 {
+				continue
+			}
+			if budget == nil {
+				hour := now.Truncate(time.Hour)
+				limit, hours, err := s.usage.ReadBudget(ctx, hour.Add(-24*time.Hour), hour)
+				if err != nil {
+					return nil, err
+				}
+				usage := spotify.CalculateBudget(hours, now, limit)
+				budget = &usage
+			}
+			if budget.Budget <= meta.BudgetLimit || budget.Used > max(0, budget.Budget-spotify.BudgetResumeRoom) {
+				continue
+			}
+		}
+		current, err := s.claimJob(ctx, row, meta)
+		if err != nil || current != nil {
+			return current, err
+		}
+	}
 	return nil, nil
+}
+
+// expireUploads clears unfinished uploads that received no batch within
+// uploadIdleTimeout, together with their files.
+func (s *Service) expireUploads(ctx context.Context) error {
+	rows, err := s.db.Read().ListImportJobsByStatus(ctx, StatusUploading)
+	if err != nil {
+		return err
+	}
+	cutoff := time.Now().Add(-uploadIdleTimeout).UnixMilli()
+	for _, row := range rows {
+		meta, managed := jobMetadata(row)
+		if !managed || row.UpdatedAtMS > cutoff {
+			continue
+		}
+		meta.FailureReason = "upload_incomplete"
+		var expired storedb.ImportJob
+		err := s.db.Write(ctx, func(tx *storage.Tx) error {
+			if err := verifyClaimRow(ctx, tx, row); err != nil {
+				return err
+			}
+			expired, err = update(ctx, tx, row, StatusRemoved, meta, sql.NullInt64{})
+			return err
+		})
+		if errors.Is(err, sql.ErrNoRows) {
+			continue // A batch arrived or the owner cleared it.
+		}
+		if err != nil {
+			return err
+		}
+		s.cleanupTerminal(ctx, expired)
+	}
+	return nil
 }
 
 func (s *Service) claimJob(ctx context.Context, row storedb.ImportJob, meta metadata) (*claim, error) {
@@ -196,7 +259,10 @@ func (s *Service) claimJob(ctx context.Context, row storedb.ImportJob, meta meta
 		return nil, nil
 	}
 
-	meta = metadata{Files: meta.Files, Claim: rand.Text(), Attempts: meta.Attempts}
+	meta = metadata{
+		Files: meta.Files, Expected: meta.Expected, Bytes: meta.Bytes, UploadKey: meta.UploadKey,
+		Claim: rand.Text(), Attempts: meta.Attempts,
+	}
 	var claimed storedb.ImportJob
 	err = s.db.Write(ctx, func(tx *storage.Tx) error {
 		if err := verifyClaimRow(ctx, tx, row); err != nil {
@@ -213,6 +279,7 @@ func (s *Service) claimJob(ctx context.Context, row storedb.ImportJob, meta meta
 	}
 	work, cancel := context.WithCancel(ctx)
 	s.active[row.UserID] = activeClaim{id: row.ID, cancel: cancel}
+	s.served[row.UserID] = time.Now()
 	s.uploadMu.Lock()
 	s.reading[row.UploadPath.String] = true
 	s.uploadMu.Unlock()

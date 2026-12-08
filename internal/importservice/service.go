@@ -22,13 +22,16 @@ import (
 )
 
 const (
-	StatusQueued  = "queued"
-	StatusRunning = "progress"
-	StatusWaiting = "waiting"
-	StatusPaused  = "paused"
-	StatusFailed  = "failure"
-	StatusDone    = "success"
-	StatusRemoved = "failure-removed"
+	// StatusUploading imports wait for the rest of their files and are not
+	// scheduled. They expire after uploadIdleTimeout without a new batch.
+	StatusUploading = "uploading"
+	StatusQueued    = "queued"
+	StatusRunning   = "progress"
+	StatusWaiting   = "waiting"
+	StatusPaused    = "paused"
+	StatusFailed    = "failure"
+	StatusDone      = "success"
+	StatusRemoved   = "failure-removed"
 )
 
 var (
@@ -39,6 +42,8 @@ var (
 	ErrUploadTooLarge = errors.New("history import upload exceeds the size or file limit")
 	ErrUploadBusy     = errors.New("too many history uploads are in progress")
 	ErrUploadCapacity = errors.New("history upload storage is full")
+	ErrUploadOpen     = errors.New("another history upload is unfinished")
+	ErrUploadOffset   = errors.New("history upload batch does not continue the received files")
 )
 
 // Store provides the durable engine state and catalog staging.
@@ -68,6 +73,7 @@ type Service struct {
 
 	mu     sync.Mutex
 	active map[int64]activeClaim // keyed by owner
+	served map[int64]time.Time   // last claim per owner, for fair turns
 
 	uploadMu  sync.Mutex
 	uploading map[int64]uploadReservation
@@ -92,7 +98,8 @@ func New(db *storage.Store, store Store, load LoadStagedCatalog, client *spotify
 		uploading: make(map[int64]uploadReservation),
 		reading:   make(map[string]bool),
 		active:    make(map[int64]activeClaim),
-		limits:    uploadLimits{concurrent: 2, directories: 16, bytes: 4 << 30},
+		served:    make(map[int64]time.Time),
+		limits:    uploadLimits{concurrent: 4, directories: 64, bytes: 4 << 30},
 		engine: historyimport.Engine{
 			Sink: store, Planner: store, Cache: store,
 			Resolver: resolver{client: client, store: store, load: load, catalog: spotifyStore},
@@ -138,7 +145,13 @@ func (s *Service) ListJobs(ctx context.Context, ownerID, beforeID int64, limit i
 }
 
 type metadata struct {
+	// Files counts received files. Expected is the declared total, and Bytes
+	// and Received track the declared and received size while uploading.
 	Files           int                       `json:"files"`
+	Expected        int                       `json:"expected,omitempty"`
+	Bytes           int64                     `json:"bytes,omitempty"`
+	Received        int64                     `json:"received,omitempty"`
+	UploadKey       string                    `json:"upload_key,omitempty"`
 	PauseReason     historyimport.PauseReason `json:"pause_reason,omitempty"`
 	ReauthRevision  int64                     `json:"reauth_revision,omitempty"`
 	BudgetLimit     int                       `json:"budget_limit,omitempty"`
@@ -162,10 +175,19 @@ func JobFailureReason(row storedb.ImportJob) string {
 		return "missing_legacy_uploads"
 	}
 	switch meta.FailureReason {
-	case "invalid_upload", "spotify_request", "temporary_failure", "storage_failure":
+	case "invalid_upload", "upload_incomplete", "spotify_request", "temporary_failure", "storage_failure":
 		return meta.FailureReason
 	}
 	return ""
+}
+
+// JobFiles returns the received and expected file counts of a managed upload.
+func JobFiles(row storedb.ImportJob) (files, expected int) {
+	meta, managed := jobMetadata(row)
+	if !managed {
+		return 0, 0
+	}
+	return meta.Files, max(meta.Files, meta.Expected)
 }
 
 func jobMetadata(row storedb.ImportJob) (metadata, bool) {
@@ -173,7 +195,8 @@ func jobMetadata(row storedb.ImportJob) (metadata, bool) {
 	if json.Unmarshal([]byte(row.MetadataJSON), &meta) != nil {
 		return metadata{}, false
 	}
-	return meta, row.UploadPath.Valid && managedName(row.UploadPath.String) && meta.Files >= 1 && meta.Files <= MaxFiles
+	return meta, row.UploadPath.Valid && managedName(row.UploadPath.String) && meta.Files >= 1 && meta.Files <= MaxFiles &&
+		meta.Expected <= MaxFiles && (row.Status != StatusUploading || meta.Expected > meta.Files)
 }
 
 func migratedImportUnavailable(row storedb.ImportJob, meta metadata) bool {
@@ -226,11 +249,9 @@ func (s *Service) change(ctx context.Context, ownerID, id int64, status string) 
 			}
 			// Retain the Spotify deadline if a user pauses an automatic wait.
 		case StatusQueued:
+			// A resumed import rejoins the owner's queue at its original place.
 			if meta.Invalid || (row.Status != StatusPaused && row.Status != StatusFailed) {
 				return ErrConflict
-			}
-			if err := canQueue(ctx, tx.Queries, ownerID, id); err != nil {
-				return err
 			}
 			if meta.PauseReason != "" {
 				status = StatusWaiting
@@ -239,7 +260,8 @@ func (s *Service) change(ctx context.Context, ownerID, id int64, status string) 
 				meta.Attempts, meta.FailureReason = 0, ""
 			}
 		case StatusRemoved:
-			if row.Status != StatusPaused && row.Status != StatusFailed && row.Status != StatusWaiting && row.Status != StatusRemoved {
+			if row.Status != StatusPaused && row.Status != StatusFailed && row.Status != StatusWaiting &&
+				row.Status != StatusRemoved && row.Status != StatusUploading {
 				return ErrConflict
 			}
 			meta.PauseReason = ""
@@ -259,23 +281,6 @@ func (s *Service) change(ctx context.Context, ownerID, id int64, status string) 
 		s.notify()
 	}
 	return updated, err
-}
-
-func canQueue(ctx context.Context, queries *storedb.Queries, ownerID, except int64) error {
-	jobs, err := queries.ListUserImportJobs(ctx, ownerID)
-	if err != nil {
-		return err
-	}
-	for _, row := range jobs {
-		if row.ID == except {
-			continue
-		}
-		if _, managed := jobMetadata(row); managed &&
-			(row.Status == StatusQueued || row.Status == StatusRunning || row.Status == StatusWaiting) {
-			return ErrConflict
-		}
-	}
-	return nil
 }
 
 func update(ctx context.Context, tx *storage.Tx, row storedb.ImportJob, status string, meta metadata, retry sql.NullInt64) (storedb.ImportJob, error) {

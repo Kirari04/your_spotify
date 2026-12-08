@@ -121,7 +121,7 @@ func uploadRequest(t *testing.T, field string, files ...string) *http.Request {
 
 func upload(t *testing.T, s *Service, id int64, kind historyimport.Format, files ...string) storedb.ImportJob {
 	t.Helper()
-	row, err := s.Upload(t.Context(), id, kind, uploadRequest(t, "imports", files...))
+	row, err := s.Upload(t.Context(), id, UploadTarget{Format: kind}, uploadRequest(t, "imports", files...))
 	must(t, err)
 	return row
 }
@@ -189,9 +189,8 @@ func TestUploadOwnershipAndCleanup(t *testing.T) {
 	if len(rows) != 0 {
 		t.Fatal("other owner can list the import")
 	}
-	if _, err := s.Upload(ctx, alice.ID, historyimport.Privacy, uploadRequest(t, "imports", "[]")); !errors.Is(err, ErrConflict) {
-		t.Fatalf("second upload while queued returned %v", err)
-	}
+	// Another export queues behind the first one.
+	upload(t, s, alice.ID, historyimport.Privacy, "[]")
 	_, err = s.Pause(ctx, alice.ID, job.ID)
 	must(t, err)
 	_, err = s.Cleanup(ctx, alice.ID, job.ID)
@@ -204,7 +203,7 @@ func TestUploadOwnershipAndCleanup(t *testing.T) {
 
 func TestUploadRejectsLimitsAndRemovesPartialFiles(t *testing.T) {
 	s, _, alice, _ := fixture(t, nil)
-	tooMany := make([]string, MaxFiles+1)
+	tooMany := make([]string, MaxBatchFiles+1)
 	for i := range tooMany {
 		tooMany[i] = "[]"
 	}
@@ -219,7 +218,7 @@ func TestUploadRejectsLimitsAndRemovesPartialFiles(t *testing.T) {
 		{"too many bytes", "imports", []string{"[]", strings.Repeat("x", MaxFileBytes+1)}, ErrUploadTooLarge},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := s.Upload(t.Context(), alice.ID, historyimport.Privacy, uploadRequest(t, tc.field, tc.files...))
+			_, err := s.Upload(t.Context(), alice.ID, UploadTarget{Format: historyimport.Privacy}, uploadRequest(t, tc.field, tc.files...))
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("upload error = %v, want %v", err, tc.want)
 			}

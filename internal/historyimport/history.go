@@ -35,8 +35,10 @@ var (
 )
 
 const (
-	UploadPrefix   = "upload-"
-	MaxUploadFiles = 50
+	UploadPrefix = "upload-"
+	// MaxUploadFiles bounds the files of one import. Clients send them in
+	// several bounded requests.
+	MaxUploadFiles = 200
 )
 
 func UploadFileName(index int) string {

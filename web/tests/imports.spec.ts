@@ -10,6 +10,8 @@ type Job = {
   pauseReason?: string;
   retryAt?: string;
   failureReason?: string;
+  files?: number;
+  expectedFiles?: number;
 };
 
 const oneJob: Job = {
@@ -57,12 +59,22 @@ async function fixture(page: Page, initialJobs: Job[] = []) {
     counts: { lists: 0 },
     signedIn: true,
     uploadFailure: 0,
+    loseStartResponse: false,
+    // One-off statuses for the next upload requests.
+    uploadFailures: [] as number[],
     actionConflict: false,
     failList: false,
-    uploads: [] as { format: string | null; body: string; cookie?: string }[],
+    nextId: 100,
+    uploads: [] as {
+      format: string | null;
+      query: string;
+      body: string;
+      cookie?: string;
+    }[],
     actions: [] as { method: string; id: string }[],
     uploadGate: undefined as Promise<void> | undefined,
   };
+  const startsByKey = new Map<string, Job>();
   await page
     .context()
     .addCookies([
@@ -101,22 +113,50 @@ async function fixture(page: Page, initialJobs: Job[] = []) {
     }
     if (url.pathname === "/api/history-import/upload") {
       const format = url.searchParams.get("format");
+      const body = request.postData() ?? "";
       state.uploads.push({
         format,
-        body: request.postData() ?? "",
+        query: url.search,
+        body,
         cookie: (await request.allHeaders()).cookie,
       });
       await state.uploadGate;
-      if (state.uploadFailure)
-        return route.fulfill({ status: state.uploadFailure });
+      const failure = state.uploadFailures.shift() ?? state.uploadFailure;
+      if (failure) return route.fulfill({ status: failure });
+      const count = body.match(/name="imports"/g)?.length ?? 0;
+      const id = url.searchParams.get("import");
+      if (id) {
+        const job = state.jobs.find((entry) => entry.id === id);
+        if (!job) return route.fulfill({ status: 404 });
+        if (
+          job.status !== "uploading" ||
+          Number(url.searchParams.get("offset")) !== job.files
+        )
+          return route.fulfill({ status: 409, json: job });
+        job.files = (job.files ?? 0) + count;
+        if (job.files === job.expectedFiles) job.status = "queued";
+        return route.fulfill({ json: job });
+      }
+      const key = request.headers()["idempotency-key"];
+      const started = startsByKey.get(key);
+      if (started) return route.fulfill({ status: 409, json: started });
+      const expectedFiles = Number(url.searchParams.get("files") ?? count);
       const job = {
         ...oneJob,
-        status: "queued",
+        id: String(state.nextId++),
+        status: count < expectedFiles ? "uploading" : "queued",
         format: format ?? "",
         position: "0",
         total: undefined,
+        files: count,
+        expectedFiles,
       };
       state.jobs.unshift(job);
+      startsByKey.set(key, job);
+      if (state.loseStartResponse) {
+        state.loseStartResponse = false;
+        return route.abort("connectionreset");
+      }
       return route.fulfill({ status: 201, json: job });
     }
     if (
@@ -177,11 +217,13 @@ for (const [label, format, file] of [
       page.getByText("Upload received.", { exact: false }),
     ).toBeVisible();
     await expect(page.getByText("Queued", { exact: true })).toBeVisible();
-    await expect(picker).toBeDisabled();
+    // More exports can be added while this one waits.
+    await expect(picker).toBeEnabled();
     expect(state.uploads).toHaveLength(1);
     const [upload] = state.uploads;
     expect(upload.cookie).toContain("test-session=fixture");
     expect(upload.format).toBe(format);
+    expect(new URLSearchParams(upload.query).get("files")).toBe("2");
     expect(upload.body.match(/name="imports"/g)).toHaveLength(2);
     expect(upload.body).toContain(`filename="${file.name}"`);
     expect(upload.body).toContain(file.buffer.toString());
@@ -200,13 +242,13 @@ test("validates the file count and size and retains files after upload failure o
   await expect(page.getByText("No imports yet.")).toBeVisible();
   await expect(upload).toBeDisabled();
   await picker.setInputFiles(
-    Array.from({ length: 51 }, (_, index) => ({
+    Array.from({ length: 201 }, (_, index) => ({
       ...accountFile,
       name: `StreamingHistory_music_${index}.json`,
     })),
   );
   await expect(page.getByRole("alert")).toHaveText(
-    "Choose up to 50 files per import.",
+    "Choose up to 200 files per import.",
   );
   await expect(upload).toBeDisabled();
   await picker.evaluate((input: HTMLInputElement) => {
@@ -229,7 +271,7 @@ test("validates the file count and size and retains files after upload failure o
   await picker.setInputFiles(accountFile);
   await upload.click();
   await expect(page.getByRole("alert")).toHaveText(
-    "Choose up to 50 files, each 20 MB or smaller.",
+    "Choose up to 200 files, each 20 MB or smaller.",
   );
   await expect(page.getByText("1 file selected")).toBeVisible();
   await expect(upload).toBeEnabled();
@@ -239,6 +281,114 @@ test("validates the file count and size and retains files after upload failure o
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBe(390);
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+  for (const hasTouch of [false, true]) {
+    test.describe(`${colorScheme} ${hasTouch ? "touch" : "keyboard"} upload`, () => {
+      test.use({ colorScheme, hasTouch });
+
+      test("retries a lost response without creating a second import", async ({
+        page,
+      }) => {
+        const state = await fixture(page);
+        state.loseStartResponse = true;
+        await page.goto("/settings/imports");
+        await page.getByLabel("Spotify JSON files").setInputFiles(accountFile);
+        const upload = page.getByRole("button", { name: "Upload files" });
+        if (hasTouch) await upload.tap();
+        else await upload.press("Enter");
+        await expect(
+          page.getByText("Upload received.", { exact: false }),
+        ).toBeVisible();
+        expect(state.uploads).toHaveLength(2);
+        expect(state.jobs).toHaveLength(1);
+      });
+    });
+  }
+}
+
+test("uploads a whole export in bounded parts while an import runs and resumes after a failure", async ({
+  page,
+}) => {
+  const state = await fixture(page, [{ ...oneJob }]);
+  const part = (index: number) => ({
+    ...extendedFile,
+    name: `Streaming_History_Audio_2026_${index}.json`,
+    buffer: Buffer.alloc(12 * 1024 * 1024, "[]"),
+  });
+  await page.goto("/settings/imports");
+  await expect(
+    page.getByText("New uploads join the queue", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("radio", { name: "Extended streaming history" }).check();
+  const picker = page.getByLabel("Spotify JSON files");
+  await expect(picker).toBeEnabled();
+  await picker.setInputFiles([
+    part(10),
+    { ...extendedFile, name: "Streaming_History_Video_2026.json" },
+    part(2),
+    part(1),
+  ]);
+  await expect(page.getByText("3 files selected")).toBeVisible();
+  await page
+    .getByText("1 file without streaming history will be skipped")
+    .click();
+  await expect(
+    page.getByText("Streaming_History_Video_2026.json"),
+  ).toBeVisible();
+
+  // The first part is retried after a temporary error; the next one fails.
+  let release!: () => void;
+  state.uploadGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  state.uploadFailures = [503, 0, 507];
+  await page.getByRole("button", { name: "Upload files" }).click();
+  await expect(page.getByText("0 of 3 sent", { exact: false })).toBeVisible();
+  await expect(
+    page.getByRole("progressbar", { name: "Upload progress" }),
+  ).toBeVisible();
+  // Running imports stay manageable during the upload.
+  await expect(page.getByRole("button", { name: "Pause" })).toBeEnabled();
+  release();
+  await expect(page.getByRole("alert")).toHaveText(
+    /storage is full.*2 of 3 files were received\./,
+  );
+  await expect(
+    page.getByText("Uploading files", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("2 of 3 files received")).toBeVisible();
+
+  state.uploadFailures = [];
+  await page.getByRole("button", { name: "Resume upload" }).click();
+  await expect(
+    page.getByText(
+      "Upload received. It will start after your earlier imports.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Queued after an earlier import", { exact: true }),
+  ).toBeVisible();
+
+  const queries = state.uploads.map((upload) =>
+    Object.fromEntries(new URLSearchParams(upload.query)),
+  );
+  expect(queries[0]).toMatchObject({ format: "full-privacy", files: "3" });
+  expect(Number(queries[0].bytes)).toBe(3 * 12 * 1024 * 1024);
+  expect(queries[1]).toStrictEqual(queries[0]);
+  expect(queries.slice(2)).toStrictEqual(
+    Array.from({ length: 2 }, () => ({ import: "100", offset: "2" })),
+  );
+  // Parts stay under the request limit and follow the export's file order.
+  const bodies = state.uploads.map((upload) =>
+    [...upload.body.matchAll(/filename="([^"]+)"/g)].map((match) => match[1]),
+  );
+  expect(bodies[1]).toStrictEqual([
+    "Streaming_History_Audio_2026_1.json",
+    "Streaming_History_Audio_2026_2.json",
+  ]);
+  expect(bodies.at(-1)).toStrictEqual(["Streaming_History_Audio_2026_10.json"]);
 });
 
 test("polls active jobs, waits for a scheduled retry, and stops at sign-in wait", async ({

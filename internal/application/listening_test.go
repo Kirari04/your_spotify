@@ -156,14 +156,17 @@ func TestSpotifyLoginPollAndImportFeedStatistics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = io.WriteString(part, `[{"endTime":"2024-01-02 12:45","artistName":"Synthetic artist","trackName":"Synthetic track","msPlayed":40000}]`)
+	history := `[{"endTime":"2024-01-02 12:45","artistName":"Synthetic artist","trackName":"Synthetic track","msPlayed":40000}]`
+	_, _ = io.WriteString(part, history)
 	if err := writer.Close(); err != nil {
 		t.Fatal(err)
 	}
-	upload := func(origin string, cookie *http.Cookie) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPost, "/api/history-import/upload?format=privacy", bytes.NewReader(body.Bytes()))
+	startUploadQuery := fmt.Sprintf("format=privacy&files=2&bytes=%d", 2*len(history))
+	upload := func(query, origin string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/history-import/upload?"+query, bytes.NewReader(body.Bytes()))
 		req.Header.Set("Content-Type", writer.FormDataContentType())
 		req.Header.Set("Origin", origin)
+		req.Header.Set("Idempotency-Key", "1234567890abcdef1234567890abcdef")
 		if cookie != nil {
 			req.AddCookie(cookie)
 		}
@@ -171,17 +174,25 @@ func TestSpotifyLoginPollAndImportFeedStatistics(t *testing.T) {
 		handler.ServeHTTP(res, req)
 		return res
 	}
-	if response := upload(publicURL.String(), nil); response.Code != http.StatusUnauthorized {
+	if response := upload(startUploadQuery, publicURL.String(), nil); response.Code != http.StatusUnauthorized {
 		t.Fatalf("anonymous upload returned %d", response.Code)
 	}
-	if response := upload("https://external.test", callbackCookies[1]); response.Code != http.StatusForbidden {
+	if response := upload(startUploadQuery, "https://external.test", callbackCookies[1]); response.Code != http.StatusForbidden {
 		t.Fatalf("cross-origin upload returned %d", response.Code)
 	}
-	response := upload(publicURL.String(), callbackCookies[1])
-	var uploaded struct{ ID, Status string }
+	response := upload(startUploadQuery, publicURL.String(), callbackCookies[1])
+	var uploaded struct {
+		ID, Status string
+		Files      int
+	}
 	if response.Code != http.StatusCreated || json.Unmarshal(response.Body.Bytes(), &uploaded) != nil ||
-		uploaded.ID == "" || uploaded.Status != "queued" {
-		t.Fatalf("upload returned %d: %s", response.Code, response.Body)
+		uploaded.ID == "" || uploaded.Status != "uploading" || uploaded.Files != 1 {
+		t.Fatalf("first upload batch returned %d: %s", response.Code, response.Body)
+	}
+	response = upload("import="+uploaded.ID+"&offset=1", publicURL.String(), callbackCookies[1])
+	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &uploaded) != nil ||
+		uploaded.Status != "queued" || uploaded.Files != 2 {
+		t.Fatalf("final upload batch returned %d: %s", response.Code, response.Body)
 	}
 
 	workerContext, stopWorker := context.WithCancel(ctx)
@@ -216,8 +227,8 @@ func TestSpotifyLoginPollAndImportFeedStatistics(t *testing.T) {
 		overview.Total.Listens != "2" || overview.Timezone != "UTC" {
 		t.Fatalf("overview returned %d: %s", response.Code, response.Body)
 	}
-	if count := processedRows(); count != 1 {
-		t.Fatalf("committed import rows = %d, want 1", count)
+	if count := processedRows(); count != 2 {
+		t.Fatalf("committed import rows = %d, want 2", count)
 	}
 }
 
