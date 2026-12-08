@@ -1,0 +1,190 @@
+// Package storage owns the SQLite connections and the application's write transactions.
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+
+	"github.com/Kirari04/your_spotify/internal/storage/storedb"
+	"github.com/pressly/goose/v3"
+)
+
+//go:generate go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate -f ../../sqlc.yaml
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+const (
+	readerConnections = 4
+	busyTimeoutMS     = "5000"
+	sqliteDriver      = "sqlite"
+)
+
+type Store struct {
+	path    string
+	writer  *sql.DB
+	readers *sql.DB
+}
+
+// Open creates or opens a database on a local filesystem and applies pending migrations
+// before opening the read pool. The directory containing path must already exist.
+func Open(ctx context.Context, path string) (*Store, error) {
+	if path == "" || path == ":memory:" {
+		return nil, errors.New("storage requires a local database path")
+	}
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := createPrivateFile(path); err != nil {
+		return nil, fmt.Errorf("create database file: %w", err)
+	}
+
+	writeOptions := url.Values{
+		"mode":    {"rw"},
+		"_pragma": {"busy_timeout(" + busyTimeoutMS + ")", "foreign_keys(ON)", "synchronous(FULL)"},
+		"_txlock": {"immediate"},
+	}
+	writer, err := openPool(path, writeOptions, 1)
+	if err != nil {
+		return nil, err
+	}
+	if err := migrate(ctx, writer); err != nil {
+		writer.Close()
+		return nil, fmt.Errorf("initialize SQLite storage: %w", err)
+	}
+
+	readers, err := openReadPool(path, readerConnections)
+	if err != nil {
+		writer.Close()
+		return nil, err
+	}
+	if err := readers.PingContext(ctx); err != nil {
+		readers.Close()
+		writer.Close()
+		return nil, fmt.Errorf("open SQLite reader: %w", err)
+	}
+
+	return &Store{path: path, writer: writer, readers: readers}, nil
+}
+
+func createPrivateFile(path string) error {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return file.Close()
+}
+
+func databaseURI(path string, options url.Values) string {
+	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: options.Encode()}).String()
+}
+
+func openPool(path string, options url.Values, connections int) (*sql.DB, error) {
+	db, err := sql.Open(sqliteDriver, databaseURI(path, options))
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(connections)
+	db.SetMaxIdleConns(connections)
+	return db, nil
+}
+
+func openReadPool(path string, connections int) (*sql.DB, error) {
+	options := url.Values{
+		"mode":    {"ro"},
+		"_pragma": {"busy_timeout(" + busyTimeoutMS + ")", "foreign_keys(ON)", "query_only(ON)"},
+	}
+	return openPool(path, options, connections)
+}
+
+func migrate(ctx context.Context, db *sql.DB) error {
+	var mode string
+	if err := db.QueryRowContext(ctx, "PRAGMA journal_mode = WAL").Scan(&mode); err != nil {
+		return err
+	}
+	if mode != "wal" {
+		return fmt.Errorf("SQLite selected %q journal mode instead of WAL", mode)
+	}
+	schema, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		return err
+	}
+	provider, err := goose.NewProvider(goose.DialectSQLite3, db, schema)
+	if err != nil {
+		return err
+	}
+	_, err = provider.Up(ctx)
+	return err
+}
+
+func (s *Store) Close() error {
+	return errors.Join(s.readers.Close(), s.writer.Close())
+}
+
+// Read returns typed queries backed by the read-only pool. Callers give expensive
+// queries a context deadline.
+func (s *Store) Read() *storedb.Queries {
+	return storedb.New(s.readers)
+}
+
+// Tx combines typed SQL with operations that maintain multi-table invariants.
+type Tx struct {
+	*storedb.Queries
+}
+
+// Write runs fn in a short transaction. Return any error from a mutation to roll
+// back the entire batch. Use the Tx for all database work inside fn and keep external
+// I/O outside it.
+func (s *Store) Write(ctx context.Context, fn func(*Tx) error) error {
+	tx, err := s.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if err := fn(&Tx{Queries: storedb.New(tx)}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// WriterStats exposes the single connection's queue count and wait duration.
+func (s *Store) WriterStats() sql.DBStats {
+	return s.writer.Stats()
+}
+
+type WALCheckpoint struct {
+	Busy               bool
+	LogFrames          int
+	CheckpointedFrames int
+}
+
+// Checkpoint copies as many WAL frames as current readers allow.
+func (s *Store) Checkpoint(ctx context.Context) (WALCheckpoint, error) {
+	var result WALCheckpoint
+	err := s.writer.QueryRowContext(ctx, "PRAGMA wal_checkpoint(PASSIVE)").
+		Scan(&result.Busy, &result.LogFrames, &result.CheckpointedFrames)
+	return result, err
+}
+
+func (s *Store) WALSize() (int64, error) {
+	info, err := os.Stat(s.path + "-wal")
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return info.Size(), nil
+}
