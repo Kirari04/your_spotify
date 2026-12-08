@@ -19,15 +19,30 @@ One Go process serves the dashboard, ConnectRPC, and Spotify callbacks on the sa
 
 Set `PUBLIC_URL` to the HTTPS origin and register `<PUBLIC_URL>/oauth/spotify/callback` in your Spotify application. Forward all paths, including `/api/`, `/oauth/`, and `/assets/`, to the same YourSpotify service on port 8080.
 
-A proxy on the Docker host can forward to `127.0.0.1:8080` using the default Compose port binding. For a containerized proxy, join the app's network and forward to `app:8080`. Configure your proxy's request body limit to accommodate the [history exports](./imports.md) you upload.
+Configure your proxy's request body limit to accommodate the [history exports](./imports.md) you upload.
 
-[Nginx example](https://github.com/Kirari04/your_spotify/blob/main/docs/nginx-example.conf)
+:::tabs
+== Proxy on the host
+
+Forward to `127.0.0.1:8080` using the default Compose port binding. This Nginx example uses TLS on the Docker host.
+
+<<< ./nginx-example.conf{nginx} [Nginx configuration]
+
+== Proxy in a container
+
+Connect the proxy to the same Docker network as YourSpotify and forward requests to `http://app:8080`. Set `PUBLIC_URL` to the external HTTPS origin your proxy serves.
+
+:::
 
 For remote access over SSH, forward your local port 8080 to port 8080 on the host and use the loopback origin and Spotify callback from the [installation guide](./installation.md#configure-spotify).
 
 ## Build the container from source
 
-From the repository root, run `docker compose -f docker-compose-prod.yml up -d --build`.
+From the repository root, run the build with Docker Compose.
+
+```bash [Docker Compose]
+docker compose -f docker-compose-prod.yml up -d --build
+```
 
 ## MongoDB migration rehearsal
 

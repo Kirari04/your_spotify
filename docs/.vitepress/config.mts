@@ -1,4 +1,6 @@
 import { defineConfig } from 'vitepress'
+import { groupIconMdPlugin, groupIconVitePlugin } from 'vitepress-plugin-group-icons'
+import { tabsMarkdownPlugin } from 'vitepress-plugin-tabs'
 
 const repository = 'https://github.com/Kirari04/your_spotify'
 
@@ -6,6 +8,22 @@ export default defineConfig({
   title: 'YourSpotify',
   description: 'Documentation for the self-hosted Spotify listening dashboard.',
   base: '/your_spotify/',
+  markdown: {
+    config(md) {
+      md.use(tabsMarkdownPlugin)
+      md.use(groupIconMdPlugin, { titleBar: { includeSnippet: true } })
+    },
+  },
+  vite: {
+    plugins: [
+      groupIconVitePlugin({
+        customIcon: {
+          docker: 'logos:docker-icon',
+          nginx: 'logos:nginx',
+        },
+      }),
+    ],
+  },
   themeConfig: {
     nav: [
       { text: 'Install', link: '/installation' },

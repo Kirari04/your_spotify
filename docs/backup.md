@@ -4,7 +4,7 @@
 
 Stop the app before copying the entire data volume so the SQLite database and retained history uploads come from the same point in time. With the example Compose file, copy `/data` from the stopped container to a new local directory.
 
-```bash
+```bash [Docker Compose]
 docker compose stop app
 docker compose cp app:/data ./yourspotify-data-backup
 docker compose start app
@@ -18,7 +18,7 @@ For a database-only backup while YourSpotify is running, run `yourspotify backup
 
 After backing up the volume, pull the image and recreate the container.
 
-```bash
+```bash [Docker Compose]
 docker compose pull
 docker compose up -d
 ```
