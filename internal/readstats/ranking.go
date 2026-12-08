@@ -94,6 +94,7 @@ type CollaborativeQuery struct {
 }
 
 type CollaborativeItem struct {
+	stats.Counts
 	SpotifyID string
 	Item      *CatalogItem // Nil when the ranked group has no catalog identity.
 	Users     map[int64]stats.UserShare
@@ -129,6 +130,7 @@ func (r *Repository) Collaborative(ctx context.Context, query CollaborativeQuery
 	var out []CollaborativeItem
 	err = r.store.ReadStats(ctx, func(q *storedb.Queries) error {
 		totals := make(map[string]int64, len(users))
+		itemTotals := make(map[string]stats.Counts)
 		var grouped []stats.UserItemPlays
 		for userID := range selected {
 			key := strconv.FormatInt(userID, 10)
@@ -140,6 +142,10 @@ func (r *Repository) Collaborative(ctx context.Context, query CollaborativeQuery
 			}
 			for _, row := range rows {
 				totals[key] += row.Plays
+				total := itemTotals[row.SpotifyID]
+				total.Plays += row.Plays
+				total.DurationMS += row.DurationMS
+				itemTotals[row.SpotifyID] = total
 				grouped = append(grouped, stats.UserItemPlays{UserID: key, ItemID: row.SpotifyID, Plays: row.Plays})
 			}
 		}
@@ -147,6 +153,7 @@ func (r *Repository) Collaborative(ctx context.Context, query CollaborativeQuery
 		catalog := newCatalogReader(ctx, q)
 		for _, rank := range stats.RankCollaborative(users, totals, grouped, query.Mode, query.Limit) {
 			item := CollaborativeItem{
+				Counts:    itemTotals[rank.ItemID],
 				SpotifyID: rank.ItemID, Users: make(map[int64]stats.UserShare, len(users)),
 				Average: rank.Average, Minimum: rank.Minimum,
 			}

@@ -40,3 +40,34 @@ func (q *Queries) StreamVisibleStatsListens(ctx context.Context, userID, firstMS
 	}
 	return rows.Err()
 }
+
+const streamStatsDetailListens = `
+SELECT played_at_ms, duration_ms
+FROM listens
+WHERE user_id = ?1 AND removed = FALSE
+  AND played_at_ms BETWEEN ?2 AND ?3
+  AND track_id BETWEEN ?4 AND ?5
+  AND (?6 <> 'album' OR album_id = ?7)
+  AND (?6 <> 'artist' OR EXISTS (
+      SELECT 1 FROM listen_artists
+      WHERE listen_artists.listen_id = listens.id AND listen_artists.artist_id = ?7
+  ))`
+
+// StreamStatsDetailListens uses the same account, period, and visibility as
+// GetStatsDetailCounts so calendar buckets and detail totals always agree.
+func (q *Queries) StreamStatsDetailListens(ctx context.Context, arg GetStatsDetailCountsParams, yield func(playedAtMS, durationMS int64)) error {
+	rows, err := q.db.QueryContext(ctx, streamStatsDetailListens, arg.UserID, arg.FirstMS, arg.LastMS,
+		arg.FirstTrackID, arg.LastTrackID, arg.Kind, arg.ItemID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var playedAtMS, durationMS int64
+		if err := rows.Scan(&playedAtMS, &durationMS); err != nil {
+			return err
+		}
+		yield(playedAtMS, durationMS)
+	}
+	return rows.Err()
+}

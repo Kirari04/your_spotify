@@ -239,6 +239,7 @@ func TestTopAndCollaborative(t *testing.T) {
 	queryC := CollaborativeQuery{UserIDs: []int64{f.owner, f.peer, f.empty, f.owner}, Kind: Album, Mode: stats.CollaborativeAverage, Limit: 5}
 	collab := fixtureValue[[]CollaborativeItem](t)(f.repo.Collaborative(ctx, queryC))
 	if len(collab) != 3 || collab[0].SpotifyID != f.single.SpotifyID || collab[0].Average != 0.5 ||
+		collab[0].Counts != (stats.Counts{Plays: 3, DurationMS: 680}) ||
 		collab[0].Minimum != 0 || collab[0].Users[f.owner] != (stats.UserShare{Plays: 2, Share: .5}) ||
 		collab[0].Users[f.peer] != (stats.UserShare{Plays: 1, Share: 1}) || len(collab[0].Users) != 3 ||
 		collab[1].SpotifyID != "" || collab[1].Item != nil || math.Abs(collab[1].Average-1.0/12.0) > 1e-12 {
@@ -265,6 +266,32 @@ func TestTopAndCollaborative(t *testing.T) {
 	byDuration := fixtureValue[TopPage](t)(f.repo.Top(ctx, ranking))
 	if byPlays.Items[0].Item.ID != f.merged.SpotifyID || byDuration.Items[0].Item.ID != f.other.SpotifyID {
 		t.Fatalf("metric ordering: plays %+v, duration %+v", byPlays.Items, byDuration.Items)
+	}
+}
+
+func TestDetailCalendarMatchesDetailTotals(t *testing.T) {
+	f := newFixture(t)
+	start := f.first.Add(-time.Nanosecond)
+	end := f.last.Add(time.Nanosecond)
+	for _, tc := range []struct {
+		kind   ItemKind
+		id     string
+		counts stats.Counts
+	}{
+		{Song, f.alias.SpotifyID, stats.Counts{Plays: 2, DurationMS: 200}},
+		{Album, f.single.SpotifyID, stats.Counts{Plays: 3, DurationMS: 1610}},
+		{Artist, f.collaborator.SpotifyID, stats.Counts{Plays: 4, DurationMS: 1700}},
+	} {
+		t.Run(string(tc.kind), func(t *testing.T) {
+			detail := fixtureValue[Detail](t)(f.repo.Detail(t.Context(), DetailQuery{
+				Scope: Scope{UserID: f.owner, Period: Period{Start: &start, End: &end}},
+				Kind:  tc.kind, SpotifyID: tc.id, IncludeDays: true, InstanceTimezone: time.FixedZone("west", -8*3600),
+			}))
+			want := []stats.DailyListening{{Day: stats.DateDay(2024, time.October, 27), Counts: tc.counts}}
+			if detail.Counts != tc.counts || !reflect.DeepEqual(detail.Days, want) {
+				t.Fatalf("detail counts = %+v, days = %+v, want %+v", detail.Counts, detail.Days, want)
+			}
+		})
 	}
 }
 

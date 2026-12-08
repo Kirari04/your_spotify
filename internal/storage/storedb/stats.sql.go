@@ -248,14 +248,14 @@ WITH counts AS (
     SELECT CASE CAST(?1 AS TEXT)
                WHEN 'song' THEN track_id WHEN 'album' THEN album_id ELSE primary_artist_id
            END AS item_id,
-           COUNT(*) AS plays
+           COUNT(*) AS plays, CAST(SUM(duration_ms) AS INTEGER) AS duration_ms
     FROM listens
     WHERE user_id = ?2 AND removed = FALSE AND artist_blacklisted = FALSE
       AND played_at_ms >= ?3 AND played_at_ms <= ?4
     GROUP BY item_id
 )
 SELECT CAST(COALESCE(tracks.spotify_id, albums.spotify_id, artists.spotify_id, '') AS TEXT) AS spotify_id,
-       CAST(counts.plays AS INTEGER) AS plays
+       CAST(counts.plays AS INTEGER) AS plays, counts.duration_ms
 FROM counts
 LEFT JOIN tracks ON CAST(?1 AS TEXT) = 'song' AND tracks.id = counts.item_id
 LEFT JOIN albums ON CAST(?1 AS TEXT) = 'album' AND albums.id = counts.item_id
@@ -270,8 +270,9 @@ type ListStatsCollaborativeCountsParams struct {
 }
 
 type ListStatsCollaborativeCountsRow struct {
-	SpotifyID string
-	Plays     int64
+	SpotifyID  string
+	Plays      int64
+	DurationMS int64
 }
 
 func (q *Queries) ListStatsCollaborativeCounts(ctx context.Context, arg ListStatsCollaborativeCountsParams) ([]ListStatsCollaborativeCountsRow, error) {
@@ -288,7 +289,7 @@ func (q *Queries) ListStatsCollaborativeCounts(ctx context.Context, arg ListStat
 	items := []ListStatsCollaborativeCountsRow{}
 	for rows.Next() {
 		var i ListStatsCollaborativeCountsRow
-		if err := rows.Scan(&i.SpotifyID, &i.Plays); err != nil {
+		if err := rows.Scan(&i.SpotifyID, &i.Plays, &i.DurationMS); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

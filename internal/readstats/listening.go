@@ -91,17 +91,9 @@ func (r *Repository) Overview(ctx context.Context, scope Scope, options Overview
 		if err != nil {
 			return err
 		}
-		loc := options.InstanceTimezone
-		if settings.Timezone.Valid && settings.Timezone.String != "" && settings.Timezone.String != "Local" {
-			if preferred, err := time.LoadLocation(settings.Timezone.String); err == nil {
-				loc = preferred
-			}
-		}
-		if loc == nil {
-			loc, err = time.LoadLocation("Europe/Paris")
-			if err != nil {
-				return err
-			}
+		loc, err := listeningTimezone(settings.Timezone.String, options.InstanceTimezone)
+		if err != nil {
+			return err
 		}
 
 		asOf := options.Now
@@ -148,6 +140,18 @@ func (r *Repository) Overview(ctx context.Context, scope Scope, options Overview
 		return Overview{}, err
 	}
 	return out, nil
+}
+
+func listeningTimezone(preference string, instance *time.Location) (*time.Location, error) {
+	if preference != "" && preference != "Local" {
+		if loc, err := time.LoadLocation(preference); err == nil {
+			return loc, nil
+		}
+	}
+	if instance != nil {
+		return instance, nil
+	}
+	return time.LoadLocation("Europe/Paris")
 }
 
 func addBucket(buckets map[bucketKey]stats.Counts, key bucketKey, amount stats.Counts) {

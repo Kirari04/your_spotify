@@ -55,14 +55,14 @@ WITH counts AS (
     SELECT CASE CAST(sqlc.arg(kind) AS TEXT)
                WHEN 'song' THEN track_id WHEN 'album' THEN album_id ELSE primary_artist_id
            END AS item_id,
-           COUNT(*) AS plays
+           COUNT(*) AS plays, CAST(SUM(duration_ms) AS INTEGER) AS duration_ms
     FROM listens
     WHERE user_id = sqlc.arg(user_id) AND removed = FALSE AND artist_blacklisted = FALSE
       AND played_at_ms >= sqlc.arg(first_ms) AND played_at_ms <= sqlc.arg(last_ms)
     GROUP BY item_id
 )
 SELECT CAST(COALESCE(tracks.spotify_id, albums.spotify_id, artists.spotify_id, '') AS TEXT) AS spotify_id,
-       CAST(counts.plays AS INTEGER) AS plays
+       CAST(counts.plays AS INTEGER) AS plays, counts.duration_ms
 FROM counts
 LEFT JOIN tracks ON CAST(sqlc.arg(kind) AS TEXT) = 'song' AND tracks.id = counts.item_id
 LEFT JOIN albums ON CAST(sqlc.arg(kind) AS TEXT) = 'album' AND albums.id = counts.item_id

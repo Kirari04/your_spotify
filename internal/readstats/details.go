@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"time"
@@ -14,9 +15,11 @@ import (
 
 type DetailQuery struct {
 	Scope
-	Kind       ItemKind
-	SpotifyID  string
-	GroupLimit int // Defaults to 10.
+	Kind             ItemKind
+	SpotifyID        string
+	GroupLimit       int // Defaults to 10.
+	IncludeDays      bool
+	InstanceTimezone *time.Location
 }
 
 // Playback holds recorded attributes beside the canonical song's catalog.
@@ -51,6 +54,7 @@ type Detail struct {
 	PrimaryPlays  int64 // Artist details only.
 	FeaturedPlays int64 // Artist details only.
 	Dates         *DateRange
+	Days          []stats.DailyListening
 	First         *Playback
 	Last          *Playback
 	Recent        []Playback // Up to 11 song plays, newest first.
@@ -126,6 +130,12 @@ func (r *Repository) Detail(ctx context.Context, query DetailQuery) (Detail, err
 			out.PrimaryPlays, out.FeaturedPlays = counts.PrimaryPlays, counts.Plays-counts.PrimaryPlays
 		}
 		if counts.Plays != 0 {
+			if query.IncludeDays {
+				out.Days, err = d.days(ctx, q, query.InstanceTimezone)
+				if err != nil {
+					return err
+				}
+			}
 			if err := d.loadPlayback(catalog, &out, counts); err != nil {
 				return err
 			}
@@ -152,6 +162,37 @@ func (r *Repository) Detail(ctx context.Context, query DetailQuery) (Detail, err
 		return Detail{}, fmt.Errorf("read %s detail: %w", query.Kind, err)
 	}
 	return out, nil
+}
+
+func (d detailSelection) days(ctx context.Context, q *storedb.Queries, instanceTimezone *time.Location) ([]stats.DailyListening, error) {
+	settings, err := q.GetUserSettings(ctx, d.userID)
+	if err != nil {
+		return nil, err
+	}
+	loc, err := listeningTimezone(settings.Timezone.String, instanceTimezone)
+	if err != nil {
+		return nil, err
+	}
+	totals := make(map[stats.Day]stats.Counts)
+	args := storedb.GetStatsDetailCountsParams{
+		UserID: d.userID, Kind: d.kind, ItemID: d.itemID, FirstMS: d.firstMS, LastMS: d.lastMS,
+		FirstTrackID: d.firstTrack, LastTrackID: d.lastTrack,
+	}
+	err = q.StreamStatsDetailListens(ctx, args, func(playedAtMS, durationMS int64) {
+		day := stats.LocalDay(time.UnixMilli(playedAtMS), loc)
+		counts := totals[day]
+		counts.Plays++
+		counts.DurationMS += durationMS
+		totals[day] = counts
+	})
+	if err != nil {
+		return nil, err
+	}
+	days := make([]stats.DailyListening, 0, len(totals))
+	for _, day := range slices.Sorted(maps.Keys(totals)) {
+		days = append(days, stats.DailyListening{Day: day, Counts: totals[day]})
+	}
+	return days, nil
 }
 
 func (d detailSelection) groups(c *catalogReader, kind ItemKind, limit int) ([]RankedItem, error) {
