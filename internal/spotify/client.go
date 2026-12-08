@@ -91,6 +91,7 @@ func NewClient(queue *Queue, store CredentialsStore, config OAuthConfig) *Client
 				"user-read-email",
 				"user-read-recently-played",
 				"user-modify-playback-state",
+				"playlist-read-private",
 				"playlist-modify-private",
 				"playlist-modify-public",
 			},

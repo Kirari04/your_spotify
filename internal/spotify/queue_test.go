@@ -192,6 +192,36 @@ func TestQueueGivesUpShort429WithoutPersistingBlock(t *testing.T) {
 	})
 }
 
+func TestQueueDoesNotReplayWriteAndStillHonorsRetryAfter(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		store := &requestMemory{}
+		q := testQueue(t, store, func(req *http.Request) (*http.Response, error) {
+			if req.Method == http.MethodPost {
+				res := jsonResponse(429, "{}")
+				res.Header.Set("Retry-After", "3")
+				return res, nil
+			}
+			return jsonResponse(200, "{}"), nil
+		}, DefaultMinDelay)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, apiBase+"/me/playlists", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = q.do(req, RequestOptions{NoRetry429: true}, false)
+		limit, ok := errors.AsType[*RateLimitedError](err)
+		if !ok || !limit.Until.Equal(start.Add(3*time.Second)) || len(store.events) != 1 || !store.events[0].Limit.GaveUp {
+			t.Fatalf("write attempts = %v, error = %v", store.events, err)
+		}
+		if err := queueGet(t.Context(), q, "/me/playlists", RequestOptions{}); err != nil || len(store.events) != 2 {
+			t.Fatalf("read attempts = %v, error = %v", store.events, err)
+		}
+		if sent := store.events[1].SentAt.Sub(start); sent != 5*time.Second {
+			t.Fatalf("read was sent after %v, want 5s", sent)
+		}
+	})
+}
+
 func TestQueueBudgetIncludesEveryAttemptAndOnlyPausesBackground(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		hour := time.Now().UTC().Truncate(time.Hour)

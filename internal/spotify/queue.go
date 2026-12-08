@@ -39,6 +39,8 @@ type RequestOptions struct {
 	Priority Priority
 	// Slowdown is the optional delay applied before each background job API call.
 	Slowdown time.Duration
+	// NoRetry429 returns the first rate-limit response to the caller.
+	NoRetry429 bool
 }
 
 type HTTPError struct {
@@ -337,13 +339,15 @@ func (q *Queue) handle429(item *queuedRequest, event *RequestEvent, header strin
 		event.Outcome = OutcomeBan
 	default:
 		event.Outcome = OutcomeRetried429
-		event.Limit.GaveUp = item.retries >= max429Retries
-		if !event.Limit.GaveUp {
-			item.retries++
+		retry := !item.opts.NoRetry429 && item.retries < max429Retries
+		event.Limit.GaveUp = !retry
+		if retry || item.opts.NoRetry429 {
 			q.nextSend = q.nextSend.Add(retryDelay)
 		}
-		// The retry delay belongs to this request only when its retries run out.
-		return now.Add(retryDelay).UTC(), !event.Limit.GaveUp
+		if retry {
+			item.retries++
+		}
+		return now.Add(retryDelay).UTC(), retry
 	}
 
 	block := Block{Until: now.Add(retryDelay).UTC(), Kind: event.Outcome}

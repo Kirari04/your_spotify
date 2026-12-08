@@ -1,0 +1,64 @@
+syntax = "proto3";
+
+package yourspotify.v1;
+
+option go_package = "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1";
+
+service PlaybackService {
+  rpc PlayTracks(PlayTracksRequest) returns (PlayTracksResponse);
+  rpc ListPlaylists(ListPlaylistsRequest) returns (ListPlaylistsResponse);
+  rpc CreatePlaylist(CreatePlaylistRequest) returns (CreatePlaylistResponse);
+  rpc AddTracksToPlaylist(AddTracksToPlaylistRequest) returns (AddTracksToPlaylistResponse);
+}
+
+message PlayTracksRequest {
+  // Spotify track IDs to play in the supplied order, up to 100.
+  repeated string track_ids = 1;
+}
+
+message PlayTracksResponse {}
+
+message Playlist {
+  string id = 1;
+  string name = 2;
+  string spotify_url = 3;
+  optional bool public = 4;
+}
+
+message ListPlaylistsRequest {
+  uint32 offset = 1;
+}
+
+message ListPlaylistsResponse {
+  repeated Playlist playlists = 1;
+  // A page may contain no owned playlists and still have a next offset.
+  optional uint32 next_offset = 2;
+}
+
+message CreatePlaylistRequest {
+  string name = 1;
+  // Defaults to true.
+  optional bool public = 2;
+}
+
+message CreatePlaylistResponse {
+  Playlist playlist = 1;
+}
+
+message AddTracksToPlaylistRequest {
+  string playlist_id = 1;
+  // Spotify track IDs to append in the supplied order, up to 10000.
+  repeated string track_ids = 2;
+}
+
+message AddTracksToPlaylistResponse {
+  uint32 added_count = 1;
+}
+
+// Error detail for an interrupted append.
+message PlaylistAppendProgress {
+  // Length of the input prefix Spotify confirmed.
+  uint32 added_count = 1;
+  // Spotify may have accepted the following batch. Inspect the playlist before resuming.
+  bool outcome_uncertain = 2;
+}

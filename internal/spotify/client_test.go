@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -77,8 +78,10 @@ func TestOAuthExchangeAndProfileUseQueue(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		scopes := strings.Fields(parsed.Query().Get("scope"))
 		if parsed.Host != "accounts.spotify.com" || parsed.Query().Get("state") != state ||
-			len(state) < 32 || !strings.Contains(parsed.Query().Get("scope"), "user-read-recently-played") {
+			len(state) < 32 || !slices.Contains(scopes, "user-read-recently-played") ||
+			!slices.Contains(scopes, "playlist-read-private") {
 			t.Fatalf("authorization URL = %s", authorize)
 		}
 		if _, err := client.ExchangeCode(t.Context(), "fake-code", "wrong", state); !errors.Is(err, ErrInvalidState) || len(store.events) != 0 {
