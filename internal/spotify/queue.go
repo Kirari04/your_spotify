@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,6 +48,27 @@ type RequestOptions struct {
 
 type HTTPError struct {
 	StatusCode int
+	// Reason is a documented Spotify error reason such as PREMIUM_REQUIRED, or empty.
+	Reason string
+}
+
+var errorReasonPattern = regexp.MustCompile(`^[A-Z][A-Z_]{0,63}$`)
+
+// errorReason keeps only a well-formed reason code, so provider messages and
+// user data never reach callers.
+func errorReason(body io.Reader) string {
+	var response struct {
+		Error struct {
+			Reason string `json:"reason"`
+		} `json:"error"`
+	}
+	if json.NewDecoder(io.LimitReader(body, limitLogBodyMax*8)).Decode(&response) != nil {
+		return ""
+	}
+	if errorReasonPattern.MatchString(response.Error.Reason) {
+		return response.Error.Reason
+	}
+	return ""
 }
 
 func (e *HTTPError) Error() string {

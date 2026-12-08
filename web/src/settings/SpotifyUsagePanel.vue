@@ -47,6 +47,7 @@ const sources = new Map([
   ["catalog", "Catalog enrichment"],
   ["albums", "Album details"],
   ["auth", "Spotify sign-in"],
+  ["player", "In-app player"],
   ["other", "Other"],
 ]);
 const sourceLabel = (source: string) => sources.get(source) ?? source;

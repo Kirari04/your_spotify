@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { mdiDotsVertical, mdiPlay, mdiPlaylistPlus } from "@mdi/js";
+import {
+  mdiDotsVertical,
+  mdiPlay,
+  mdiPlaylistPlay,
+  mdiPlaylistPlus,
+} from "@mdi/js";
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -37,6 +42,12 @@ const trigger = ref<HTMLButtonElement>();
           :disabled="playing"
           @select="emit('action', 'play', trigger)">
           <Icon :path="mdiPlay" :size="18" /> Play
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          class="menu-item"
+          :disabled="playing"
+          @select="emit('action', 'queue', trigger)">
+          <Icon :path="mdiPlaylistPlay" :size="18" /> Add to queue
         </DropdownMenuItem>
         <DropdownMenuItem
           class="menu-item"

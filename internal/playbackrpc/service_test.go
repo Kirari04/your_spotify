@@ -41,8 +41,12 @@ func (fixtureStore) ReadBudget(context.Context, time.Time, time.Time) (int, []sp
 }
 
 func (s fixtureStore) RecordRequest(_ context.Context, event spotify.RequestEvent) error {
-	if event.Source != spotify.SourceOther {
-		s.t.Errorf("request source = %q", event.Source)
+	want := spotify.SourceOther
+	if strings.HasPrefix(event.Endpoint, "/me/player") {
+		want = spotify.SourcePlayer
+	}
+	if event.Source != want {
+		s.t.Errorf("request source for %s = %q", event.Endpoint, event.Source)
 	}
 	return nil
 }

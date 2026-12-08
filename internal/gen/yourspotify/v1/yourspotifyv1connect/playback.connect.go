@@ -35,6 +35,14 @@ const (
 	// PlaybackServiceAddTracksToPlaylistProcedure is the procedure name of the PlaybackService's
 	// AddTracksToPlaylist RPC.
 	PlaybackServiceAddTracksToPlaylistProcedure = "/yourspotify.v1.PlaybackService/AddTracksToPlaylist"
+	// PlaybackServiceGetPlayerProcedure is the procedure name of the PlaybackService's GetPlayer RPC.
+	PlaybackServiceGetPlayerProcedure = "/yourspotify.v1.PlaybackService/GetPlayer"
+	// PlaybackServiceControlPlayerProcedure is the procedure name of the PlaybackService's
+	// ControlPlayer RPC.
+	PlaybackServiceControlPlayerProcedure = "/yourspotify.v1.PlaybackService/ControlPlayer"
+	// PlaybackServiceQueueTracksProcedure is the procedure name of the PlaybackService's QueueTracks
+	// RPC.
+	PlaybackServiceQueueTracksProcedure = "/yourspotify.v1.PlaybackService/QueueTracks"
 )
 
 var (
@@ -66,6 +74,27 @@ var (
 			Procedure:  PlaybackServiceAddTracksToPlaylistProcedure,
 		}
 	})
+	playbackServiceGetPlayerSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_yourspotify_v1_playback_proto.Services().ByName("PlaybackService").Methods().ByName("GetPlayer"),
+			Procedure:  PlaybackServiceGetPlayerProcedure,
+		}
+	})
+	playbackServiceControlPlayerSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_yourspotify_v1_playback_proto.Services().ByName("PlaybackService").Methods().ByName("ControlPlayer"),
+			Procedure:  PlaybackServiceControlPlayerProcedure,
+		}
+	})
+	playbackServiceQueueTracksSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_yourspotify_v1_playback_proto.Services().ByName("PlaybackService").Methods().ByName("QueueTracks"),
+			Procedure:  PlaybackServiceQueueTracksProcedure,
+		}
+	})
 )
 
 // PlaybackServiceClient is a client for the yourspotify.v1.PlaybackService service.
@@ -74,6 +103,12 @@ type PlaybackServiceClient interface {
 	ListPlaylists(context.Context, *v1.ListPlaylistsRequest) (*v1.ListPlaylistsResponse, error)
 	CreatePlaylist(context.Context, *v1.CreatePlaylistRequest) (*v1.CreatePlaylistResponse, error)
 	AddTracksToPlaylist(context.Context, *v1.AddTracksToPlaylistRequest) (*v1.AddTracksToPlaylistResponse, error)
+	// GetPlayer reads the signed-in user's Spotify Connect playback.
+	GetPlayer(context.Context, *v1.GetPlayerRequest) (*v1.GetPlayerResponse, error)
+	// ControlPlayer sends one command to the active Spotify Connect device.
+	ControlPlayer(context.Context, *v1.ControlPlayerRequest) (*v1.ControlPlayerResponse, error)
+	// QueueTracks appends tracks to the Spotify playback queue in order.
+	QueueTracks(context.Context, *v1.QueueTracksRequest) (*v1.QueueTracksResponse, error)
 }
 
 // NewPlaybackServiceClient constructs a client for the yourspotify.v1.PlaybackService service.
@@ -88,6 +123,12 @@ type PlaybackServiceHandler interface {
 	ListPlaylists(context.Context, *v1.ListPlaylistsRequest) (*v1.ListPlaylistsResponse, error)
 	CreatePlaylist(context.Context, *v1.CreatePlaylistRequest) (*v1.CreatePlaylistResponse, error)
 	AddTracksToPlaylist(context.Context, *v1.AddTracksToPlaylistRequest) (*v1.AddTracksToPlaylistResponse, error)
+	// GetPlayer reads the signed-in user's Spotify Connect playback.
+	GetPlayer(context.Context, *v1.GetPlayerRequest) (*v1.GetPlayerResponse, error)
+	// ControlPlayer sends one command to the active Spotify Connect device.
+	ControlPlayer(context.Context, *v1.ControlPlayerRequest) (*v1.ControlPlayerResponse, error)
+	// QueueTracks appends tracks to the Spotify playback queue in order.
+	QueueTracks(context.Context, *v1.QueueTracksRequest) (*v1.QueueTracksResponse, error)
 }
 
 // RegisterPlaybackServiceHandler registers svc as the yourspotify.v1.PlaybackService implementation
@@ -99,6 +140,9 @@ func RegisterPlaybackServiceHandler(server *connect.Server, svc PlaybackServiceH
 		connect.Method{Spec: playbackServiceListPlaylistsSpec(), Handler: adapter.listPlaylists},
 		connect.Method{Spec: playbackServiceCreatePlaylistSpec(), Handler: adapter.createPlaylist},
 		connect.Method{Spec: playbackServiceAddTracksToPlaylistSpec(), Handler: adapter.addTracksToPlaylist},
+		connect.Method{Spec: playbackServiceGetPlayerSpec(), Handler: adapter.getPlayer},
+		connect.Method{Spec: playbackServiceControlPlayerSpec(), Handler: adapter.controlPlayer},
+		connect.Method{Spec: playbackServiceQueueTracksSpec(), Handler: adapter.queueTracks},
 	)
 }
 
@@ -119,6 +163,18 @@ func (UnimplementedPlaybackServiceHandler) CreatePlaylist(context.Context, *v1.C
 
 func (UnimplementedPlaybackServiceHandler) AddTracksToPlaylist(context.Context, *v1.AddTracksToPlaylistRequest) (*v1.AddTracksToPlaylistResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.PlaybackService.AddTracksToPlaylist is not implemented")
+}
+
+func (UnimplementedPlaybackServiceHandler) GetPlayer(context.Context, *v1.GetPlayerRequest) (*v1.GetPlayerResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.PlaybackService.GetPlayer is not implemented")
+}
+
+func (UnimplementedPlaybackServiceHandler) ControlPlayer(context.Context, *v1.ControlPlayerRequest) (*v1.ControlPlayerResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.PlaybackService.ControlPlayer is not implemented")
+}
+
+func (UnimplementedPlaybackServiceHandler) QueueTracks(context.Context, *v1.QueueTracksRequest) (*v1.QueueTracksResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.PlaybackService.QueueTracks is not implemented")
 }
 
 type playbackServiceClient struct {
@@ -152,6 +208,30 @@ func (c *playbackServiceClient) CreatePlaylist(ctx context.Context, req *v1.Crea
 func (c *playbackServiceClient) AddTracksToPlaylist(ctx context.Context, req *v1.AddTracksToPlaylistRequest) (*v1.AddTracksToPlaylistResponse, error) {
 	var res v1.AddTracksToPlaylistResponse
 	if err := c.client.CallUnary(ctx, playbackServiceAddTracksToPlaylistSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *playbackServiceClient) GetPlayer(ctx context.Context, req *v1.GetPlayerRequest) (*v1.GetPlayerResponse, error) {
+	var res v1.GetPlayerResponse
+	if err := c.client.CallUnary(ctx, playbackServiceGetPlayerSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *playbackServiceClient) ControlPlayer(ctx context.Context, req *v1.ControlPlayerRequest) (*v1.ControlPlayerResponse, error) {
+	var res v1.ControlPlayerResponse
+	if err := c.client.CallUnary(ctx, playbackServiceControlPlayerSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *playbackServiceClient) QueueTracks(ctx context.Context, req *v1.QueueTracksRequest) (*v1.QueueTracksResponse, error) {
+	var res v1.QueueTracksResponse
+	if err := c.client.CallUnary(ctx, playbackServiceQueueTracksSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -201,6 +281,42 @@ func (h playbackServiceHandler) addTracksToPlaylist(ctx context.Context, _ conne
 		return err
 	}
 	res, err := h.svc.AddTracksToPlaylist(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h playbackServiceHandler) getPlayer(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetPlayerRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetPlayer(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h playbackServiceHandler) controlPlayer(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ControlPlayerRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ControlPlayer(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h playbackServiceHandler) queueTracks(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.QueueTracksRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.QueueTracks(ctx, &req)
 	if err != nil {
 		return err
 	}

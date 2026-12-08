@@ -103,7 +103,7 @@ func TestSpotifyUsageUsesPersistedWindowAndLatestEvents(t *testing.T) {
 	if res.LastDay.Requests != 10 || res.LastDay.PreviousRequests != 29 || res.LastFullHour.RateLimited != 3 || res.LastWeek.Requests != 39 {
 		t.Fatalf("rolling windows: %v %v %v", res.LastFullHour, res.LastDay, res.LastWeek)
 	}
-	if res.Budget.Used != 30 || res.Budget.Background != 26 || res.Sources[6].Requests != 9 {
+	if res.Budget.Used != 30 || res.Budget.Background != 26 || res.Sources[len(res.Sources)-1].Requests != 9 {
 		t.Fatalf("budget or sources: %v %v", res.Budget, res.Sources)
 	}
 	if res.Block == nil || res.Block.Kind != "ban" || len(res.Limits) != 50 || !res.Limits[0].StartedAt.AsTime().Equal(now) {

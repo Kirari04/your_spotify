@@ -1,0 +1,280 @@
+package playbackrpc
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connectproto"
+	"github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1"
+)
+
+const fixturePlayback = `{
+	"device": {"id": "device-secret", "is_active": true, "is_restricted": false, "name": "Kitchen", "type": "Speaker", "volume_percent": 35, "supports_volume": true},
+	"repeat_state": "context", "shuffle_state": true, "progress_ms": 61000, "is_playing": true,
+	"currently_playing_type": "track",
+	"actions": {"disallows": {"resuming": true, "skipping_prev": true}},
+	"item": {
+		"type": "track", "id": "4uLU6hMCjMI75M1A2tKUQC", "name": "Fixture Song", "duration_ms": 200000,
+		"artists": [{"id": "0000000000000000000001", "name": "First"}, {"id": "bad", "name": "Second"}],
+		"album": {"id": "0000000000000000000002", "name": "Fixture Album", "images": [
+			{"url": "https://i.scdn.co/image/large", "width": 640, "height": 640},
+			{"url": "https://i.scdn.co/image/medium", "width": 300, "height": 300},
+			{"url": "https://i.scdn.co/image/small", "width": 64, "height": 64}
+		]}
+	}
+}`
+
+func TestGetPlayerMapsTrackPlayback(t *testing.T) {
+	s := fixtureService(t, func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet || req.URL.Path != "/v1/me/player" || req.URL.Query().Get("additional_types") != "episode" {
+			t.Errorf("unexpected request %s %s", req.Method, req.URL)
+		}
+		return fixtureResponse(200, fixturePlayback), nil
+	})
+	res, err := s.GetPlayer(t.Context(), &yourspotifyv1.GetPlayerRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := res.GetState()
+	device, item := state.GetDevice(), state.GetItem()
+	if device.GetName() != "Kitchen" || device.GetVolumePercent() != 35 || !device.GetSupportsVolume() || device.GetRestricted() {
+		t.Errorf("device = %v", device)
+	}
+	if !state.Playing || state.ProgressMs != 61000 || !state.Shuffle || state.Repeat != yourspotifyv1.RepeatMode_REPEAT_MODE_CONTEXT {
+		t.Errorf("state = %v", state)
+	}
+	if !state.Disallows.Resuming || !state.Disallows.SkippingPrev || state.Disallows.Pausing || state.Disallows.SkippingNext {
+		t.Errorf("disallows = %v", state.Disallows)
+	}
+	if item.Kind != yourspotifyv1.PlayerItemKind_PLAYER_ITEM_KIND_TRACK || item.Id != "4uLU6hMCjMI75M1A2tKUQC" ||
+		item.DurationMs != 200000 || item.AlbumId != "0000000000000000000002" || item.AlbumName != "Fixture Album" ||
+		item.CoverUrl != "https://i.scdn.co/image/medium" || item.SpotifyUrl != "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC" {
+		t.Errorf("item = %v", item)
+	}
+	if len(item.Artists) != 2 || item.Artists[0].Id != "0000000000000000000001" || item.Artists[1].Id != "" || item.Artists[1].Name != "Second" {
+		t.Errorf("artists = %v", item.Artists)
+	}
+}
+
+func TestGetPlayerMapsEpisodesAdsAndIdleAccounts(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		status     int
+		check      func(*yourspotifyv1.PlayerState) bool
+	}{
+		{"no active device", "", 204, func(state *yourspotifyv1.PlayerState) bool { return state == nil }},
+		{"episode", `{"device":{"name":"Phone","type":"Smartphone","volume_percent":null},"is_playing":false,"progress_ms":999999,
+			"currently_playing_type":"episode","item":{"type":"episode","id":"0000000000000000000003","name":"Episode","duration_ms":5000,
+			"images":[],"show":{"name":"Show","images":[{"url":"http://insecure.test/x","width":640},{"url":"https://i.scdn.co/image/show","width":64}]}}}`,
+			200, func(state *yourspotifyv1.PlayerState) bool {
+				item := state.GetItem()
+				return state.Device.VolumePercent == nil && state.ProgressMs == 5000 && !state.Playing &&
+					item.Kind == yourspotifyv1.PlayerItemKind_PLAYER_ITEM_KIND_EPISODE && item.AlbumName == "Show" &&
+					item.CoverUrl == "https://i.scdn.co/image/show" && item.SpotifyUrl == "https://open.spotify.com/episode/0000000000000000000003"
+			}},
+		{"ad", `{"device":{"name":"Phone","type":"Smartphone","is_restricted":true},"is_playing":true,"currently_playing_type":"ad","item":null}`,
+			200, func(state *yourspotifyv1.PlayerState) bool {
+				return state.Device.Restricted && state.GetItem().GetKind() == yourspotifyv1.PlayerItemKind_PLAYER_ITEM_KIND_AD
+			}},
+		{"local file", `{"device":{"name":"Desk"},"currently_playing_type":"track","item":{"type":"track","id":null,"is_local":true,"name":"Demo","artists":[{"id":null,"name":"Me"}],"album":{"name":"Local","images":[]}}}`,
+			200, func(state *yourspotifyv1.PlayerState) bool {
+				item := state.GetItem()
+				return item.Id == "" && item.SpotifyUrl == "" && item.Name == "Demo" && item.Artists[0].Name == "Me"
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := fixtureService(t, func(*http.Request) (*http.Response, error) {
+				return fixtureResponse(tc.status, tc.body), nil
+			})
+			res, err := s.GetPlayer(t.Context(), &yourspotifyv1.GetPlayerRequest{})
+			if err != nil || !tc.check(res.GetState()) {
+				t.Fatalf("player = %v, %v", res, err)
+			}
+		})
+	}
+}
+
+func TestGetPlayerSharesRecentReadsAndForgetsThemAfterCommands(t *testing.T) {
+	var reads, commands atomic.Int32
+	s := fixtureService(t, func(req *http.Request) (*http.Response, error) {
+		if req.Method == http.MethodGet {
+			reads.Add(1)
+			return fixtureResponse(200, fixturePlayback), nil
+		}
+		commands.Add(1)
+		return fixtureResponse(204, ""), nil
+	})
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+
+	first, err := s.GetPlayer(t.Context(), &yourspotifyv1.GetPlayerRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(1500 * time.Millisecond)
+	second, err := s.GetPlayer(t.Context(), &yourspotifyv1.GetPlayerRequest{})
+	if err != nil || reads.Load() != 1 {
+		t.Fatalf("second read = %v, %v after %d requests", second, err, reads.Load())
+	}
+	if first.State.ProgressMs != 61000 || second.State.ProgressMs != 62500 || !second.State.ObservedAt.AsTime().Equal(now) {
+		t.Fatalf("cached progress = %d then %d", first.State.ProgressMs, second.State.ProgressMs)
+	}
+
+	if _, err := s.ControlPlayer(t.Context(), &yourspotifyv1.ControlPlayerRequest{
+		Command: &yourspotifyv1.ControlPlayerRequest_Pause{Pause: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetPlayer(t.Context(), &yourspotifyv1.GetPlayerRequest{}); err != nil || reads.Load() != 2 || commands.Load() != 1 {
+		t.Fatalf("read after command: %v with %d reads", err, reads.Load())
+	}
+	now = now.Add(playerCacheTTL)
+	if _, err := s.GetPlayer(t.Context(), &yourspotifyv1.GetPlayerRequest{}); err != nil || reads.Load() != 3 {
+		t.Fatalf("expired read: %v with %d reads", err, reads.Load())
+	}
+}
+
+func TestControlPlayerSendsDocumentedCommands(t *testing.T) {
+	for _, tc := range []struct {
+		command *yourspotifyv1.ControlPlayerRequest
+		want    string
+	}{
+		{&yourspotifyv1.ControlPlayerRequest{Command: &yourspotifyv1.ControlPlayerRequest_Pause{Pause: true}}, "PUT /v1/me/player/pause"},
+		{&yourspotifyv1.ControlPlayerRequest{Command: &yourspotifyv1.ControlPlayerRequest_Resume{Resume: true}}, "PUT /v1/me/player/play"},
+		{&yourspotifyv1.ControlPlayerRequest{Command: &yourspotifyv1.ControlPlayerRequest_Next{Next: true}}, "POST /v1/me/player/next"},
+		{&yourspotifyv1.ControlPlayerRequest{Command: &yourspotifyv1.ControlPlayerRequest_Previous{Previous: true}}, "POST /v1/me/player/previous"},
+		{&yourspotifyv1.ControlPlayerRequest{Command: &yourspotifyv1.ControlPlayerRequest_SeekPositionMs{SeekPositionMs: 90500}}, "PUT /v1/me/player/seek?position_ms=90500"},
+		{&yourspotifyv1.ControlPlayerRequest{Command: &yourspotifyv1.ControlPlayerRequest_Shuffle{Shuffle: false}}, "PUT /v1/me/player/shuffle?state=false"},
+		{&yourspotifyv1.ControlPlayerRequest{Command: &yourspotifyv1.ControlPlayerRequest_Repeat{Repeat: yourspotifyv1.RepeatMode_REPEAT_MODE_TRACK}}, "PUT /v1/me/player/repeat?state=track"},
+		{&yourspotifyv1.ControlPlayerRequest{Command: &yourspotifyv1.ControlPlayerRequest_VolumePercent{VolumePercent: 0}}, "PUT /v1/me/player/volume?volume_percent=0"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			var got []string
+			s := fixtureService(t, func(req *http.Request) (*http.Response, error) {
+				got = append(got, req.Method+" "+req.URL.RequestURI())
+				return fixtureResponse(204, ""), nil
+			})
+			if _, err := s.ControlPlayer(t.Context(), tc.command); err != nil || !slices.Equal(got, []string{tc.want}) {
+				t.Fatalf("requests = %v, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestInvalidPlayerCommandsAreUnsent(t *testing.T) {
+	s := New(nil, func(context.Context) (string, error) { return fixtureOwner, nil })
+	for _, request := range []*yourspotifyv1.ControlPlayerRequest{
+		{},
+		{Command: &yourspotifyv1.ControlPlayerRequest_VolumePercent{VolumePercent: 101}},
+		{Command: &yourspotifyv1.ControlPlayerRequest_Repeat{}},
+	} {
+		if _, err := s.ControlPlayer(t.Context(), request); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("%v: %v", request, err)
+		}
+	}
+	for _, ids := range [][]string{nil, fixtureTracks(maxQueueTracks + 1), {"spotify:track:invalid"}} {
+		if _, err := s.QueueTracks(t.Context(), &yourspotifyv1.QueueTracksRequest{TrackIds: ids}); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("queue %d tracks: %v", len(ids), err)
+		}
+	}
+	noSession := New(nil, func(context.Context) (string, error) { return "", nil })
+	if _, err := noSession.GetPlayer(t.Context(), &yourspotifyv1.GetPlayerRequest{}); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("no session error = %v", err)
+	}
+}
+
+func TestPlayerFailuresExplainSpotifyReasons(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		status     int
+		read       bool
+		want       connect.Code
+		message    string
+	}{
+		{"premium", `{"error":{"status":403,"message":"fixture-secret","reason":"PREMIUM_REQUIRED"}}`, 403, false, connect.CodePermissionDenied, "Premium"},
+		{"restricted device", `{"error":{"reason":"DEVICE_NOT_CONTROLLABLE","message":"fixture-secret"}}`, 403, false, connect.CodeFailedPrecondition, "remote control"},
+		{"no previous track", `{"error":{"reason":"NO_PREV_TRACK"}}`, 403, false, connect.CodeFailedPrecondition, "does not allow"},
+		{"unsafe reason", `{"error":{"reason":"fixture-secret <b>"}}`, 403, false, connect.CodePermissionDenied, "Premium account"},
+		{"no device", `{"error":{"reason":"NO_ACTIVE_DEVICE"}}`, 404, false, connect.CodeFailedPrecondition, "start playing"},
+		{"missing scope", `{"error":{"status":401,"message":"Permissions missing"}}`, 401, true, connect.CodeUnauthenticated, "Reconnect Spotify"},
+		{"denied read", `{"error":{"message":"fixture-secret"}}`, 403, true, connect.CodePermissionDenied, "Reconnect Spotify"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := fixtureService(t, func(*http.Request) (*http.Response, error) {
+				return fixtureResponse(tc.status, tc.body), nil
+			})
+			var err error
+			if tc.read {
+				_, err = s.GetPlayer(t.Context(), &yourspotifyv1.GetPlayerRequest{})
+			} else {
+				_, err = s.ControlPlayer(t.Context(), &yourspotifyv1.ControlPlayerRequest{
+					Command: &yourspotifyv1.ControlPlayerRequest_Previous{Previous: true},
+				})
+			}
+			rpcErr, ok := errors.AsType[*connect.Error](err)
+			if !ok || rpcErr.Code() != tc.want || !strings.Contains(rpcErr.Message(), tc.message) || strings.Contains(rpcErr.Message(), "fixture-secret") {
+				t.Fatalf("error = %v", err)
+			}
+		})
+	}
+}
+
+func TestPlayerRateLimitIncludesRetryTime(t *testing.T) {
+	s := fixtureService(t, func(*http.Request) (*http.Response, error) {
+		res := fixtureResponse(429, "")
+		res.Header.Set("Retry-After", "7")
+		return res, nil
+	})
+	before := time.Now()
+	_, err := s.GetPlayer(t.Context(), &yourspotifyv1.GetPlayerRequest{})
+	rpcErr, ok := errors.AsType[*connect.Error](err)
+	if !ok || rpcErr.Code() != connect.CodeResourceExhausted || len(rpcErr.Details()) != 1 {
+		t.Fatalf("error = %v", err)
+	}
+	detail, err := connectproto.UnmarshalErrorDetail(rpcErr.Details()[0])
+	retry, ok := detail.(*yourspotifyv1.SpotifyRetryAfter)
+	if err != nil || !ok || retry.Until.AsTime().Before(before.Add(6*time.Second)) {
+		t.Fatalf("retry detail = %v, %v", detail, err)
+	}
+}
+
+func TestQueueTracksKeepsOrderAndReportsConfirmedPrefix(t *testing.T) {
+	ids := fixtureTracks(3)
+	var uris []string
+	s := fixtureService(t, func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodPost || req.URL.Path != "/v1/me/player/queue" {
+			t.Errorf("unexpected request %s %s", req.Method, req.URL)
+		}
+		uris = append(uris, req.URL.Query().Get("uri"))
+		if len(uris) == 3 {
+			return fixtureResponse(502, `{"error":{"message":"fixture-secret"}}`), nil
+		}
+		return fixtureResponse(204, ""), nil
+	})
+	_, err := s.QueueTracks(t.Context(), &yourspotifyv1.QueueTracksRequest{TrackIds: ids})
+	if !slices.Equal(uris, []string{"spotify:track:" + ids[0], "spotify:track:" + ids[1], "spotify:track:" + ids[2]}) {
+		t.Fatalf("queued URIs = %v", uris)
+	}
+	rpcErr, ok := errors.AsType[*connect.Error](err)
+	if !ok || rpcErr.Code() != connect.CodeUnavailable || !strings.Contains(rpcErr.Message(), "Spotify confirmed 2 queued tracks.") {
+		t.Fatalf("error = %v", err)
+	}
+	var progress *yourspotifyv1.QueueProgress
+	for _, raw := range rpcErr.Details() {
+		if detail, err := connectproto.UnmarshalErrorDetail(raw); err == nil {
+			if value, ok := detail.(*yourspotifyv1.QueueProgress); ok {
+				progress = value
+			}
+		}
+	}
+	if progress == nil || progress.QueuedCount != 2 || !progress.OutcomeUncertain {
+		t.Fatalf("progress = %v", progress)
+	}
+}

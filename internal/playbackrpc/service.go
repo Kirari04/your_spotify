@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"connectrpc.com/connect/v2"
@@ -34,11 +35,13 @@ var (
 type Service struct {
 	client       *spotify.Client
 	resolveOwner func(context.Context) (string, error)
+	players      playerCache
+	now          func() time.Time
 }
 
 // New uses a resolver that reads the Spotify ID of the authenticated session owner.
 func New(client *spotify.Client, resolveOwner func(context.Context) (string, error)) *Service {
-	return &Service{client: client, resolveOwner: resolveOwner}
+	return &Service{client: client, resolveOwner: resolveOwner, now: time.Now}
 }
 
 func (s *Service) owner(ctx context.Context) (string, error) {
@@ -61,7 +64,10 @@ func (s *Service) PlayTracks(ctx context.Context, req *yourspotifyv1.PlayTracksR
 	if err != nil {
 		return nil, err
 	}
-	dispatched, err := s.client.DoWithDispatch(ctx, owner, http.MethodPut, "/me/player/play", body, nil, writeOptions())
+	dispatched, err := s.client.DoWithDispatch(ctx, owner, http.MethodPut, "/me/player/play", body, nil, playerWriteOptions())
+	if dispatched {
+		s.players.forget(owner)
+	}
 	if err != nil {
 		return nil, providerError(ctx, playTracks, err, dispatched, 0)
 	}

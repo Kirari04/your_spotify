@@ -1,0 +1,127 @@
+import { create } from "@bufbuild/protobuf";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { describe, expect, it } from "vitest";
+
+import {
+  PlayerStateSchema,
+  RepeatMode,
+  SpotifyRetryAfterSchema,
+} from "../gen/yourspotify/v1/playback_pb";
+import {
+  failureDelayFor,
+  formatPosition,
+  nextRepeat,
+  optimistic,
+  pollDelay,
+  positionAt,
+  type PlayerSnapshot,
+} from "./playerState";
+
+function snapshot(
+  playing: boolean,
+  progressMs: number,
+  durationMs = 200_000,
+): PlayerSnapshot {
+  return {
+    receivedAt: 1_000,
+    state: create(PlayerStateSchema, {
+      playing,
+      progressMs,
+      item: { durationMs },
+      device: { name: "Desk", volumePercent: 40, supportsVolume: true },
+    }),
+  };
+}
+
+describe("player position", () => {
+  it("advances only while playing and stops at the track end", () => {
+    expect(positionAt(snapshot(true, 10_000), 4_000)).toBe(13_000);
+    expect(positionAt(snapshot(false, 10_000), 4_000)).toBe(10_000);
+    expect(positionAt(snapshot(true, 199_000), 9_000)).toBe(200_000);
+    expect(positionAt(undefined, 9_000)).toBe(0);
+  });
+
+  it("formats elapsed time like Spotify", () => {
+    expect(formatPosition(0)).toBe("0:00");
+    expect(formatPosition(61_999)).toBe("1:01");
+    expect(formatPosition(3_725_000)).toBe("1:02:05");
+  });
+});
+
+describe("player polling", () => {
+  it("polls sparsely and checks again right after the track ends", () => {
+    expect(pollDelay(undefined, 0)).toBe(30_000);
+    expect(pollDelay({ receivedAt: 0 }, 0)).toBe(30_000);
+    expect(pollDelay(snapshot(false, 10_000), 1_000)).toBe(15_000);
+    expect(pollDelay(snapshot(true, 10_000), 1_000)).toBe(10_000);
+    expect(pollDelay(snapshot(true, 196_000), 1_000)).toBe(5_200);
+    expect(pollDelay(snapshot(true, 200_000), 1_000)).toBe(2_000);
+  });
+
+  it("stops for missing access and waits out Spotify rate limits", () => {
+    for (const code of [
+      Code.Unauthenticated,
+      Code.PermissionDenied,
+      Code.Unimplemented,
+    ]) {
+      expect(failureDelayFor(new ConnectError("", code), 0)).toBe(false);
+    }
+    const limited = new ConnectError(
+      "Spotify is rate limiting requests.",
+      Code.ResourceExhausted,
+      undefined,
+      [
+        {
+          desc: SpotifyRetryAfterSchema,
+          value: { until: timestampFromDate(new Date(120_000)) },
+        },
+      ],
+    );
+    expect(failureDelayFor(limited, 10_000)).toBe(111_000);
+    expect(
+      failureDelayFor(new ConnectError("", Code.ResourceExhausted), 0),
+    ).toBe(30_000);
+    expect(failureDelayFor(new ConnectError("", Code.Unavailable), 0)).toBe(
+      60_000,
+    );
+  });
+});
+
+describe("optimistic player commands", () => {
+  it("freezes the position on pause and moves it on seek", () => {
+    const paused = optimistic(
+      snapshot(true, 10_000),
+      { case: "pause", value: true },
+      3_000,
+    );
+    expect(paused.state?.playing).toBe(false);
+    expect(paused.state?.progressMs).toBe(12_000);
+    expect(paused.receivedAt).toBe(3_000);
+
+    const seeked = optimistic(
+      snapshot(false, 10_000),
+      { case: "seekPositionMs", value: 90_000 },
+      3_000,
+    );
+    expect(positionAt(seeked, 9_000)).toBe(90_000);
+  });
+
+  it("updates toggles and volume, and leaves skips to Spotify", () => {
+    const base = snapshot(true, 0);
+    expect(
+      optimistic(base, { case: "shuffle", value: true }, 0).state?.shuffle,
+    ).toBe(true);
+    expect(
+      optimistic(base, { case: "volumePercent", value: 0 }, 0).state?.device
+        ?.volumePercent,
+    ).toBe(0);
+    expect(optimistic(base, { case: "next", value: true }, 5_000)).toBe(base);
+  });
+
+  it("cycles repeat through all, one and off", () => {
+    expect(nextRepeat(RepeatMode.OFF)).toBe(RepeatMode.CONTEXT);
+    expect(nextRepeat(RepeatMode.CONTEXT)).toBe(RepeatMode.TRACK);
+    expect(nextRepeat(RepeatMode.TRACK)).toBe(RepeatMode.OFF);
+  });
+});

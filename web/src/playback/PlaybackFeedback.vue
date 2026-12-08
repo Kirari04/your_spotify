@@ -9,7 +9,7 @@ import type { PlaybackActions } from "./actions";
 import PlaylistDialog from "./PlaylistDialog.vue";
 
 const props = defineProps<{ actions: PlaybackActions }>();
-const { notice, playlist, playing } = props.actions;
+const { notice, playlist, playing, pendingAction } = props.actions;
 const route = useRoute();
 </script>
 
@@ -32,7 +32,13 @@ const route = useRoute();
       <div
         class="playback-notice-text"
         :role="notice?.failed ? 'alert' : 'status'">
-        {{ notice ? notice.message : "Starting playback in Spotify…" }}
+        {{
+          notice
+            ? notice.message
+            : pendingAction === "queue"
+              ? "Adding to your Spotify queue…"
+              : "Starting playback in Spotify…"
+        }}
         <a
           v-if="notice?.reconnect"
           href="/oauth/spotify"
@@ -55,7 +61,8 @@ const route = useRoute();
 <style scoped>
 .playback-notice {
   position: fixed;
-  inset: auto 16px calc(76px + env(safe-area-inset-bottom)) auto;
+  inset: auto 16px
+    calc(76px + var(--player-offset, 0px) + env(safe-area-inset-bottom)) auto;
   z-index: 15;
   display: flex;
   align-items: center;
