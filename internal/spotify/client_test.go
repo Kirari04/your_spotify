@@ -81,7 +81,7 @@ func TestOAuthExchangeAndProfileUseQueue(t *testing.T) {
 		scopes := strings.Fields(parsed.Query().Get("scope"))
 		if parsed.Host != "accounts.spotify.com" || parsed.Query().Get("state") != state ||
 			len(state) < 32 || !slices.Contains(scopes, "user-read-recently-played") ||
-			!slices.Contains(scopes, "playlist-read-private") {
+			!slices.Contains(scopes, "playlist-read-private") || !slices.Contains(scopes, "user-read-playback-state") {
 			t.Fatalf("authorization URL = %s", authorize)
 		}
 		if _, err := client.ExchangeCode(t.Context(), "fake-code", "wrong", state); !errors.Is(err, ErrInvalidState) || len(store.events) != 0 {

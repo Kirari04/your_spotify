@@ -4,6 +4,8 @@ import { computed, watch } from "vue";
 import type { LocationQueryRaw } from "vue-router";
 
 import { spotifyUrl } from "../history/listens";
+import { isSpotifyTrack, type PlaybackActions } from "../playback/actions";
+import TrackActionMenu from "../playback/TrackActionMenu.vue";
 import { catalog, formatDuration } from "./model";
 import type { useStatistics } from "./queries";
 import QueryState from "./QueryState.vue";
@@ -15,6 +17,8 @@ const props = defineProps<{
   id: string;
   context: ReturnType<typeof useStatistics>;
   query: LocationQueryRaw;
+  // Owner-only track actions. Shared pages leave them out.
+  playback?: PlaybackActions;
 }>();
 const emit = defineEmits<{ refreshed: [] }>();
 const { itemLocation } = useStatisticsLinks();
@@ -51,7 +55,10 @@ watch(dataUpdatedAt, () => {
       <p v-if="!data?.complete" class="stats-message">
         Showing tracks available in the local catalog.
       </p>
-      <ol class="release-tracks" role="list">
+      <ol
+        class="release-tracks"
+        :class="{ 'release-tracks-actions': playback?.enabled.value }"
+        role="list">
         <li v-for="(track, index) in data?.tracks" :key="index">
           <span class="num" aria-hidden="true"
             >{{ track.disc > 1 ? `${track.disc}.` : ""
@@ -82,6 +89,16 @@ watch(dataUpdatedAt, () => {
           <span class="num">{{
             formatDuration(track.durationMs, context.locale.value)
           }}</span>
+          <template v-if="playback?.enabled.value">
+            <TrackActionMenu
+              v-if="isSpotifyTrack(track.id)"
+              :name="track.name || 'Unknown track'"
+              :playing="playback.playing.value"
+              @action="
+                (action, opener) => playback?.run(action, [track.id], opener)
+              " />
+            <span v-else aria-hidden="true"></span>
+          </template>
         </li>
       </ol>
     </QueryState>
@@ -102,6 +119,10 @@ watch(dataUpdatedAt, () => {
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
+}
+.release-tracks-actions li {
+  grid-template-columns: 2rem minmax(0, 1fr) auto 40px;
+  align-items: center;
 }
 .release-tracks small {
   display: block;

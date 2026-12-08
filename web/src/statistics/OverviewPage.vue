@@ -5,6 +5,9 @@ import { computed } from "vue";
 import PageHero from "../components/PageHero.vue";
 import { RankingMetric } from "../gen/yourspotify/v1/statistics_pb";
 import { dayOf } from "../history/period";
+import { isSpotifyTrack, usePlaybackActions } from "../playback/actions";
+import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
+import TrackActionMenu from "../playback/TrackActionMenu.vue";
 import ListeningHeatmap from "./ListeningHeatmap.vue";
 import {
   catalog,
@@ -26,6 +29,7 @@ import Timeline from "./Timeline.vue";
 const context = useStatistics("month", RankingMetric.LISTENS, true);
 const { locale, query, bounds, now, zone, weekStartsOn, shared } = context;
 const { topLocation, itemLocation } = useStatisticsLinks();
+const playback = usePlaybackActions(() => context.user.value);
 const [song, artist] = catalog;
 const overview = useOverview(context);
 const previous = useOverview(context, true);
@@ -180,7 +184,17 @@ const series = computed(() => {
             :query="query"
             :items="songs.data.value?.items ?? []"
             :catalog="song"
-            :locale="locale" />
+            :locale="locale">
+            <template v-if="playback.enabled.value" #actions="{ item }">
+              <TrackActionMenu
+                v-if="isSpotifyTrack(item.id)"
+                :name="item.name || 'Unknown track'"
+                :playing="playback.playing.value"
+                @action="
+                  (action, opener) => playback.run(action, [item.id], opener)
+                " />
+            </template>
+          </RankRows>
         </QueryState>
       </StatsSection>
       <StatsSection
@@ -220,5 +234,6 @@ const series = computed(() => {
         </QueryState>
       </StatsSection>
     </div>
+    <PlaybackFeedback :actions="playback" />
   </div>
 </template>

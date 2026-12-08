@@ -1,0 +1,444 @@
+import { create, toBinary } from "@bufbuild/protobuf";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { expect, test, type Page } from "@playwright/test";
+
+import {
+  QueueProgressSchema,
+  SpotifyRetryAfterSchema,
+} from "../src/gen/yourspotify/v1/playback_pb";
+
+const trackId = (index: number) => index.toString().padStart(22, "a");
+const songId = trackId(7);
+
+type Failure = { status: number; code: string; message: string };
+type Call = { method: string; request: Record<string, unknown> };
+
+function playerState(overrides: Record<string, unknown> = {}) {
+  return {
+    device: {
+      name: "Kitchen speaker",
+      type: "Speaker",
+      volumePercent: 40,
+      supportsVolume: true,
+    },
+    playing: true,
+    progressMs: 61_000,
+    item: {
+      kind: "PLAYER_ITEM_KIND_TRACK",
+      id: songId,
+      name: "Fixture Song",
+      artists: [{ id: trackId(8), name: "Fixture Artist" }],
+      albumName: "Fixture Album",
+      durationMs: 200_000,
+      spotifyUrl: `https://open.spotify.com/track/${songId}`,
+    },
+    shuffle: false,
+    repeat: "REPEAT_MODE_OFF",
+    disallows: {},
+    ...overrides,
+  };
+}
+
+async function fixture(
+  page: Page,
+  options: {
+    player?: Record<string, unknown> | null;
+    playerFailure?: Failure & { details?: unknown[] };
+    controlFailure?: Failure;
+    queueFailure?: Failure & { details?: unknown[] };
+  } = {},
+) {
+  const calls: Call[] = [];
+  let state = options.player === undefined ? playerState() : options.player;
+  const items = Array.from({ length: 3 }, (_, index) => ({
+    id: trackId(index + 1),
+    name: `Track ${index + 1}`,
+    total: { listens: "3" },
+  }));
+  await page.route("**/api/**", async (route) => {
+    const method = route.request().url().split("/").at(-1)!;
+    const request = (route.request().postDataJSON() ?? {}) as Record<
+      string,
+      unknown
+    >;
+    calls.push({ method, request });
+    switch (method) {
+      case "GetSession":
+        return route.fulfill({
+          json: {
+            user: {
+              id: "owner",
+              displayName: "Listener",
+              timezone: "UTC",
+              spotifyOauthAvailable: true,
+            },
+          },
+        });
+      case "GetPreferences":
+        return route.fulfill({ json: { preferences: {} } });
+      case "ListHistory":
+        return route.fulfill({
+          json: {
+            listens: items.map((item, index) => ({
+              id: String(index + 1),
+              trackId: item.id,
+              trackName: item.name,
+              playedAt: new Date().toISOString(),
+              durationMs: 180_000,
+            })),
+          },
+        });
+      case "GetTop":
+        return route.fulfill({ json: { items } });
+      case "GetItem":
+        return route.fulfill({
+          json: { item: { id: songId, name: "Fixture Song" } },
+        });
+      case "GetPlayer":
+        if (options.playerFailure) {
+          return route.fulfill({
+            status: options.playerFailure.status,
+            json: options.playerFailure,
+          });
+        }
+        return route.fulfill({ json: state ? { state } : {} });
+      case "ControlPlayer":
+        if (options.controlFailure) {
+          return route.fulfill({
+            status: options.controlFailure.status,
+            json: options.controlFailure,
+          });
+        }
+        if (state && "pause" in request) state = { ...state, playing: false };
+        if (state && "resume" in request) state = { ...state, playing: true };
+        return route.fulfill({ json: {} });
+      case "QueueTracks":
+        if (options.queueFailure) {
+          return route.fulfill({
+            status: options.queueFailure.status,
+            json: options.queueFailure,
+          });
+        }
+        return route.fulfill({
+          json: { queuedCount: (request.trackIds as string[]).length },
+        });
+      default:
+        return route.fulfill({ status: 501, json: { code: "unimplemented" } });
+    }
+  });
+  return (method: string) =>
+    calls.filter((call) => call.method === method).map((call) => call.request);
+}
+
+function detail(schema: typeof QueueProgressSchema, value: object): unknown;
+function detail(schema: typeof SpotifyRetryAfterSchema, value: object): unknown;
+function detail(
+  schema: typeof QueueProgressSchema | typeof SpotifyRetryAfterSchema,
+  value: object,
+) {
+  return {
+    type: schema.typeName,
+    value: Buffer.from(
+      // oxlint-disable-next-line typescript/no-explicit-any
+      toBinary(schema as any, create(schema as any, value)),
+    ).toString("base64"),
+  };
+}
+
+for (const colorScheme of ["dark", "light"] as const) {
+  test(`shows and controls the active Spotify playback in ${colorScheme} mode`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    const calls = await fixture(page);
+    await page.goto("/history");
+    const player = page.getByRole("region", { name: "Spotify player" });
+    await expect(player.getByText("Fixture Song")).toBeVisible();
+    await expect(player.getByText("Fixture Artist")).toBeVisible();
+    await expect(player.getByText("Kitchen speaker")).toBeVisible();
+    await expect(player.getByText("3:20")).toBeVisible();
+    await expect(player.getByText(/^1:0\d$/)).toBeVisible();
+    await expect(
+      player.getByRole("link", { name: "Open in Spotify" }),
+    ).toHaveAttribute("href", `https://open.spotify.com/track/${songId}`);
+    const background = await player.evaluate(
+      (element) => getComputedStyle(element).backgroundImage,
+    );
+    expect(background).toContain("gradient");
+
+    await player.getByRole("button", { name: "Pause", exact: true }).click();
+    await expect(
+      player.getByRole("button", { name: "Play", exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(() => calls("ControlPlayer"))
+      .toStrictEqual([{ pause: true }]);
+
+    await player.getByRole("button", { name: "Next track" }).click();
+    await expect
+      .poll(() => calls("ControlPlayer").at(-1))
+      .toStrictEqual({ next: true });
+
+    const shuffle = player.getByRole("button", { name: "Shuffle" });
+    await expect(shuffle).toHaveAttribute("aria-pressed", "false");
+    await shuffle.click();
+    await expect
+      .poll(() => calls("ControlPlayer").at(-1))
+      .toStrictEqual({ shuffle: true });
+
+    await player.getByRole("button", { name: "Repeat off" }).click();
+    await expect
+      .poll(() => calls("ControlPlayer").at(-1))
+      .toStrictEqual({ repeat: "REPEAT_MODE_CONTEXT" });
+
+    // Several arrow presses send a single seek once the user settles.
+    const seek = player.getByRole("slider", { name: "Seek" });
+    await expect(seek).toBeEnabled();
+    const before = calls("ControlPlayer").length;
+    await seek.focus();
+    await seek.press("Home");
+    await seek.press("ArrowRight");
+    await seek.press("ArrowRight");
+    await expect
+      .poll(() => calls("ControlPlayer").slice(before))
+      .toStrictEqual([{ seekPositionMs: 2000 }]);
+    await expect(seek).toHaveAttribute("aria-valuetext", /^0:0\d of 3:20$/);
+
+    await player.getByRole("link", { name: "Fixture Song" }).click();
+    await expect(page).toHaveURL(new RegExp(`/song/${songId}$`));
+  });
+}
+
+test("hides the player with no active device and never polls shared pages", async ({
+  page,
+}) => {
+  const calls = await fixture(page, { player: null });
+  await page.goto("/history");
+  await expect.poll(() => calls("GetPlayer").length).toBeGreaterThan(0);
+  await expect(
+    page.getByRole("region", { name: "Spotify player" }),
+  ).toHaveCount(0);
+
+  const reads = calls("GetPlayer").length;
+  await page.goto("/share/fixture-share?period=all");
+  await expect.poll(() => calls("GetShareInfo").length).toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  expect(calls("GetPlayer")).toHaveLength(reads);
+  await expect(
+    page.getByRole("region", { name: "Spotify player" }),
+  ).toHaveCount(0);
+});
+
+test("explains Premium and device restrictions without retrying commands", async ({
+  page,
+}) => {
+  const calls = await fixture(page, {
+    player: playerState({ disallows: { skippingPrev: true } }),
+    controlFailure: {
+      status: 403,
+      code: "permission_denied",
+      message: "Spotify Premium is required to control playback from here.",
+    },
+  });
+  await page.goto("/history");
+  const player = page.getByRole("region", { name: "Spotify player" });
+  await expect(
+    player.getByRole("button", { name: "Previous track" }),
+  ).toBeDisabled();
+  await player.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(player.getByRole("alert")).toContainText("Spotify Premium");
+  // The optimistic pause rolls back when Spotify refuses the command.
+  await expect(
+    player.getByRole("button", { name: "Pause", exact: true }),
+  ).toBeVisible();
+  expect(calls("ControlPlayer")).toHaveLength(1);
+});
+
+test("disables every control for a restricted device", async ({ page }) => {
+  await fixture(page, {
+    player: playerState({
+      device: { name: "Car", type: "Automobile", restricted: true },
+    }),
+  });
+  await page.goto("/history");
+  const player = page.getByRole("region", { name: "Spotify player" });
+  await expect(player.getByText("does not allow remote control")).toBeVisible();
+  for (const name of ["Pause", "Next track", "Previous track", "Shuffle"]) {
+    await expect(
+      player.getByRole("button", { name, exact: true }),
+    ).toBeDisabled();
+  }
+  await expect(player.getByRole("slider", { name: "Volume" })).toHaveCount(0);
+});
+
+test("offers one dismissible reconnect when the grant lacks player access", async ({
+  page,
+}) => {
+  const calls = await fixture(page, {
+    playerFailure: {
+      status: 401,
+      code: "unauthenticated",
+      message: "Reconnect Spotify to show and control your playback here.",
+    },
+  });
+  await page.goto("/history");
+  const prompt = page.getByRole("complementary", { name: "Spotify player" });
+  await expect(prompt.getByRole("link", { name: "Reconnect" })).toHaveAttribute(
+    "href",
+    "/oauth/spotify",
+  );
+  await expect(page.locator("[data-listen-id='1']")).toBeVisible();
+  await prompt
+    .getByRole("button", { name: "Dismiss player reconnect message" })
+    .click();
+  await expect(prompt).toHaveCount(0);
+  const reads = calls("GetPlayer").length;
+  await page.reload();
+  await expect(page.locator("[data-listen-id='1']")).toBeVisible();
+  await expect.poll(() => calls("GetPlayer").length).toBeGreaterThan(reads);
+  await expect(
+    page.getByRole("complementary", { name: "Spotify player" }),
+  ).toHaveCount(0);
+  // Polling stops until the user reconnects.
+  await page.waitForTimeout(500);
+  expect(calls("GetPlayer").length).toBe(reads + 1);
+});
+
+test("waits out a Spotify rate limit before reading the player again", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const calls = await fixture(page, {
+    playerFailure: {
+      status: 429,
+      code: "resource_exhausted",
+      message: "Spotify is rate limiting requests.",
+      details: [
+        detail(SpotifyRetryAfterSchema, {
+          until: timestampFromDate(new Date(Date.now() + 120_000)),
+        }),
+      ],
+    },
+  });
+  await page.goto("/history");
+  await expect.poll(() => calls("GetPlayer").length).toBe(1);
+  await page.clock.runFor(90_000);
+  expect(calls("GetPlayer")).toHaveLength(1);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("adds history and chart songs to the Spotify queue", async ({ page }) => {
+  const calls = await fixture(page);
+  await page.goto("/history");
+  const first = page.locator("[data-listen-id='1']");
+  await first.press("Space");
+  await page.locator("[data-listen-id='3']").press("Control+Space");
+  await page.locator("[data-listen-id='3']").press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Add to queue" }).click();
+  await expect(
+    page.getByText("Added 2 tracks to your Spotify queue."),
+  ).toBeVisible();
+  expect(calls("QueueTracks")).toStrictEqual([
+    { trackIds: [trackId(1), trackId(3)] },
+  ]);
+  // Playback reads again after Spotify accepts the change.
+  const reads = calls("GetPlayer").length;
+  await expect.poll(() => calls("GetPlayer").length).toBeGreaterThan(reads);
+
+  await page.goto("/top/songs");
+  await page
+    .getByRole("button", { name: "Options for Track 2", exact: true })
+    .press("Enter");
+  await page.getByRole("menuitem", { name: "Add to queue" }).press("Enter");
+  await expect(page.getByText("Added to your Spotify queue.")).toBeVisible();
+  expect(calls("QueueTracks").at(-1)).toStrictEqual({ trackIds: [trackId(2)] });
+});
+
+test("reports how much of an interrupted queue request Spotify confirmed", async ({
+  page,
+}) => {
+  const calls = await fixture(page, {
+    queueFailure: {
+      status: 503,
+      code: "unavailable",
+      message: "Spotify confirmed 1 queued tracks. Spotify could not confirm.",
+      details: [
+        detail(QueueProgressSchema, { queuedCount: 1, outcomeUncertain: true }),
+      ],
+    },
+  });
+  await page.goto("/history");
+  await page.locator("[data-listen-id='1']").press("Space");
+  await page.locator("[data-listen-id='2']").press("Shift+Space");
+  await page.locator("[data-listen-id='2']").press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Add to queue" }).click();
+  await expect(page.getByRole("alert").first()).toContainText(
+    "Added 1 of 2 tracks to your Spotify queue. Spotify could not confirm the queue.",
+  );
+  expect(calls("QueueTracks")).toHaveLength(1);
+});
+
+test.describe("phone player", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 360, height: 720 },
+  });
+
+  test("sits above the navigation and expands to full controls", async ({
+    page,
+  }) => {
+    const calls = await fixture(page);
+    await page.goto("/history");
+    const player = page.getByRole("region", { name: "Spotify player" });
+    await expect(player.getByText("Fixture Song")).toBeVisible();
+    const bar = (await player.boundingBox())!;
+    const navigation = (await page
+      .getByRole("navigation", { name: "Main" })
+      .boundingBox())!;
+    expect(bar.x).toBeGreaterThanOrEqual(0);
+    expect(bar.x + bar.width).toBeLessThanOrEqual(360);
+    expect(bar.y + bar.height).toBeLessThanOrEqual(navigation.y);
+    await expect(player.getByRole("slider", { name: "Seek" })).toBeHidden();
+
+    await player.getByRole("button", { name: "Pause", exact: true }).tap();
+    await expect
+      .poll(() => calls("ControlPlayer"))
+      .toStrictEqual([{ pause: true }]);
+
+    await player.getByRole("button", { name: "Expand player" }).tap();
+    const sheet = page.getByRole("dialog", { name: "Now playing" });
+    await expect(sheet.getByRole("slider", { name: "Seek" })).toBeVisible();
+    await expect(sheet.getByRole("slider", { name: "Volume" })).toBeVisible();
+    const box = (await sheet.boundingBox())!;
+    expect(box.width).toBeLessThanOrEqual(360);
+    await sheet.getByRole("button", { name: "Previous track" }).tap();
+    await expect
+      .poll(() => calls("ControlPlayer").at(-1))
+      .toStrictEqual({ previous: true });
+    await sheet.getByRole("button", { name: "Close player" }).tap();
+    await expect(sheet).toHaveCount(0);
+  });
+
+  test("adds a song to the queue from a long press", async ({ page }) => {
+    const calls = await fixture(page, { player: null });
+    await page.goto("/history");
+    const first = page.locator("[data-listen-id='1']");
+    await expect(first).toBeVisible();
+    const box = (await first.boundingBox())!;
+    const touch = await page.context().newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    });
+    const queue = page.getByRole("menuitem", { name: "Add to queue" });
+    await expect(queue).toBeVisible();
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await queue.tap();
+    await expect(page.getByText("Added to your Spotify queue.")).toBeVisible();
+    expect(calls("QueueTracks")).toStrictEqual([{ trackIds: [trackId(1)] }]);
+  });
+});

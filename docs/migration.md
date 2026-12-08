@@ -14,7 +14,7 @@ The reader supports the upstream `1.20.0` schema and the Hanuta schema used by `
 
 ## Cut over to the new instance
 
-Stop the legacy app from writing before taking the final backup. Use the same Spotify application credentials so the migrated grants remain valid. After validation, configure the same-origin callback and switch the public proxy to the new service. Existing users establish fresh browser sessions. A Spotify grant that is no longer valid requires Spotify sign-in before collection resumes. Share links can be copied from Settings.
+Stop the legacy app from writing before taking the final backup. Use the same Spotify application credentials so the migrated grants remain valid. After validation, configure the same-origin callback and switch the public proxy to the new service. Existing users establish fresh browser sessions. A Spotify grant that is no longer valid requires Spotify sign-in before collection resumes. Share links can be copied from Settings. Migrated grants do not include access to playback state, so the [Spotify player](./dashboard.md#spotify-player) asks each user to reconnect Spotify once.
 
 The migration stores the legacy import checkpoint for review. Pending jobs with all their original files replay from the beginning with duplicate checks. The command reports jobs with missing or unusable upload files. In Settings → Imports, owners can clear those jobs and upload the complete export again.
 

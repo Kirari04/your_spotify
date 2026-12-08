@@ -8,13 +8,25 @@ import {
   PlaybackService,
   PlaylistAppendProgressSchema,
   PlaylistCreateOutcomeSchema,
+  QueueProgressSchema,
 } from "../gen/yourspotify/v1/playback_pb";
 
 export const playbackClient = createClient(PlaybackService, transport);
 export const maxPlaybackTracks = 100;
+export const maxQueueTracks = 20;
 export const appendRequestSize = 500;
+export const playerKey = ["player"] as const;
+// Spotify applies commands eventually, so a read right away can be stale.
+export const settleDelay = 900;
 
-export type TrackAction = "play" | "playlist";
+// refreshPlayer reads the player again once Spotify has applied a change.
+export function refreshPlayer(delay = settleDelay) {
+  window.setTimeout(() => {
+    void queryClient.invalidateQueries({ queryKey: playerKey });
+  }, delay);
+}
+
+export type TrackAction = "play" | "queue" | "playlist";
 
 export function isSpotifyTrack(id: string) {
   return /^[a-zA-Z0-9]{22}$/.test(id);
@@ -45,7 +57,7 @@ export function actionError(error: unknown, fallback: string): ActionError {
   ) {
     return {
       message: rpc.rawMessage.replace(
-        /^Spotify confirmed \d+ track additions\. /,
+        /^Spotify confirmed \d+ (?:track additions|queued tracks)\. /,
         "",
       ),
       reconnect: rpc.code === Code.PermissionDenied,
@@ -70,6 +82,24 @@ export function createOutcomeUncertain(error: unknown) {
     PlaylistCreateOutcomeSchema,
   );
   return detail?.outcomeUncertain ?? writeOutcomeUncertain(error);
+}
+
+// queueFailure describes how much of a queue request Spotify confirmed.
+export function queueFailure(error: unknown, submitted: number): ActionError {
+  const [detail] = ConnectError.from(error).findDetails(QueueProgressSchema);
+  const queued = Math.min(detail?.queuedCount ?? 0, submitted);
+  const uncertain = detail?.outcomeUncertain ?? writeOutcomeUncertain(error);
+  const failure = actionError(
+    error,
+    uncertain
+      ? "Spotify could not confirm the queue. Check your Spotify queue before adding the track again."
+      : "Spotify could not add to your queue. Try again.",
+  );
+  if (!queued) return failure;
+  return {
+    ...failure,
+    message: `Added ${queued} of ${trackCount(submitted)} to your Spotify queue. ${failure.message}`,
+  };
 }
 
 export function appendProgress(error: unknown, submitted: number) {
@@ -100,6 +130,7 @@ export function usePlaybackActions(user: () => SessionUser | null | undefined) {
   const enabled = computed(() => Boolean(owner.value));
   const playlist = shallowRef<PlaylistSelection>();
   const playing = ref(false);
+  const pendingAction = ref<TrackAction>();
   const notice = shallowRef<ActionError & { failed?: boolean }>();
 
   function closePlaylist() {
@@ -113,6 +144,7 @@ export function usePlaybackActions(user: () => SessionUser | null | undefined) {
       revision++;
       notice.value = undefined;
       playing.value = false;
+      pendingAction.value = undefined;
       closePlaylist();
     },
     { flush: "sync" },
@@ -149,35 +181,68 @@ export function usePlaybackActions(user: () => SessionUser | null | undefined) {
       playlist.value = { ids, ranked, opener, isCurrent };
       return;
     }
-    if (ids.length > maxPlaybackTracks) {
+    const limit = action === "queue" ? maxQueueTracks : maxPlaybackTracks;
+    if (ids.length > limit) {
       notice.value = {
         failed: true,
-        message: `Select ${trackCount(maxPlaybackTracks)} or fewer to play.`,
+        message:
+          action === "queue"
+            ? `Select ${trackCount(limit)} or fewer to add to your queue.`
+            : `Select ${trackCount(limit)} or fewer to play.`,
       };
       return;
     }
 
     playing.value = true;
+    pendingAction.value = action;
     try {
-      await playbackClient.playTracks({ trackIds: ids });
-      if (isCurrent())
-        notice.value = { message: "Playback started in Spotify." };
+      if (action === "queue") {
+        const { queuedCount } = await playbackClient.queueTracks({
+          trackIds: ids,
+        });
+        if (isCurrent()) {
+          notice.value = {
+            message:
+              queuedCount === 1
+                ? "Added to your Spotify queue."
+                : `Added ${trackCount(queuedCount)} to your Spotify queue.`,
+          };
+        }
+      } else {
+        await playbackClient.playTracks({ trackIds: ids });
+        if (isCurrent())
+          notice.value = { message: "Playback started in Spotify." };
+      }
+      refreshPlayer();
     } catch (error) {
       if (isCurrent()) {
         notice.value = {
-          ...actionError(
-            error,
-            "Spotify could not confirm playback. Check your device.",
-          ),
+          ...(action === "queue"
+            ? queueFailure(error, ids.length)
+            : actionError(
+                error,
+                "Spotify could not confirm playback. Check your device.",
+              )),
           failed: true,
         };
       }
     } finally {
-      if (isCurrent()) playing.value = false;
+      if (isCurrent()) {
+        playing.value = false;
+        pendingAction.value = undefined;
+      }
     }
   }
 
-  return { enabled, playlist, playing, notice, run, closePlaylist };
+  return {
+    enabled,
+    playlist,
+    playing,
+    pendingAction,
+    notice,
+    run,
+    closePlaylist,
+  };
 }
 
 export type PlaybackActions = ReturnType<typeof usePlaybackActions>;

@@ -2,6 +2,9 @@ syntax = "proto3";
 
 package yourspotify.v1;
 
+import "google/protobuf/timestamp.proto";
+import "yourspotify/v1/app.proto";
+
 option go_package = "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1";
 
 service PlaybackService {
@@ -9,6 +12,12 @@ service PlaybackService {
   rpc ListPlaylists(ListPlaylistsRequest) returns (ListPlaylistsResponse);
   rpc CreatePlaylist(CreatePlaylistRequest) returns (CreatePlaylistResponse);
   rpc AddTracksToPlaylist(AddTracksToPlaylistRequest) returns (AddTracksToPlaylistResponse);
+  // GetPlayer reads the signed-in user's Spotify Connect playback.
+  rpc GetPlayer(GetPlayerRequest) returns (GetPlayerResponse);
+  // ControlPlayer sends one command to the active Spotify Connect device.
+  rpc ControlPlayer(ControlPlayerRequest) returns (ControlPlayerResponse);
+  // QueueTracks appends tracks to the Spotify playback queue in order.
+  rpc QueueTracks(QueueTracksRequest) returns (QueueTracksResponse);
 }
 
 message PlayTracksRequest {
@@ -65,5 +74,112 @@ message PlaylistAppendProgress {
   // Length of the input prefix Spotify confirmed.
   uint32 added_count = 1;
   // Spotify may have accepted the following batch. Inspect the playlist before resuming.
+  bool outcome_uncertain = 2;
+}
+
+// Error detail with the time Spotify accepts requests again.
+message SpotifyRetryAfter {
+  google.protobuf.Timestamp until = 1;
+}
+
+message GetPlayerRequest {}
+
+message GetPlayerResponse {
+  // Unset when no Spotify Connect device is active.
+  PlayerState state = 1;
+}
+
+enum RepeatMode {
+  REPEAT_MODE_UNSPECIFIED = 0;
+  REPEAT_MODE_OFF = 1;
+  REPEAT_MODE_CONTEXT = 2;
+  REPEAT_MODE_TRACK = 3;
+}
+
+enum PlayerItemKind {
+  PLAYER_ITEM_KIND_UNSPECIFIED = 0;
+  PLAYER_ITEM_KIND_TRACK = 1;
+  PLAYER_ITEM_KIND_EPISODE = 2;
+  PLAYER_ITEM_KIND_AD = 3;
+}
+
+message PlayerDevice {
+  string name = 1;
+  // Spotify device type, such as Computer or Smartphone.
+  string type = 2;
+  optional uint32 volume_percent = 3;
+  bool supports_volume = 4;
+  // Spotify accepts no Web API commands for a restricted device.
+  bool restricted = 5;
+}
+
+message PlayerItem {
+  PlayerItemKind kind = 1;
+  // Spotify ID. Empty for local files and ads.
+  string id = 2;
+  string name = 3;
+  // Track artists. Episodes list their show here without an ID.
+  repeated ArtistCredit artists = 4;
+  string album_id = 5;
+  // Album name for tracks and show name for episodes.
+  string album_name = 6;
+  string cover_url = 7;
+  uint32 duration_ms = 8;
+  string spotify_url = 9;
+}
+
+// Commands Spotify currently disallows in the playback context.
+message PlayerDisallows {
+  bool pausing = 1;
+  bool resuming = 2;
+  bool seeking = 3;
+  bool skipping_next = 4;
+  bool skipping_prev = 5;
+  bool toggling_shuffle = 6;
+  bool toggling_repeat_context = 7;
+  bool toggling_repeat_track = 8;
+}
+
+message PlayerState {
+  PlayerDevice device = 1;
+  bool playing = 2;
+  // Position when the server read the state.
+  uint32 progress_ms = 3;
+  google.protobuf.Timestamp observed_at = 4;
+  PlayerItem item = 5;
+  bool shuffle = 6;
+  RepeatMode repeat = 7;
+  PlayerDisallows disallows = 8;
+}
+
+message ControlPlayerRequest {
+  oneof command {
+    bool pause = 1;
+    bool resume = 2;
+    bool next = 3;
+    bool previous = 4;
+    uint32 seek_position_ms = 5;
+    bool shuffle = 6;
+    RepeatMode repeat = 7;
+    uint32 volume_percent = 8;
+  }
+}
+
+message ControlPlayerResponse {}
+
+message QueueTracksRequest {
+  // Spotify track IDs to queue in the supplied order, up to 20.
+  repeated string track_ids = 1;
+}
+
+message QueueTracksResponse {
+  uint32 queued_count = 1;
+}
+
+// Error detail for an interrupted queue request.
+message QueueProgress {
+  // Length of the input prefix Spotify confirmed.
+  uint32 queued_count = 1;
+  // Spotify may have queued the following track.
   bool outcome_uncertain = 2;
 }

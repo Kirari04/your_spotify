@@ -3,6 +3,7 @@ import {
   mdiDotsVertical,
   mdiMusicNote,
   mdiPlay,
+  mdiPlaylistPlay,
   mdiPlaylistPlus,
 } from "@mdi/js";
 import {
@@ -296,6 +297,12 @@ function keydown(event: KeyboardEvent) {
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     class="menu-item"
+                    :disabled="playing"
+                    @select="emit('trackAction', 'queue', options)">
+                    <Icon :path="mdiPlaylistPlay" :size="18" /> Add to queue
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    class="menu-item"
                     @select="emit('trackAction', 'playlist', options)">
                     <Icon :path="mdiPlaylistPlus" :size="18" /> Add to playlist
                   </DropdownMenuItem>
@@ -329,6 +336,12 @@ function keydown(event: KeyboardEvent) {
             :disabled="playing"
             @select="emit('trackAction', 'play', row)">
             <Icon :path="mdiPlay" :size="18" /> Play
+          </ContextMenuItem>
+          <ContextMenuItem
+            class="menu-item"
+            :disabled="playing"
+            @select="emit('trackAction', 'queue', row)">
+            <Icon :path="mdiPlaylistPlay" :size="18" /> Add to queue
           </ContextMenuItem>
           <ContextMenuItem
             class="menu-item"
