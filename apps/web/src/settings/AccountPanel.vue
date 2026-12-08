@@ -1,0 +1,297 @@
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+
+import { ManageShareLinkRequest_Action as ShareAction } from "../gen/yourspotify/v1/account_pb";
+import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
+import {
+  settingsError,
+  useAccountPreferences,
+  useChangeDisplayName,
+  useManageShareLink,
+  useSaveTheme,
+} from "./account";
+import ConfirmAction from "./ConfirmAction.vue";
+
+const props = defineProps<{ user: SessionUser }>();
+const { data, isPending, isError, refetch } = useAccountPreferences();
+
+const name = ref(props.user.displayName);
+const savedName = computed(
+  () => data.value?.displayName ?? props.user.displayName,
+);
+watch(savedName, (next, previous) => {
+  if (name.value === previous) name.value = next;
+});
+const nameLength = computed(() => Array.from(name.value.trim()).length);
+const rename = useChangeDisplayName();
+const nameMessage = ref("");
+async function saveName() {
+  nameMessage.value = "";
+  try {
+    await rename.mutateAsync(name.value.trim());
+    name.value = savedName.value;
+    nameMessage.value = "Display name saved.";
+  } catch {
+    // The form shows the mutation error.
+  }
+}
+
+const themes = [
+  { value: "system", label: "Follow system" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+] as const;
+const selectedTheme = computed(() => {
+  const value = data.value?.preferences?.theme;
+  return value === "dark" || value === "light" ? value : "system";
+});
+const { saveTheme, isPending: savingTheme, error: themeError } = useSaveTheme();
+function changeTheme(choice: (typeof themes)[number]["value"]) {
+  if (choice !== selectedTheme.value) void saveTheme(choice).catch(() => {});
+}
+
+const link = computed(() =>
+  data.value?.shareToken
+    ? new URL(
+        `/share/${encodeURIComponent(data.value.shareToken)}`,
+        window.location.origin,
+      ).href
+    : "",
+);
+const share = useManageShareLink();
+const confirm = ref<ShareAction>();
+const shareStatus = ref("");
+const copyError = ref("");
+const copyField = ref<HTMLInputElement | null>(null);
+
+async function copyLink() {
+  copyError.value = "";
+  shareStatus.value = "";
+  try {
+    await navigator.clipboard.writeText(link.value);
+    shareStatus.value = "Link copied.";
+  } catch {
+    copyField.value?.focus();
+    copyField.value?.select();
+    copyError.value =
+      "Could not copy the link. Copy it from the selected field.";
+  }
+}
+
+async function updateLink(action: ShareAction) {
+  const hadLink = !!link.value;
+  shareStatus.value = "";
+  copyError.value = "";
+  try {
+    await share.mutateAsync(action);
+    shareStatus.value =
+      action === ShareAction.REVOKE
+        ? "Share link revoked."
+        : hadLink
+          ? "Share link replaced."
+          : "Share link created.";
+    confirm.value = undefined;
+  } catch {
+    // The panel or confirmation shows the mutation error.
+  }
+}
+
+function prompt(action: ShareAction) {
+  share.reset();
+  confirm.value = action;
+}
+</script>
+
+<template>
+  <div v-if="isError && !data" class="settings-panel">
+    <p class="settings-error" role="alert">
+      Could not load your account settings.
+    </p>
+    <button class="button" type="button" @click="refetch()">Try again</button>
+  </div>
+  <p v-else-if="isPending" class="settings-panel settings-status" role="status">
+    Loading account settings…
+  </p>
+  <div v-else class="settings-panels">
+    <section class="settings-panel" aria-labelledby="account-details">
+      <h2 id="account-details">Account details</h2>
+      <div class="settings-line">
+        <span>Account ID</span>
+        <span class="num settings-id">{{ user.id }}</span>
+      </div>
+      <form class="settings-form" @submit.prevent="saveName">
+        <label class="settings-field">
+          Display name
+          <input
+            v-model="name"
+            class="settings-control"
+            type="text"
+            required
+            :disabled="rename.isPending.value"
+            @input="nameMessage = ''" />
+        </label>
+        <button
+          class="button primary"
+          type="submit"
+          :disabled="
+            rename.isPending.value ||
+            nameLength < 2 ||
+            nameLength > 64 ||
+            name.trim() === savedName
+          ">
+          {{ rename.isPending.value ? "Saving…" : "Save name" }}
+        </button>
+      </form>
+      <p
+        v-if="nameLength > 64 || (nameLength < 2 && name !== savedName)"
+        class="settings-status">
+        Use 2 to 64 characters.
+      </p>
+      <p v-if="rename.error.value" class="settings-error" role="alert">
+        {{
+          settingsError(
+            rename.error.value,
+            "Could not save your display name. Try again.",
+          )
+        }}
+      </p>
+      <p v-else-if="nameMessage" class="settings-status" role="status">
+        {{ nameMessage }}
+      </p>
+    </section>
+
+    <section class="settings-panel" aria-labelledby="appearance">
+      <h2 id="appearance">Appearance</h2>
+      <div class="settings-line">
+        <span>Theme</span>
+        <div class="settings-segmented" role="group" aria-label="Theme">
+          <button
+            v-for="choice in themes"
+            :key="choice.value"
+            type="button"
+            class="button"
+            :aria-pressed="selectedTheme === choice.value"
+            :disabled="savingTheme"
+            @click="changeTheme(choice.value)">
+            {{ choice.label }}
+          </button>
+        </div>
+      </div>
+      <p v-if="themeError" class="settings-error" role="alert">
+        {{ settingsError(themeError, "Could not save your theme. Try again.") }}
+      </p>
+    </section>
+
+    <section class="settings-panel" aria-labelledby="spotify-connection">
+      <h2 id="spotify-connection">Spotify connection</h2>
+      <p class="settings-note">
+        {{
+          user.spotifyReauthRequired
+            ? "Spotify sign-in is required to resume collecting listens."
+            : "Reconnect Spotify to refresh your account connection."
+        }}
+      </p>
+      <a class="button" href="/oauth/spotify">Reconnect Spotify</a>
+    </section>
+
+    <section class="settings-panel" aria-labelledby="share-link">
+      <h2 id="share-link">Share link</h2>
+      <p class="settings-note">
+        Anyone with the link can open your shared view. Replacing or revoking
+        the link ends access through the old URL.
+      </p>
+      <div v-if="link" class="settings-form">
+        <label class="settings-field">
+          Public URL
+          <input
+            ref="copyField"
+            :value="link"
+            class="settings-control"
+            readonly />
+        </label>
+        <button type="button" class="button" @click="copyLink">
+          Copy link
+        </button>
+      </div>
+      <p v-else class="settings-note">No share link has been created.</p>
+      <div class="settings-actions share-actions">
+        <template v-if="link">
+          <button
+            class="button"
+            type="button"
+            :disabled="share.isPending.value"
+            @click="prompt(ShareAction.ROTATE)">
+            Replace link
+          </button>
+          <button
+            class="button settings-danger"
+            type="button"
+            :disabled="share.isPending.value"
+            @click="prompt(ShareAction.REVOKE)">
+            Revoke link
+          </button>
+        </template>
+        <button
+          v-else
+          class="button primary"
+          type="button"
+          :disabled="share.isPending.value"
+          @click="updateLink(ShareAction.ROTATE)">
+          {{ share.isPending.value ? "Creating…" : "Create share link" }}
+        </button>
+      </div>
+      <p v-if="copyError" class="settings-error" role="alert">
+        {{ copyError }}
+      </p>
+      <p
+        v-if="share.error.value && confirm === undefined"
+        class="settings-error"
+        role="alert">
+        {{
+          settingsError(
+            share.error.value,
+            "Could not update the share link. Try again.",
+          )
+        }}
+      </p>
+      <p v-if="shareStatus" class="settings-status" role="status">
+        {{ shareStatus }}
+      </p>
+    </section>
+  </div>
+
+  <ConfirmAction
+    v-if="confirm !== undefined"
+    :title="
+      confirm === ShareAction.REVOKE
+        ? 'Revoke share link?'
+        : 'Replace share link?'
+    "
+    :description="
+      confirm === ShareAction.REVOKE
+        ? 'People using the current link will lose access to your shared view.'
+        : 'The current URL will stop working. Share the new URL to restore access.'
+    "
+    :label="confirm === ShareAction.REVOKE ? 'Revoke link' : 'Replace link'"
+    :pending="share.isPending.value"
+    :error="
+      share.error.value
+        ? settingsError(
+            share.error.value,
+            'Could not update the share link. Try again.',
+          )
+        : ''
+    "
+    destructive
+    @confirm="updateLink(confirm)"
+    @close="
+      share.reset();
+      confirm = undefined;
+    " />
+</template>
+
+<style scoped>
+.share-actions {
+  margin-top: 12px;
+}
+</style>

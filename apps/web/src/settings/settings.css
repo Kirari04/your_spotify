@@ -1,0 +1,128 @@
+.settings-panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.settings-panel {
+  min-width: 0;
+  align-self: stretch;
+  padding: 24px 28px;
+  border-bottom: 1px solid var(--line);
+}
+.settings-panel:nth-child(even):not(.settings-wide) {
+  border-left: 1px solid var(--line);
+}
+.settings-wide {
+  grid-column: 1 / -1;
+}
+.settings-panel h2 {
+  margin-bottom: 12px;
+  font-size: 19px;
+  font-weight: 700;
+}
+.settings-note {
+  margin: 0 0 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.settings-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  min-height: 42px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.settings-line:last-child {
+  border-bottom: 0;
+}
+.settings-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.settings-field {
+  display: grid;
+  flex: 1 1 10rem;
+  gap: 6px;
+  min-width: 0;
+}
+.settings-control {
+  display: block;
+  min-height: 36px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  user-select: text;
+}
+.settings-line .settings-control {
+  width: min(100%, 16rem);
+}
+.settings-panel .button,
+.settings-actions .button {
+  min-height: 36px;
+}
+.settings-panel .button:disabled,
+.settings-actions .button:disabled {
+  opacity: 0.55;
+}
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.settings-danger {
+  color: var(--down);
+}
+.settings-error {
+  margin: 12px 0 0;
+  color: var(--down);
+}
+.settings-status {
+  margin: 12px 0 0;
+  color: var(--muted);
+}
+.settings-id {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.settings-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.settings-segmented .button {
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  padding-block: 4px;
+}
+.settings-segmented .button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+@media (max-width: 1100px) {
+  .settings-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-panel:nth-child(even):not(.settings-wide) {
+    border-left: 0;
+  }
+}
+@media (max-width: 900px) {
+  .settings-panel {
+    padding: 18px 16px;
+  }
+}

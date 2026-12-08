@@ -20,6 +20,12 @@ export const router = createRouter({
       component: () => import("./LoginPage.vue"),
       props: { registrationsClosed: true },
     },
+    { path: "/settings", redirect: "/settings/account" },
+    {
+      path: "/settings/:tab(account|statistics|admin|spotify-api)",
+      name: "settings",
+      component: () => import("./settings/SettingsPage.vue"),
+    },
     {
       path: "/:pathMatch(.*)*",
       name: "not-found",

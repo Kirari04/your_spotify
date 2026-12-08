@@ -20,7 +20,7 @@ export const queryClient = new QueryClient({
   },
 });
 
-const transport = createConnectTransport({
+export const transport = createConnectTransport({
   baseUrl: `${window.location.origin}/api`,
 });
 
