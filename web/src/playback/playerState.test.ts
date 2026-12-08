@@ -330,40 +330,30 @@ describe("command confirmation", () => {
     expect(late.pending).toEqual([]);
   });
 
-  it("expects a skip to leave the track it was sent from", () => {
-    const playing = snapshot(true, 50_000);
-    const next = expectationFor(
-      { case: "next", value: true },
-      playing.state,
-      2_500,
-    );
-    expect(next.until).toBe(2_500 + confirmWindow);
-    expect(next.before?.progressMs).toBe(50_000);
-    // A read from before Spotify skipped keeps the skip unconfirmed, but
-    // shows the track Spotify reports.
-    const stale = { ...snapshot(true, 51_400), receivedAt: 3_400 };
-    const shown = confirm(stale, [next], 3_400);
-    expect(shown.pending).toEqual([next]);
-    expect(shown.snapshot.state?.progressMs).toBe(51_400);
-    // Any other track confirms it.
-    const skipped = snapshot(true, 1_000);
-    skipped.state!.item!.id = "other";
-    expect(confirm(skipped, [next], 3_400).pending).toEqual([]);
-    // Previous can restart the same track.
-    const previous = {
-      ...next,
-      command: { case: "previous", value: true } as const,
-    };
-    expect(confirm(snapshot(true, 900), [previous], 3_400).pending).toEqual([]);
-  });
+  it.each(["next", "previous"] as const)(
+    "keeps one final verification after %s while showing the reported track",
+    (command) => {
+      const skip = expectationFor({ case: command, value: true }, 2_500);
+      const reply = snapshot(true, 1_000);
+      expect(skip.until).toBe(2_500 + confirmWindow);
+      expect(confirm(reply, [skip], 3_400)).toEqual({
+        snapshot: reply,
+        pending: [skip],
+      });
+      expect(confirm(reply, [skip], skip.until).pending).toEqual([]);
+    },
+  );
 
-  it("checks only results it can predict", () => {
+  it("applies predictable results alongside pending skips", () => {
     const expectations = [
       { command: { case: "next", value: true } as const, until: 10_000 },
       { command: { case: "shuffle", value: true } as const, until: 10_000 },
     ];
     const shown = confirm(snapshot(true, 50_000), expectations, 1_000);
     expect(shown.snapshot.state?.shuffle).toBe(true);
-    expect(shown.pending.map((e) => e.command.case)).toEqual(["shuffle"]);
+    expect(shown.pending.map((e) => e.command.case)).toEqual([
+      "next",
+      "shuffle",
+    ]);
   });
 });

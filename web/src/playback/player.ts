@@ -47,6 +47,10 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
   // Keep the last reported playback in the query so expiry can restore it
   // even when a read errors, without clearing the query's error or retry delay.
   const optimisticSnapshot = shallowRef<PlayerSnapshot>();
+  const activeCommand = shallowRef<{
+    command: PlayerCommand;
+    startedAt: number;
+  }>();
   let generation = 0;
   let disposed = false;
   let peerTimer: number | undefined;
@@ -55,8 +59,7 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
   // example to another tab that read while the command was applying. Until
   // a read confirms the command or confirmWindow passes, the command's
   // result is shown. When the window ends with a command still unconfirmed,
-  // because reads failed or still showed the earlier state, the player is
-  // read once more, and that read is shown as it is.
+  // the player is read once more. Skips always need that final check.
   let expectations: Expectation[] = [];
   let recheckTimer: number | undefined;
   function expect(queryKey: readonly string[], next: Expectation) {
@@ -87,8 +90,8 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
       async () => {
         recheckTimer = undefined;
         expectations = [];
-        if (busy.value) return; // Re-enabling the query will read after the command.
         optimisticSnapshot.value = undefined;
+        if (busy.value) return; // Re-enabling the query will read after the command.
         const revision = generation;
         if (query.isFetching.value) {
           // Let an existing read finish so its Retry-After can govern this read.
@@ -114,13 +117,20 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
     disposed = true;
     window.clearTimeout(recheckTimer);
   });
-  const snapshot = computed(() => optimisticSnapshot.value ?? query.data.value);
+  const snapshot = computed(() => {
+    const base = optimisticSnapshot.value ?? query.data.value;
+    const active = activeCommand.value;
+    return base && active
+      ? optimistic(base, active.command, active.startedAt)
+      : base;
+  });
   watch(
     owner,
     () => {
       generation++;
       expectations = [];
       optimisticSnapshot.value = undefined;
+      activeCommand.value = undefined;
       window.clearTimeout(recheckTimer);
       window.clearTimeout(peerTimer);
     },
@@ -216,8 +226,7 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
       return;
     }
     const queryKey = key.value;
-    const before = queryClient.getQueryData<PlayerSnapshot>(queryKey)?.state;
-    expect(queryKey, expectationFor(message.command, before, Date.now()));
+    expect(queryKey, expectationFor(message.command, Date.now()));
     window.clearTimeout(peerTimer);
     peerTimer = window.setTimeout(
       () =>
@@ -253,24 +262,20 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
       if (!isCurrent()) return false;
       showNotice(undefined);
       await queryClient.cancelQueries({ queryKey });
-      const before = snapshot.value;
-      if (!isCurrent() || !before?.state) return false;
-      const priorOverride = optimisticSnapshot.value;
-      const lastReported =
-        queryClient.getQueryData<PlayerSnapshot>(queryKey)?.state;
-      optimisticSnapshot.value = optimistic(before, command, Date.now());
+      if (!isCurrent() || !snapshot.value?.state) return false;
+      // Apply the in-flight command over the accepted state so an earlier
+      // command can expire without also clearing this one's effect.
+      activeCommand.value = { command, startedAt: Date.now() };
       try {
         await playbackClient.controlPlayer({ command });
         if (isCurrent()) {
-          expect(queryKey, expectationFor(command, lastReported, Date.now()));
+          optimisticSnapshot.value = snapshot.value;
+          expect(queryKey, expectationFor(command, Date.now()));
           channel?.postMessage({ owner: id, command } satisfies CommandMessage);
         }
         return true;
       } catch (error) {
         if (isCurrent()) {
-          optimisticSnapshot.value = expectations.length
-            ? priorOverride
-            : undefined;
           showNotice(
             actionError(
               error,
@@ -279,6 +284,8 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
           );
         }
         return false;
+      } finally {
+        if (isCurrent()) activeCommand.value = undefined;
       }
     });
     chain = result.then(() => {

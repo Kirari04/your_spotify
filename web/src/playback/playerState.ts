@@ -205,30 +205,18 @@ export function optimistic(
   return { state, receivedAt: now };
 }
 
-// A command Spotify accepted, whose result a read may not show yet. before
-// is the state shown when the command was sent, which a skip leaves.
-export type Expectation = {
-  command: PlayerCommand;
-  until: number;
-  before?: PlayerState;
-};
+// A command Spotify accepted, whose result a read may not show yet.
+export type Expectation = { command: PlayerCommand; until: number };
 
-// expectationFor records the last reported state when Spotify accepted a
-// command. A stale read can return that position without advancing it.
 export function expectationFor(
   command: PlayerCommand,
-  before: PlayerState | undefined,
   now: number,
 ): Expectation {
-  return { command, until: now + confirmWindow, before };
+  return { command, until: now + confirmWindow };
 }
 
-// contradicts reports whether state still lacks the command's result. A
-// skip is unconfirmed while the same track plays on from where it was, but
-// any other track, or the same one from an earlier position, confirms it.
-// Commands whose result cannot be predicted never contradict a read.
-export function contradicts(state: PlayerState, expectation: Expectation) {
-  const { command, before } = expectation;
+// contradicts reports whether a read still lacks a predictable command result.
+function contradicts(state: PlayerState, command: PlayerCommand) {
   switch (command.case) {
     case "pause":
       return state.playing;
@@ -243,13 +231,6 @@ export function contradicts(state: PlayerState, expectation: Expectation) {
         state.device?.volumePercent !== undefined &&
         state.device.volumePercent !== command.value
       );
-    case "next":
-    case "previous":
-      return (
-        before !== undefined &&
-        sameItem(before, state) &&
-        state.progressMs + restartTolerance >= before.progressMs
-      );
     default:
       return false;
   }
@@ -258,8 +239,7 @@ export function contradicts(state: PlayerState, expectation: Expectation) {
 // confirm shows the result of accepted commands over a read that was taken
 // before Spotify applied them. A read that shows a command's result confirms
 // it, and after confirmWindow the read is trusted as it is. pending lists
-// the commands a later read still has to confirm. Spotify picks the track
-// after a skip, so a read that still shows the earlier one stays as it is.
+// the commands a later read still has to check.
 export function confirm(
   snapshot: PlayerSnapshot,
   expectations: readonly Expectation[],
@@ -268,10 +248,17 @@ export function confirm(
   const pending: Expectation[] = [];
   let result = snapshot;
   for (const expectation of expectations) {
+    if (now >= expectation.until) continue;
+    const { command } = expectation;
+    // A changed track can be the result of an earlier skip. Show the reported
+    // track and keep one final check for the latest skip.
+    if (command.case === "next" || command.case === "previous") {
+      pending.push(expectation);
+      continue;
+    }
     const state = snapshot.state;
-    if (!state || now >= expectation.until) continue;
-    if (!contradicts(state, expectation)) continue;
-    result = optimistic(result, expectation.command, now);
+    if (!state || !contradicts(state, command)) continue;
+    result = optimistic(result, command, now);
     pending.push(expectation);
   }
   return { snapshot: result, pending };

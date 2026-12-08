@@ -57,6 +57,7 @@ async function fixture(
     reply?: (
       read: number,
     ) => { state?: Record<string, unknown> } | Failure | undefined;
+    beforeCommand?: (request: Call["request"]) => Promise<void>;
     // The state after Spotify accepts a command, if not the default.
     afterCommand?: (
       state: Record<string, unknown> | null,
@@ -132,6 +133,7 @@ async function fixture(
         return route.fulfill({ json: state ? { state } : {} });
       }
       case "ControlPlayer":
+        await options.beforeCommand?.(request);
         if (options.controlFailure) {
           return route.fulfill({
             status: options.controlFailure.status,
@@ -445,6 +447,99 @@ for (const command of ["Next", "Previous"] as const) {
     await expect(player.getByText("Second Song")).toBeVisible();
     await page.clock.runFor(20_000);
     expect(calls("GetPlayer")).toHaveLength(reads + 2);
+  });
+}
+
+test("verifies the final track when rapid skips first show the intermediate track", async ({
+  page,
+}) => {
+  await page.clock.install();
+  let releaseFirstSkip!: () => void;
+  const firstSkip = new Promise<void>((resolve) => {
+    releaseFirstSkip = resolve;
+  });
+  const state = playerState();
+  const tracks = ["Second Song", "Third Song"].map((name, index) => ({
+    ...state,
+    progressMs: 0,
+    item: { ...state.item, id: trackId(9 + index), name },
+  }));
+  const calls = await fixture(page, {
+    beforeCommand: () => firstSkip,
+    staleReads: 1,
+    afterCommand: () => tracks.shift()!,
+  });
+  await page.goto("/history");
+  const player = page.getByRole("region", { name: "Spotify player" });
+  await expect(player.getByText("Fixture Song")).toBeVisible();
+  const next = player.getByRole("button", { name: "Next track" });
+  await next.dblclick();
+  await expect.poll(() => calls("ControlPlayer")).toHaveLength(1);
+  releaseFirstSkip();
+  await expect
+    .poll(() => calls("ControlPlayer"))
+    .toStrictEqual([{ next: true }, { next: true }]);
+  await page.clock.runFor(1_500);
+  await expect(player.getByText("Second Song")).toBeVisible();
+  expect(calls("GetPlayer")).toHaveLength(2);
+  await page.clock.runFor(4_000);
+  await expect(player.getByText("Third Song")).toBeVisible();
+  await page.clock.runFor(20_000);
+  expect(calls("GetPlayer")).toHaveLength(3);
+});
+
+for (const command of ["Next track", "Shuffle"] as const) {
+  test(`expires a pause while ${command} is still pending`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    let releaseCommand!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      releaseCommand = resolve;
+    });
+    const calls = await fixture(page, {
+      beforeCommand: (request) =>
+        "pause" in request ? Promise.resolve() : pending,
+      reply: (read) =>
+        read === 2
+          ? { status: 503, code: "unavailable", message: "Try again." }
+          : undefined,
+      afterCommand: (state) =>
+        state && { ...state, shuffle: command === "Shuffle" },
+    });
+    await page.goto("/history");
+    const player = page.getByRole("region", { name: "Spotify player" });
+    const pause = player.getByRole("button", { name: "Pause", exact: true });
+    const verification = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/GetPlayer") && response.status() === 503,
+    );
+    await pause.click();
+    await expect
+      .poll(() => calls("ControlPlayer"))
+      .toStrictEqual([{ pause: true }]);
+    await page.clock.runFor(1_500);
+    await verification;
+    const play = player.getByRole("button", { name: "Play", exact: true });
+    await expect(play).toBeVisible();
+
+    await player.getByRole("button", { name: command, exact: true }).click();
+    await expect.poll(() => calls("ControlPlayer")).toHaveLength(2);
+    await expect(play).toBeVisible();
+    await page.clock.runFor(3_000);
+    await expect(pause).toBeVisible();
+    await expect(player).toHaveAttribute("aria-busy", "true");
+    if (command === "Shuffle") {
+      await expect(
+        player.getByRole("button", { name: "Shuffle", pressed: true }),
+      ).toBeVisible();
+    }
+    expect(calls("GetPlayer")).toHaveLength(2);
+
+    releaseCommand();
+    await page.clock.runFor(1_500);
+    await expect.poll(() => calls("GetPlayer")).toHaveLength(3);
+    await expect(pause).toBeVisible();
   });
 }
 
