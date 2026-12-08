@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,15 +20,16 @@ import (
 )
 
 const (
-	musicBrainzAPI          = "https://musicbrainz.org/ws/2"
-	musicBrainzInterval     = 1100 * time.Millisecond
-	musicBrainzTimeout      = 30 * time.Second
-	musicBrainzBatch        = 30
-	musicBrainzEmptyRetry   = 30 * 24 * time.Hour
-	maxMusicBrainzGenres    = 6
-	maxMusicBrainzBody      = 1 << 20
-	defaultMusicBrainzAgent = "YourSpotify (https://github.com/Kirari04/your_spotify)"
+	musicBrainzAPI        = "https://musicbrainz.org/ws/2"
+	musicBrainzInterval   = 1100 * time.Millisecond
+	musicBrainzTimeout    = 30 * time.Second
+	musicBrainzBatch      = 30
+	musicBrainzEmptyRetry = 30 * 24 * time.Hour
+	maxMusicBrainzGenres  = 6
+	maxMusicBrainzBody    = 1 << 20
 )
+
+var errMusicBrainzItem = errors.New("MusicBrainz artist lookup failed")
 
 type MusicBrainzClient struct {
 	http        *http.Client
@@ -40,12 +43,29 @@ func NewMusicBrainzClient(client *http.Client, userAgent string) *MusicBrainzCli
 		client = http.DefaultClient
 	}
 	if strings.TrimSpace(userAgent) == "" {
-		userAgent = defaultMusicBrainzAgent
+		userAgent = defaultMusicBrainzUserAgent()
 	}
 	return &MusicBrainzClient{
 		http: client, userAgent: userAgent,
 		interval: musicBrainzInterval,
 	}
+}
+
+func defaultMusicBrainzUserAgent() string {
+	version := "dev"
+	if info, ok := debug.ReadBuildInfo(); ok {
+		if info.Main.Version != "" && info.Main.Version != "(devel)" {
+			version = info.Main.Version
+		} else {
+			for _, setting := range info.Settings {
+				if setting.Key == "vcs.revision" && len(setting.Value) >= 12 {
+					version = setting.Value[:12]
+					break
+				}
+			}
+		}
+	}
+	return "YourSpotify/" + version + " (https://github.com/Kirari04/your_spotify)"
 }
 
 type musicBrainzGenre struct {
@@ -135,6 +155,11 @@ func (c *MusicBrainzClient) get(ctx context.Context, endpoint string, dst any) e
 		return err
 	}
 	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		// Read through EOF for ordinary error responses so the transport can
+		// reuse the connection. The status is already known if draining fails.
+		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, maxMusicBrainzBody+1))
+	}
 	switch res.StatusCode {
 	case http.StatusNotFound, http.StatusBadRequest:
 		return nil
@@ -144,10 +169,16 @@ func (c *MusicBrainzClient) get(ctx context.Context, endpoint string, dst any) e
 			return err
 		}
 		if len(payload) > maxMusicBrainzBody {
-			return fmt.Errorf("MusicBrainz response exceeds %d bytes", maxMusicBrainzBody)
+			return fmt.Errorf("%w: response exceeds %d bytes", errMusicBrainzItem, maxMusicBrainzBody)
 		}
-		return json.Unmarshal(payload, dst)
+		if err := json.Unmarshal(payload, dst); err != nil {
+			return fmt.Errorf("%w: %w", errMusicBrainzItem, err)
+		}
+		return nil
 	default:
+		if res.StatusCode != http.StatusTooManyRequests && res.StatusCode < http.StatusInternalServerError {
+			return fmt.Errorf("%w: HTTP %d", errMusicBrainzItem, res.StatusCode)
+		}
 		retry := res.Header.Get("Retry-After")
 		until, _ := http.ParseTime(retry)
 		if seconds, err := strconv.ParseUint(retry, 10, 32); err == nil {
@@ -187,7 +218,11 @@ func (s *Service) enrichMusicBrainzBatch(ctx context.Context) (int, error) {
 	for i, artist := range artists {
 		genres, err := s.musicBrainz.genres(ctx, artist.SpotifyID)
 		if err != nil {
-			return i, err
+			if ctx.Err() != nil || !errors.Is(err, errMusicBrainzItem) {
+				return i, err
+			}
+			s.logger.Debug("MusicBrainz artist lookup deferred", "artist", artist.SpotifyID, "error", err)
+			genres = []string{}
 		}
 		payload, err := json.Marshal(genres)
 		if err != nil {

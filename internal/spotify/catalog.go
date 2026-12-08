@@ -15,6 +15,10 @@ type CatalogIDs struct {
 	Artists []string
 }
 
+// ErrISRCItem identifies a track endpoint failure eligible for a per-track retry.
+// Credential, transport, budget, and rate-limit errors keep their own types.
+var ErrISRCItem = errors.New("Spotify ISRC item lookup failed")
+
 // Skip the rest of the optional lookups if multiple items fail on one page.
 const catalogFailureLimit = 3
 
@@ -64,7 +68,11 @@ func (c *Client) trackISRC(ctx context.Context, userID, trackID string, opts Req
 		return "", err
 	}
 	if track.ID == "" || (track.ID != trackID && track.Linked.ID != trackID) {
-		return "", fmt.Errorf("%w: track lookup returned the wrong ID", errInvalidResponse)
+		err := fmt.Errorf("%w: track lookup returned the wrong ID", errInvalidResponse)
+		if opts.Source == SourceISRC {
+			err = fmt.Errorf("%w: %w", ErrISRCItem, err)
+		}
+		return "", err
 	}
 	if !track.catalogTrack() {
 		return "", nil
@@ -92,8 +100,16 @@ func (c *Client) catalogItem(ctx context.Context, userID, path string, dst any, 
 	// Only the catalog endpoint can give a definitive answer for this ID.
 	_, err = c.do(ctx, access, http.MethodGet, apiBase+path, nil, dst, opts)
 	var response *HTTPError
-	if errors.As(err, &response) && (response.StatusCode == http.StatusBadRequest || response.StatusCode == http.StatusNotFound) {
-		return false, nil
+	if errors.As(err, &response) {
+		switch response.StatusCode {
+		case http.StatusBadRequest, http.StatusNotFound:
+			return false, nil
+		case http.StatusUnauthorized, http.StatusTooManyRequests:
+			return false, err
+		}
+	}
+	if opts.Source == SourceISRC && (response != nil || errors.Is(err, errInvalidResponse)) {
+		return false, fmt.Errorf("%w: %w", ErrISRCItem, err)
 	}
 	return err == nil, err
 }

@@ -86,11 +86,13 @@ func (q *Queries) GetISRCEnrichmentJob(ctx context.Context) (ISRCEnrichmentJob, 
 const getISRCEnrichmentProgress = `-- name: GetISRCEnrichmentProgress :one
 SELECT
     (SELECT COUNT(*) FROM isrc_enrichment_lookups WHERE isrc IS NOT NULL) AS found,
-    (SELECT COUNT(*) FROM isrc_enrichment_lookups WHERE isrc IS NULL) AS missing,
+    (SELECT COUNT(*) FROM isrc_enrichment_lookups WHERE isrc IS NULL AND retry_at_ms IS NULL) AS missing,
     (SELECT COUNT(*) FROM tracks
      WHERE isrc IS NULL AND merged_into IS NULL
        AND json_extract(metadata_json, '$.spotify_catalog_checked') IS NOT TRUE
-       AND NOT EXISTS (SELECT 1 FROM isrc_enrichment_lookups WHERE track_id = tracks.id)) AS remaining
+       AND NOT EXISTS (
+           SELECT 1 FROM isrc_enrichment_lookups WHERE track_id = tracks.id AND retry_at_ms IS NULL
+       )) AS remaining
 `
 
 type GetISRCEnrichmentProgressRow struct {
@@ -111,7 +113,9 @@ SELECT EXISTS (
     SELECT 1 FROM tracks WHERE id = ?1
       AND isrc IS NULL AND merged_into IS NULL
       AND json_extract(metadata_json, '$.spotify_catalog_checked') IS NOT TRUE
-      AND NOT EXISTS (SELECT 1 FROM isrc_enrichment_lookups WHERE track_id = tracks.id)
+      AND NOT EXISTS (
+          SELECT 1 FROM isrc_enrichment_lookups WHERE track_id = tracks.id AND retry_at_ms IS NULL
+      )
 )
 `
 
@@ -248,20 +252,27 @@ func (q *Queries) ListISRCEnrichmentPlanTracks(ctx context.Context, arg ListISRC
 }
 
 const listISRCEnrichmentUncheckedTracks = `-- name: ListISRCEnrichmentUncheckedTracks :many
-SELECT id, spotify_id FROM tracks
-WHERE isrc IS NULL AND merged_into IS NULL
-  AND json_extract(metadata_json, '$.spotify_catalog_checked') IS NOT TRUE
-  AND NOT EXISTS (SELECT 1 FROM isrc_enrichment_lookups WHERE track_id = tracks.id)
-ORDER BY id LIMIT ?1
+SELECT tracks.id, tracks.spotify_id, CAST(COALESCE(lookup.attempts, 0) AS INTEGER) AS attempts
+FROM tracks LEFT JOIN isrc_enrichment_lookups AS lookup ON lookup.track_id = tracks.id
+WHERE tracks.isrc IS NULL AND tracks.merged_into IS NULL
+  AND json_extract(tracks.metadata_json, '$.spotify_catalog_checked') IS NOT TRUE
+  AND (lookup.track_id IS NULL OR lookup.retry_at_ms <= ?1)
+ORDER BY tracks.id LIMIT ?2
 `
+
+type ListISRCEnrichmentUncheckedTracksParams struct {
+	NowMS     sql.NullInt64
+	BatchSize int64
+}
 
 type ListISRCEnrichmentUncheckedTracksRow struct {
 	ID        int64
 	SpotifyID string
+	Attempts  int64
 }
 
-func (q *Queries) ListISRCEnrichmentUncheckedTracks(ctx context.Context, batchSize int64) ([]ListISRCEnrichmentUncheckedTracksRow, error) {
-	rows, err := q.db.QueryContext(ctx, listISRCEnrichmentUncheckedTracks, batchSize)
+func (q *Queries) ListISRCEnrichmentUncheckedTracks(ctx context.Context, arg ListISRCEnrichmentUncheckedTracksParams) ([]ListISRCEnrichmentUncheckedTracksRow, error) {
+	rows, err := q.db.QueryContext(ctx, listISRCEnrichmentUncheckedTracks, arg.NowMS, arg.BatchSize)
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +280,7 @@ func (q *Queries) ListISRCEnrichmentUncheckedTracks(ctx context.Context, batchSi
 	items := []ListISRCEnrichmentUncheckedTracksRow{}
 	for rows.Next() {
 		var i ListISRCEnrichmentUncheckedTracksRow
-		if err := rows.Scan(&i.ID, &i.SpotifyID); err != nil {
+		if err := rows.Scan(&i.ID, &i.SpotifyID, &i.Attempts); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -359,19 +370,30 @@ func (q *Queries) PutMusicBrainzEnrichmentGenres(ctx context.Context, arg PutMus
 }
 
 const recordISRCEnrichmentLookup = `-- name: RecordISRCEnrichmentLookup :exec
-INSERT INTO isrc_enrichment_lookups (track_id, isrc, fetched_at_ms)
-VALUES (?, ?, ?)
-ON CONFLICT (track_id) DO NOTHING
+INSERT INTO isrc_enrichment_lookups (track_id, isrc, fetched_at_ms, attempts, retry_at_ms)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (track_id) DO UPDATE SET
+    isrc = excluded.isrc, fetched_at_ms = excluded.fetched_at_ms,
+    attempts = excluded.attempts, retry_at_ms = excluded.retry_at_ms
+WHERE isrc_enrichment_lookups.retry_at_ms IS NOT NULL
 `
 
 type RecordISRCEnrichmentLookupParams struct {
 	TrackID     int64
 	ISRC        sql.NullString
 	FetchedAtMS int64
+	Attempts    int64
+	RetryAtMS   sql.NullInt64
 }
 
 func (q *Queries) RecordISRCEnrichmentLookup(ctx context.Context, arg RecordISRCEnrichmentLookupParams) error {
-	_, err := q.db.ExecContext(ctx, recordISRCEnrichmentLookup, arg.TrackID, arg.ISRC, arg.FetchedAtMS)
+	_, err := q.db.ExecContext(ctx, recordISRCEnrichmentLookup,
+		arg.TrackID,
+		arg.ISRC,
+		arg.FetchedAtMS,
+		arg.Attempts,
+		arg.RetryAtMS,
+	)
 	return err
 }
 

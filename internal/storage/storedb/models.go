@@ -87,6 +87,8 @@ type ISRCEnrichmentLookup struct {
 	TrackID     int64
 	ISRC        sql.NullString
 	FetchedAtMS int64
+	Attempts    int64
+	RetryAtMS   sql.NullInt64
 }
 
 type ImportJob struct {

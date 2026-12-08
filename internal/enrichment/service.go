@@ -28,23 +28,24 @@ type ISRCClient interface {
 }
 
 type Service struct {
-	db          *storage.Store
-	spotify     ISRCClient
-	musicBrainz *MusicBrainzClient
-	logger      *slog.Logger
-	wakeISRC    chan struct{}
+	db            *storage.Store
+	spotify       ISRCClient
+	musicBrainz   *MusicBrainzClient
+	importsActive func() bool
+	logger        *slog.Logger
+	wakeISRC      chan struct{}
 
 	// Serializes admin commands with registration of the in-flight lookup.
 	lookupMu     sync.Mutex
 	cancelLookup context.CancelFunc
 }
 
-func New(db *storage.Store, spotify ISRCClient, musicBrainz *MusicBrainzClient, logger *slog.Logger) *Service {
+func New(db *storage.Store, spotify ISRCClient, musicBrainz *MusicBrainzClient, logger *slog.Logger, importsActive func() bool) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	return &Service{
-		db: db, spotify: spotify, musicBrainz: musicBrainz, logger: logger,
+		db: db, spotify: spotify, musicBrainz: musicBrainz, logger: logger, importsActive: importsActive,
 		wakeISRC: make(chan struct{}, 1),
 	}
 }

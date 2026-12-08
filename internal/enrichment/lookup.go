@@ -12,8 +12,11 @@ import (
 )
 
 const (
-	lookupBatch = 50
-	maxSlowdown = 16 * spotify.DefaultMinDelay
+	lookupBatch       = 50
+	lookupMaxAttempts = 3
+	lookupItemRetry   = idleInterval
+	lookupImportWait  = 5 * time.Second
+	maxSlowdown       = 16 * spotify.DefaultMinDelay
 )
 
 type ISRCStatus struct {
@@ -142,7 +145,9 @@ func (s *Service) stepISRC(ctx context.Context) (time.Duration, error) {
 }
 
 func (s *Service) lookupISRCBatch(ctx context.Context, job storedb.ISRCEnrichmentJob, spotifyID string) (time.Duration, error) {
-	tracks, err := s.db.Read().ListISRCEnrichmentUncheckedTracks(ctx, lookupBatch)
+	tracks, err := s.db.Read().ListISRCEnrichmentUncheckedTracks(ctx, storedb.ListISRCEnrichmentUncheckedTracksParams{
+		NowMS: optionalTime(time.Now()), BatchSize: lookupBatch,
+	})
 	if err != nil {
 		return 0, err
 	}
@@ -153,6 +158,9 @@ func (s *Service) lookupISRCBatch(ctx context.Context, job storedb.ISRCEnrichmen
 		return idleInterval, s.recordLookupState(ctx, job, "running", time.Time{}, job.SlowdownMS)
 	}
 	for _, track := range tracks {
+		if s.importsActive != nil && s.importsActive() {
+			return lookupImportWait, nil
+		}
 		attempt, done, err := s.prepareLookup(ctx, job, track.ID)
 		if err != nil {
 			return 0, err
@@ -166,37 +174,49 @@ func (s *Service) lookupISRCBatch(ctx context.Context, job storedb.ISRCEnrichmen
 		if cancelled {
 			return 0, ctx.Err()
 		}
-		if err != nil {
+		now := time.Now()
+		result := storedb.RecordISRCEnrichmentLookupParams{TrackID: track.ID, FetchedAtMS: now.UnixMilli()}
+		switch {
+		case errors.Is(err, spotify.ErrISRCItem):
+			result.Attempts = track.Attempts + 1
+			if result.Attempts < lookupMaxAttempts {
+				result.RetryAtMS = optionalTime(now.Add(lookupItemRetry))
+			} else {
+				s.logger.Debug("ISRC lookup recorded a miss after repeated item failures", "track", track.SpotifyID, "error", err)
+			}
+		case err != nil:
 			return s.lookupFailure(ctx, job, err)
-		}
-		err = s.db.Write(ctx, func(tx *storage.Tx) error {
-			current, err := tx.GetISRCEnrichmentJob(ctx)
-			if err != nil || current.LookupRevision != job.LookupRevision {
-				return err
-			}
-			unchecked, err := tx.IsISRCEnrichmentTrackUnchecked(ctx, track.ID)
-			if err != nil || !unchecked {
-				return err
-			}
+		default:
 			isrc = spotify.NormalizeISRC(isrc)
-			err = tx.RecordISRCEnrichmentLookup(ctx, storedb.RecordISRCEnrichmentLookupParams{
-				TrackID: track.ID, ISRC: sql.NullString{String: isrc, Valid: isrc != ""}, FetchedAtMS: time.Now().UnixMilli(),
-			})
-			if err != nil {
-				return err
-			}
-			if current.LookupState == "running" {
-				return nil
-			}
-			return tx.SetISRCEnrichmentLookupState(ctx, storedb.SetISRCEnrichmentLookupStateParams{
-				LookupState: "running", SlowdownMS: job.SlowdownMS, ExpectedRevision: job.LookupRevision,
-			})
-		})
-		if err != nil {
+			result.ISRC = sql.NullString{String: isrc, Valid: isrc != ""}
+		}
+		if err := s.recordLookupResult(ctx, job, result); err != nil {
 			return 0, err
 		}
 	}
 	return 0, nil
+}
+
+func (s *Service) recordLookupResult(ctx context.Context, job storedb.ISRCEnrichmentJob, result storedb.RecordISRCEnrichmentLookupParams) error {
+	return s.db.Write(ctx, func(tx *storage.Tx) error {
+		current, err := tx.GetISRCEnrichmentJob(ctx)
+		if err != nil || current.LookupRevision != job.LookupRevision {
+			return err
+		}
+		unchecked, err := tx.IsISRCEnrichmentTrackUnchecked(ctx, result.TrackID)
+		if err != nil || !unchecked {
+			return err
+		}
+		if err := tx.RecordISRCEnrichmentLookup(ctx, result); err != nil {
+			return err
+		}
+		if current.LookupState == "running" {
+			return nil
+		}
+		return tx.SetISRCEnrichmentLookupState(ctx, storedb.SetISRCEnrichmentLookupStateParams{
+			LookupState: "running", SlowdownMS: job.SlowdownMS, ExpectedRevision: job.LookupRevision,
+		})
+	})
 }
 
 func (s *Service) prepareLookup(ctx context.Context, job storedb.ISRCEnrichmentJob, trackID int64) (context.Context, func(), error) {

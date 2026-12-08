@@ -100,6 +100,13 @@ func New(db *storage.Store, store Store, load LoadStagedCatalog, client *spotify
 	}, nil
 }
 
+// HasActiveClaims reports whether any runtime history import holds a worker slot.
+func (s *Service) HasActiveClaims() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.active) != 0
+}
+
 func (s *Service) GetJob(ctx context.Context, ownerID, id int64) (storedb.ImportJob, error) {
 	user, err := s.db.Read().GetUser(ctx, ownerID)
 	if errors.Is(err, sql.ErrNoRows) {

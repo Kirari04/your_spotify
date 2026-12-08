@@ -120,7 +120,11 @@ func Serve(ctx context.Context, config Config) error {
 	if !config.DisableMusicBrainz {
 		musicBrainz = enrichment.NewMusicBrainzClient(nil, "")
 	}
-	enrichmentWorker := enrichment.New(db, isrcClient, musicBrainz, config.Logger)
+	var importsActive func() bool
+	if imports != nil {
+		importsActive = imports.HasActiveClaims
+	}
+	enrichmentWorker := enrichment.New(db, isrcClient, musicBrainz, config.Logger, importsActive)
 	var metrics *runtimeMetrics
 	if config.MetricsUser != "" {
 		metrics = newRuntimeMetrics(db, importRows)

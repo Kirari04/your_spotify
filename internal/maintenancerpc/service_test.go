@@ -22,7 +22,7 @@ func TestMaintenanceRequiresCurrentSessionAdmin(t *testing.T) {
 		return err
 	}))
 	signedIn := false
-	svc := New(db, enrichment.New(db, nil, nil, nil), func(context.Context) (int64, error) {
+	svc := New(db, enrichment.New(db, nil, nil, nil, nil), func(context.Context) (int64, error) {
 		if !signedIn {
 			return 0, connect.NewError(connect.CodeUnauthenticated, "sign in to continue")
 		}

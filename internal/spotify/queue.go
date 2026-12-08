@@ -314,6 +314,9 @@ func (q *Queue) attempt(item *queuedRequest) (queueResult, bool) {
 		res.Body.Close()
 		if err == nil && len(body) > responseBodyMax {
 			err = errors.New("Spotify response exceeds size limit")
+			if res.StatusCode >= 200 && res.StatusCode < 300 {
+				err = fmt.Errorf("%w: %w", errInvalidResponse, err)
+			}
 		}
 	}
 

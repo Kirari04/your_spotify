@@ -270,6 +270,9 @@ func TestTwoImportOwnersAndPollerMakeProgressTogether(t *testing.T) {
 		must(t, err)
 		return one.Status == StatusRunning && two.Status == StatusRunning
 	})
+	if !s.HasActiveClaims() {
+		t.Fatal("running imports should cause enrichment lookups to yield")
+	}
 	browse, err := s.db.ListHistory(ctx, storage.HistoryQuery{UserID: carol.ID})
 	must(t, err)
 	if len(browse.Listens) != 0 {
@@ -302,7 +305,7 @@ func TestTwoImportOwnersAndPollerMakeProgressTogether(t *testing.T) {
 		must(t, err)
 		two, err := s.GetJob(ctx, bob.ID, second.ID)
 		must(t, err)
-		return one.Status == StatusDone && two.Status == StatusDone
+		return one.Status == StatusDone && two.Status == StatusDone && !s.HasActiveClaims()
 	})
 	checkpoint, err := s.db.Checkpoint(ctx)
 	must(t, err)

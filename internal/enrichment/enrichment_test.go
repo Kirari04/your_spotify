@@ -127,7 +127,7 @@ func TestISRCPreviewAndResumableApplyPreservePlayback(t *testing.T) {
 		must(t, db.Write(ctx, func(*storage.Tx) error { return nil }))
 		return map[string]string{"new": " us-xxx-1234567 ", "single": "ZZXXX1234567"}[track], nil
 	})
-	s := New(db, client, nil, nil)
+	s := New(db, client, nil, nil, nil)
 	must(t, s.StartISRC(ctx, "admin"))
 	_, err := s.stepISRC(ctx)
 	must(t, err)
@@ -165,7 +165,7 @@ func TestISRCPreviewAndResumableApplyPreservePlayback(t *testing.T) {
 	_, err = s.stepISRC(ctx)
 	must(t, err)
 	// Simulate resuming from another process instance with no Spotify setup.
-	s = New(db, nil, nil, nil)
+	s = New(db, nil, nil, nil, nil)
 	_, err = s.stepISRC(ctx)
 	must(t, err)
 	_, err = s.stepISRC(ctx)
@@ -226,7 +226,7 @@ func TestISRCUsesSharedSpotifyBudgetAndDurablePause(t *testing.T) {
 		return response(http.StatusNotFound, `{}`), nil
 	}), 0, nil)
 	must(t, err)
-	s := New(db, spotify.NewClient(queue, store, spotify.OAuthConfig{}), nil, nil)
+	s := New(db, spotify.NewClient(queue, store, spotify.OAuthConfig{}), nil, nil, nil)
 	must(t, s.StartISRC(ctx, "admin"))
 	must(t, db.Write(ctx, func(tx *storage.Tx) error {
 		err := tx.PutInstanceSettings(ctx, storedb.PutInstanceSettingsParams{SpotifyDailyBudget: 1})
@@ -269,7 +269,7 @@ func TestPauseISRCInterruptsLookup(t *testing.T) {
 		<-ctx.Done()
 		return "USXXX1234567", nil
 	})
-	s := New(db, client, nil, nil)
+	s := New(db, client, nil, nil, nil)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	t.Cleanup(cancel)
 	must(t, s.StartISRC(ctx, "admin"))
@@ -327,7 +327,7 @@ func TestMusicBrainzBatchPacesAndKeepsSpotifyMetadata(t *testing.T) {
 		}
 	})}, "YourSpotify/test")
 	client.interval = 10 * time.Millisecond
-	s := New(db, nil, client, nil)
+	s := New(db, nil, client, nil, nil)
 	count, err := s.enrichMusicBrainzBatch(ctx)
 	must(t, err)
 	if count != 1 || len(calls) != 2 || calls[1].Sub(calls[0]) < client.interval-time.Millisecond {
@@ -364,14 +364,14 @@ func TestISRCRateLimitRestoresWait(t *testing.T) {
 	client := lookupFunc(func(context.Context, string, string, time.Duration) (string, error) {
 		return "", &spotify.RateLimitedError{Until: until, Kind: spotify.OutcomeBan}
 	})
-	s := New(db, client, nil, nil)
+	s := New(db, client, nil, nil, nil)
 	must(t, s.StartISRC(ctx, "admin"))
 	_, err := s.stepISRC(ctx)
 	must(t, err)
 	s = New(db, lookupFunc(func(context.Context, string, string, time.Duration) (string, error) {
 		t.Fatal("sent a request during durable rate-limit wait")
 		return "", nil
-	}), nil, nil)
+	}), nil, nil, nil)
 	delay, err := s.stepISRC(ctx)
 	must(t, err)
 	status, err := s.ISRCStatus(ctx)
@@ -390,7 +390,7 @@ func TestISRCApplyBoundsWorkAndResumesSameCode(t *testing.T) {
 	for i := range mergeBatch + 2 {
 		addTrack(t, db, fmt.Sprintf("new-%d", i), code, "{}")
 	}
-	s := New(db, nil, nil, nil)
+	s := New(db, nil, nil, nil, nil)
 	must(t, s.ApplyISRC(ctx))
 	_, err := s.stepISRC(ctx)
 	must(t, err)
@@ -399,7 +399,7 @@ func TestISRCApplyBoundsWorkAndResumesSameCode(t *testing.T) {
 	if !partial.Applying || partial.TracksMerged != mergeBatch {
 		t.Fatalf("incorrect apply batch size: %+v", partial)
 	}
-	s = New(db, nil, nil, nil)
+	s = New(db, nil, nil, nil, nil)
 	_, err = s.stepISRC(ctx)
 	must(t, err)
 	_, err = s.stepISRC(ctx)
@@ -431,7 +431,7 @@ func TestMusicBrainzCancellationLeavesArtistEligible(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	t.Cleanup(cancel)
 	results := make(chan error, 1)
-	s := New(db, nil, client, nil)
+	s := New(db, nil, client, nil, nil)
 	go func() { results <- s.Run(ctx) }()
 	select {
 	case <-started:
