@@ -6,15 +6,11 @@ import { useRoute, useRouter } from "vue-router";
 
 import PageHero from "../components/PageHero.vue";
 import { RankingMetric } from "../gen/yourspotify/v1/statistics_pb";
-import {
-  asListeningPeriod,
-  catalog,
-  collaboratorIds,
-  itemLocation,
-} from "./model";
+import { asListeningPeriod, catalog, collaboratorIds } from "./model";
 import { statisticsClient, statisticsRequest, useStatistics } from "./queries";
 import QueryState from "./QueryState.vue";
 import RankRows from "./RankRows.vue";
+import { useStatisticsLinks } from "./share";
 import StatsPeriod from "./StatsPeriod.vue";
 import StatsSection from "./StatsSection.vue";
 
@@ -22,6 +18,7 @@ const route = useRoute();
 const router = useRouter();
 const context = useStatistics("all", RankingMetric.LISTENS);
 const { locale, query, user } = context;
+const { itemLocation } = useStatisticsLinks();
 const ids = computed(() => collaboratorIds(route.query.ids, user.value?.id));
 const kind = computed(
   () => catalog.find((item) => item.path === route.params.kind) ?? catalog[0],

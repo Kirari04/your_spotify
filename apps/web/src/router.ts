@@ -29,6 +29,36 @@ export const router = createRouter({
       component: () => import("./statistics/ItemPage.vue"),
     },
     {
+      path: "/share/:token",
+      component: () => import("./statistics/SharedStatistics.vue"),
+      meta: { sharedStatistics: true },
+      props: (route) => ({ token: route.params.token }),
+      children: [
+        {
+          path: "",
+          name: "share-overview",
+          component: () => import("./statistics/OverviewPage.vue"),
+        },
+        {
+          path: "top",
+          redirect: (route) => ({
+            name: "share-top",
+            params: { token: route.params.token, kind: "songs" },
+          }),
+        },
+        {
+          path: "top/:kind(songs|artists|albums)",
+          name: "share-top",
+          component: () => import("./statistics/TopPage.vue"),
+        },
+        {
+          path: ":item(song|artist|album)/:id",
+          name: "share-item",
+          component: () => import("./statistics/ItemPage.vue"),
+        },
+      ],
+    },
+    {
       path: "/collaborative/affinity",
       name: "stats-affinity",
       component: () => import("./statistics/AffinityPage.vue"),

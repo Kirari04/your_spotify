@@ -11,19 +11,20 @@ import {
   formatDuration,
   formatPlays,
   hourlyPoints,
-  itemLocation,
   timeline,
 } from "./model";
 import { useOverview, useStatistics, useTop } from "./queries";
 import QueryState from "./QueryState.vue";
 import RankRows from "./RankRows.vue";
+import { useStatisticsLinks } from "./share";
 import StatsPeriod from "./StatsPeriod.vue";
 import StatsSection from "./StatsSection.vue";
 import StatStrip from "./StatStrip.vue";
 import Timeline from "./Timeline.vue";
 
 const context = useStatistics("month", RankingMetric.LISTENS);
-const { locale, query, bounds, now, zone, weekStartsOn } = context;
+const { locale, query, bounds, now, zone, weekStartsOn, shared } = context;
+const { topLocation, itemLocation } = useStatisticsLinks();
 const [song, artist] = catalog;
 const overview = useOverview(context);
 const previous = useOverview(context, true);
@@ -106,13 +107,15 @@ const series = computed(() => {
           v-if="lead.id"
           class="stats-hero-link"
           :to="itemLocation(artist, lead.id, query)"
-          >Your top artist</RouterLink
+          >{{ shared ? "Top artist" : "Your top artist" }}</RouterLink
         >
         ·
         <span class="num">{{
           formatPlays(lead.total?.listens ?? 0n, locale)
         }}</span>
-        <template v-if="leadShare"> · {{ leadShare }} of your plays</template>
+        <template v-if="leadShare">
+          · {{ leadShare }} of {{ shared ? "plays" : "your plays" }}
+        </template>
       </template>
     </PageHero>
 
@@ -134,7 +137,7 @@ const series = computed(() => {
       </StatsSection>
       <StatsSection
         title="Top songs"
-        :link="{ name: 'stats-top', params: { kind: song.path }, query }"
+        :link="topLocation(song, query)"
         link-label="All songs">
         <QueryState
           subject="top songs"
@@ -149,7 +152,7 @@ const series = computed(() => {
             :locale="locale" />
         </QueryState>
       </StatsSection>
-      <StatsSection title="When you listen">
+      <StatsSection :title="shared ? 'Listening habits' : 'When you listen'">
         <QueryState
           subject="listening activity"
           :pending="overview.isPending.value"
@@ -163,7 +166,7 @@ const series = computed(() => {
       </StatsSection>
       <StatsSection
         title="Top artists"
-        :link="{ name: 'stats-top', params: { kind: artist.path }, query }"
+        :link="topLocation(artist, query)"
         link-label="All artists">
         <QueryState
           subject="top artists"

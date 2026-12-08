@@ -41,7 +41,7 @@ export type Catalog = (typeof catalog)[number];
 export function itemLocation(
   item: Catalog,
   id: string,
-  query: LocationQueryRaw = {},
+  query?: LocationQueryRaw,
 ) {
   return { name: "stats-item", params: { item: item.detail, id }, query };
 }

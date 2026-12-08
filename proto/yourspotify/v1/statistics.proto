@@ -7,11 +7,20 @@ import "google/protobuf/timestamp.proto";
 option go_package = "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1";
 
 service StatisticsService {
+  rpc GetShareInfo(GetShareInfoRequest) returns (GetShareInfoResponse);
   rpc GetOverview(GetOverviewRequest) returns (GetOverviewResponse);
   rpc GetTop(GetTopRequest) returns (GetTopResponse);
   rpc GetItem(GetItemRequest) returns (GetItemResponse);
   rpc ListCollaborators(ListCollaboratorsRequest) returns (ListCollaboratorsResponse);
   rpc GetCollaborativeTop(GetCollaborativeTopRequest) returns (GetCollaborativeTopResponse);
+}
+
+message GetShareInfoRequest {}
+
+message GetShareInfoResponse {
+  string timezone = 1;
+  string date_format = 2;
+  optional uint32 week_starts_on = 3;
 }
 
 message ListeningPeriod {

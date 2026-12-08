@@ -1,10 +1,15 @@
 import { createClient } from "@connectrpc/connect";
-import { createConnectTransport } from "@connectrpc/connect-web";
 import { useQuery } from "@tanstack/vue-query";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-import { expireSessionOn, fetchSession, queryClient, sessionKey } from "../api";
+import {
+  expireSessionOn,
+  fetchSession,
+  queryClient,
+  sessionKey,
+  transport,
+} from "../api";
 import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import {
   StatisticsService,
@@ -19,11 +24,9 @@ import {
   type Period,
 } from "../history/period";
 import { asListeningPeriod, periodQuery, previousBounds } from "./model";
+import { useSharedStatistics } from "./share";
 
-export const statisticsClient = createClient(
-  StatisticsService,
-  createConnectTransport({ baseUrl: `${window.location.origin}/api` }),
-);
+export const statisticsClient = createClient(StatisticsService, transport);
 
 const statisticsKey = ["statistics"] as const;
 const currentOwner = () =>
@@ -61,10 +64,13 @@ export function useStatistics(
 ) {
   const route = useRoute();
   const router = useRouter();
-  const { data: user } = useQuery({
-    queryKey: sessionKey,
-    queryFn: ({ signal }) => fetchSession(signal),
-  });
+  const shared = useSharedStatistics();
+  const user = shared
+    ? ref<SessionUser | null>()
+    : useQuery({
+        queryKey: sessionKey,
+        queryFn: ({ signal }) => fetchSession(signal),
+      }).data;
   const now = ref(new Date());
   let timer: number;
   onMounted(() => {
@@ -74,11 +80,17 @@ export function useStatistics(
   });
   onUnmounted(() => window.clearInterval(timer));
 
-  const zone = computed(() => timeZoneOrLocal(user.value?.timezone ?? ""));
-  const locale = computed(() => dateLocale(user.value?.dateFormat));
-  const weekStartsOn = computed(() => weekStart(user.value?.weekStartsOn));
-  const sessionScope = computed(
-    () => [...statisticsKey, user.value?.id, zone.value] as const,
+  const calendar = computed(() => shared?.info.data.value ?? user.value);
+  const zone = computed(() => timeZoneOrLocal(calendar.value?.timezone ?? ""));
+  const locale = computed(() => dateLocale(calendar.value?.dateFormat));
+  const weekStartsOn = computed(() => weekStart(calendar.value?.weekStartsOn));
+  const sessionScope = computed(() =>
+    shared
+      ? [...shared.queryKey, zone.value]
+      : [...statisticsKey, user.value?.id, zone.value],
+  );
+  const enabled = computed(() =>
+    shared ? !shared.invalid.value : Boolean(user.value),
   );
   const period = computed(() =>
     readPeriod(
@@ -134,6 +146,10 @@ export function useStatistics(
 
   return {
     user,
+    shared: Boolean(shared),
+    client: shared?.client ?? statisticsClient,
+    request: shared?.request ?? statisticsRequest,
+    enabled,
     now,
     zone,
     locale,
@@ -161,13 +177,12 @@ export function useOverview(
         : context.requestBounds.value;
       return {
         queryKey: [...context.sessionScope.value, "overview", start, end],
-        enabled:
-          Boolean(context.user.value) && (!previous || start !== undefined),
+        enabled: context.enabled.value && (!previous || start !== undefined),
         staleTime: 0,
         queryFn: ({ signal }: { signal: AbortSignal }) =>
-          statisticsRequest(
+          context.request(
             signal,
-            statisticsClient.getOverview(
+            context.client.getOverview(
               { period: asListeningPeriod(start, end) },
               { signal },
             ),
@@ -197,12 +212,12 @@ export function useTop(
           metric,
           limit,
         ],
-        enabled: Boolean(context.user.value),
+        enabled: context.enabled.value,
         staleTime: 0,
         queryFn: ({ signal }: { signal: AbortSignal }) =>
-          statisticsRequest(
+          context.request(
             signal,
-            statisticsClient.getTop(
+            context.client.getTop(
               { period: asListeningPeriod(start, end), kind, metric, limit },
               { signal },
             ),

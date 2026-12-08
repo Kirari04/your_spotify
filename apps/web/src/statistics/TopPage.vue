@@ -7,16 +7,18 @@ import { RankingMetric } from "../gen/yourspotify/v1/statistics_pb";
 import { isSpotifyTrack, usePlaybackActions } from "../playback/actions";
 import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
 import TrackActionMenu from "../playback/TrackActionMenu.vue";
-import { catalog, formatDuration, formatPlays, itemLocation } from "./model";
+import { catalog, formatDuration, formatPlays } from "./model";
 import { useStatistics, useTop } from "./queries";
 import QueryState from "./QueryState.vue";
 import RankRows from "./RankRows.vue";
+import { useStatisticsLinks } from "./share";
 import StatsPeriod from "./StatsPeriod.vue";
 import StatsSection from "./StatsSection.vue";
 
 const route = useRoute();
 const context = useStatistics("all", RankingMetric.LISTENS);
-const { locale, query, metric, changeMetric } = context;
+const { locale, query, metric, changeMetric, shared } = context;
+const { topLocation, itemLocation } = useStatisticsLinks();
 const playback = usePlaybackActions(() => context.user.value);
 const category = computed(
   () => catalog.find((item) => item.path === route.params.kind) ?? catalog[0],
@@ -57,7 +59,10 @@ const tabQuery = computed(() => ({
           v-if="lead.id"
           class="stats-hero-link"
           :to="itemLocation(category, lead.id, query)">
-          {{ lead.subtitle || `Your top ${category.singular.toLowerCase()}` }}
+          {{
+            lead.subtitle ||
+            `${shared ? "Top" : "Your top"} ${category.singular.toLowerCase()}`
+          }}
         </RouterLink>
         · {{ formatPlays(lead.total?.listens ?? 0n, locale) }} ·
         {{ formatDuration(lead.total?.durationMs ?? 0n, locale) }}
@@ -67,7 +72,7 @@ const tabQuery = computed(() => ({
       <RouterLink
         v-for="tab in catalog"
         :key="tab.path"
-        :to="{ name: 'stats-top', params: { kind: tab.path }, query: tabQuery }"
+        :to="topLocation(tab, tabQuery)"
         >{{ tab.label }}</RouterLink
       >
     </nav>

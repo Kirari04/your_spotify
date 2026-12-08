@@ -224,6 +224,12 @@ func TestListeningResponses(t *testing.T) {
 
 func TestShareTokensAndCollaborativePolicy(t *testing.T) {
 	f := testFixture(t)
+	wantStatus(t, f.post(t, statsPath+"GetShareInfo", "{}", true), http.StatusUnauthorized)
+	var calendar yourspotifyv1.GetShareInfoResponse
+	decode(t, f.post(t, statsPath+"GetShareInfo", "{}", false, "peer-share-secret"), &calendar)
+	if calendar.Timezone != "UTC" || calendar.WeekStartsOn == nil || *calendar.WeekStartsOn != 1 {
+		t.Fatalf("shared calendar = %s", &calendar)
+	}
 	wantStatus(t, f.post(t, statsPath+"GetOverview", "{}", false), http.StatusUnauthorized)
 	wantStatus(t, f.post(t, statsPath+"GetOverview", "{}", true, "wrong-token"), http.StatusUnauthorized)
 	wantStatus(t, f.post(t, statsPath+"GetOverview", "{}", false, shareKey, shareKey), http.StatusUnauthorized)

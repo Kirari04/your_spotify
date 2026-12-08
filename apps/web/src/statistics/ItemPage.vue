@@ -21,9 +21,10 @@ import {
   timeline,
   type Point,
 } from "./model";
-import { statisticsClient, statisticsRequest, useStatistics } from "./queries";
+import { useStatistics } from "./queries";
 import QueryState from "./QueryState.vue";
 import RankRows from "./RankRows.vue";
+import { useStatisticsLinks } from "./share";
 import StatsPeriod from "./StatsPeriod.vue";
 import StatsSection from "./StatsSection.vue";
 import StatStrip from "./StatStrip.vue";
@@ -31,7 +32,8 @@ import Timeline from "./Timeline.vue";
 
 const route = useRoute();
 const context = useStatistics("all", RankingMetric.LISTENS);
-const { locale, query, zone, metric, changeMetric } = context;
+const { locale, query, zone, metric, changeMetric, shared } = context;
+const { topLocation } = useStatisticsLinks();
 const playback = usePlaybackActions(() => context.user.value);
 const category = computed(
   () => catalog.find((item) => item.detail === route.params.item) ?? catalog[0],
@@ -43,12 +45,12 @@ const item = useQuery(
     const id = String(route.params.id);
     return {
       queryKey: [...context.sessionScope.value, "item", start, end, kind, id],
-      enabled: Boolean(context.user.value),
+      enabled: context.enabled.value,
       staleTime: 0,
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        statisticsRequest(
+        context.request(
           signal,
-          statisticsClient.getItem(
+          context.client.getItem(
             { period: asListeningPeriod(start, end), kind, id },
             { signal },
           ),
@@ -137,9 +139,7 @@ const strip = computed(() => {
       </template>
       <template #meta>
         <span v-if="result?.subtitle">{{ result.subtitle }} · </span>
-        <RouterLink
-          class="stats-hero-link"
-          :to="{ name: 'stats-top', params: { kind: category.path }, query }"
+        <RouterLink class="stats-hero-link" :to="topLocation(category, query)"
           >Top {{ category.label.toLowerCase() }}</RouterLink
         >
       </template>
@@ -167,7 +167,11 @@ const strip = computed(() => {
         :pending="isPending"
         :failed="isError && !notFound"
         :empty="!result"
-        empty-text="This item could not be found in your listening history."
+        :empty-text="
+          shared
+            ? 'This item could not be found in the shared listening history.'
+            : 'This item could not be found in your listening history.'
+        "
         @retry="refetch()">
         <Timeline v-bind="series" :locale="locale" :metric="metric" bars />
       </QueryState>

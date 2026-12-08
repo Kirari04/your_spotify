@@ -24,6 +24,9 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
+	// StatisticsServiceGetShareInfoProcedure is the procedure name of the StatisticsService's
+	// GetShareInfo RPC.
+	StatisticsServiceGetShareInfoProcedure = "/yourspotify.v1.StatisticsService/GetShareInfo"
 	// StatisticsServiceGetOverviewProcedure is the procedure name of the StatisticsService's
 	// GetOverview RPC.
 	StatisticsServiceGetOverviewProcedure = "/yourspotify.v1.StatisticsService/GetOverview"
@@ -40,6 +43,13 @@ const (
 )
 
 var (
+	statisticsServiceGetShareInfoSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_yourspotify_v1_statistics_proto.Services().ByName("StatisticsService").Methods().ByName("GetShareInfo"),
+			Procedure:  StatisticsServiceGetShareInfoProcedure,
+		}
+	})
 	statisticsServiceGetOverviewSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -79,6 +89,7 @@ var (
 
 // StatisticsServiceClient is a client for the yourspotify.v1.StatisticsService service.
 type StatisticsServiceClient interface {
+	GetShareInfo(context.Context, *v1.GetShareInfoRequest) (*v1.GetShareInfoResponse, error)
 	GetOverview(context.Context, *v1.GetOverviewRequest) (*v1.GetOverviewResponse, error)
 	GetTop(context.Context, *v1.GetTopRequest) (*v1.GetTopResponse, error)
 	GetItem(context.Context, *v1.GetItemRequest) (*v1.GetItemResponse, error)
@@ -94,6 +105,7 @@ func NewStatisticsServiceClient(client *connect.Client) StatisticsServiceClient 
 
 // StatisticsServiceHandler is an implementation of the yourspotify.v1.StatisticsService service.
 type StatisticsServiceHandler interface {
+	GetShareInfo(context.Context, *v1.GetShareInfoRequest) (*v1.GetShareInfoResponse, error)
 	GetOverview(context.Context, *v1.GetOverviewRequest) (*v1.GetOverviewResponse, error)
 	GetTop(context.Context, *v1.GetTopRequest) (*v1.GetTopResponse, error)
 	GetItem(context.Context, *v1.GetItemRequest) (*v1.GetItemResponse, error)
@@ -106,6 +118,7 @@ type StatisticsServiceHandler interface {
 func RegisterStatisticsServiceHandler(server *connect.Server, svc StatisticsServiceHandler) {
 	adapter := statisticsServiceHandler{svc: svc}
 	server.Register(
+		connect.Method{Spec: statisticsServiceGetShareInfoSpec(), Handler: adapter.getShareInfo},
 		connect.Method{Spec: statisticsServiceGetOverviewSpec(), Handler: adapter.getOverview},
 		connect.Method{Spec: statisticsServiceGetTopSpec(), Handler: adapter.getTop},
 		connect.Method{Spec: statisticsServiceGetItemSpec(), Handler: adapter.getItem},
@@ -116,6 +129,10 @@ func RegisterStatisticsServiceHandler(server *connect.Server, svc StatisticsServ
 
 // UnimplementedStatisticsServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedStatisticsServiceHandler struct{}
+
+func (UnimplementedStatisticsServiceHandler) GetShareInfo(context.Context, *v1.GetShareInfoRequest) (*v1.GetShareInfoResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.StatisticsService.GetShareInfo is not implemented")
+}
 
 func (UnimplementedStatisticsServiceHandler) GetOverview(context.Context, *v1.GetOverviewRequest) (*v1.GetOverviewResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.StatisticsService.GetOverview is not implemented")
@@ -139,6 +156,14 @@ func (UnimplementedStatisticsServiceHandler) GetCollaborativeTop(context.Context
 
 type statisticsServiceClient struct {
 	client *connect.Client
+}
+
+func (c *statisticsServiceClient) GetShareInfo(ctx context.Context, req *v1.GetShareInfoRequest) (*v1.GetShareInfoResponse, error) {
+	var res v1.GetShareInfoResponse
+	if err := c.client.CallUnary(ctx, statisticsServiceGetShareInfoSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
 }
 
 func (c *statisticsServiceClient) GetOverview(ctx context.Context, req *v1.GetOverviewRequest) (*v1.GetOverviewResponse, error) {
@@ -182,6 +207,18 @@ func (c *statisticsServiceClient) GetCollaborativeTop(ctx context.Context, req *
 }
 
 type statisticsServiceHandler struct{ svc StatisticsServiceHandler }
+
+func (h statisticsServiceHandler) getShareInfo(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetShareInfoRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetShareInfo(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
 
 func (h statisticsServiceHandler) getOverview(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req v1.GetOverviewRequest

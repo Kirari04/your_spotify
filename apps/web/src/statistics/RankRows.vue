@@ -9,10 +9,10 @@ import {
 import {
   formatDuration,
   formatSpokenDuration,
-  itemLocation,
   metricValue,
   type Catalog,
 } from "./model";
+import { useStatisticsLinks } from "./share";
 
 const props = defineProps<{
   items: RankedItem[];
@@ -23,6 +23,7 @@ const props = defineProps<{
   metric?: RankingMetric;
   query?: LocationQueryRaw;
 }>();
+const { itemLocation } = useStatisticsLinks();
 const errors = ref(new Set<string>());
 watch(
   () => props.items,

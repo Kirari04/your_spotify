@@ -12,7 +12,47 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file yourspotify/v1/statistics.proto.
  */
 export const file_yourspotify_v1_statistics: GenFile = /*@__PURE__*/
-  fileDesc("Ch95b3Vyc3BvdGlmeS92MS9zdGF0aXN0aWNzLnByb3RvEg55b3Vyc3BvdGlmeS52MSJlCg9MaXN0ZW5pbmdQZXJpb2QSKQoFc3RhcnQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKA2VuZBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiNgoOTGlzdGVuaW5nVG90YWwSDwoHbGlzdGVucxgBIAEoBBITCgtkdXJhdGlvbl9tcxgCIAEoBCJLCgxMaXN0ZW5pbmdEYXkSDAoEZGF0ZRgBIAEoCRItCgV0b3RhbBgCIAEoCzIeLnlvdXJzcG90aWZ5LnYxLkxpc3RlbmluZ1RvdGFsIl0KDUxpc3RlbmluZ0hvdXISDwoHd2Vla2RheRgBIAEoDRIMCgRob3VyGAIgASgNEi0KBXRvdGFsGAMgASgLMh4ueW91cnNwb3RpZnkudjEuTGlzdGVuaW5nVG90YWwilQEKEExpc3RlbmluZ1Nlc3Npb24SKQoFc3RhcnQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKA2VuZBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoFdG90YWwYAyABKAsyHi55b3Vyc3BvdGlmeS52MS5MaXN0ZW5pbmdUb3RhbCKJAQoKUmFua2VkSXRlbRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhAKCHN1YnRpdGxlGAMgASgJEhEKCWltYWdlX3VybBgEIAEoCRItCgV0b3RhbBgFIAEoCzIeLnlvdXJzcG90aWZ5LnYxLkxpc3RlbmluZ1RvdGFsEg0KBXNjb3JlGAYgASgBIkUKEkdldE92ZXJ2aWV3UmVxdWVzdBIvCgZwZXJpb2QYASABKAsyHy55b3Vyc3BvdGlmeS52MS5MaXN0ZW5pbmdQZXJpb2Qi4gIKE0dldE92ZXJ2aWV3UmVzcG9uc2USLQoFdG90YWwYASABKAsyHi55b3Vyc3BvdGlmeS52MS5MaXN0ZW5pbmdUb3RhbBIXCg9kaXN0aW5jdF90cmFja3MYAiABKAQSFwoPZGlzdGluY3RfYWxidW1zGAMgASgEEhgKEGRpc3RpbmN0X2FydGlzdHMYBCABKAQSKgoEZGF5cxgFIAMoCzIcLnlvdXJzcG90aWZ5LnYxLkxpc3RlbmluZ0RheRIuCgdoZWF0bWFwGAYgAygLMh0ueW91cnNwb3RpZnkudjEuTGlzdGVuaW5nSG91chIyCghzZXNzaW9ucxgHIAMoCzIgLnlvdXJzcG90aWZ5LnYxLkxpc3RlbmluZ1Nlc3Npb24SFgoOY3VycmVudF9zdHJlYWsYCCABKA0SFgoObG9uZ2VzdF9zdHJlYWsYCSABKA0SEAoIdGltZXpvbmUYCiABKAkiqQEKDUdldFRvcFJlcXVlc3QSLwoGcGVyaW9kGAEgASgLMh8ueW91cnNwb3RpZnkudjEuTGlzdGVuaW5nUGVyaW9kEikKBGtpbmQYAiABKA4yGy55b3Vyc3BvdGlmeS52MS5DYXRhbG9nS2luZBItCgZtZXRyaWMYAyABKA4yHS55b3Vyc3BvdGlmeS52MS5SYW5raW5nTWV0cmljEg0KBWxpbWl0GAQgASgNIjsKDkdldFRvcFJlc3BvbnNlEikKBWl0ZW1zGAEgAygLMhoueW91cnNwb3RpZnkudjEuUmFua2VkSXRlbSJ4Cg5HZXRJdGVtUmVxdWVzdBIvCgZwZXJpb2QYASABKAsyHy55b3Vyc3BvdGlmeS52MS5MaXN0ZW5pbmdQZXJpb2QSKQoEa2luZBgCIAEoDjIbLnlvdXJzcG90aWZ5LnYxLkNhdGFsb2dLaW5kEgoKAmlkGAMgASgJIoQCCg9HZXRJdGVtUmVzcG9uc2USKAoEaXRlbRgBIAEoCzIaLnlvdXJzcG90aWZ5LnYxLlJhbmtlZEl0ZW0SMwoPZmlyc3RfcGxheWVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIyCg5sYXN0X3BsYXllZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKgoEZGF5cxgEIAMoCzIcLnlvdXJzcG90aWZ5LnYxLkxpc3RlbmluZ0RheRIyCg5yZWxhdGVkX3RyYWNrcxgFIAMoCzIaLnlvdXJzcG90aWZ5LnYxLlJhbmtlZEl0ZW0iGgoYTGlzdENvbGxhYm9yYXRvcnNSZXF1ZXN0IjAKDENvbGxhYm9yYXRvchIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkiUAoZTGlzdENvbGxhYm9yYXRvcnNSZXNwb25zZRIzCg1jb2xsYWJvcmF0b3JzGAEgAygLMhwueW91cnNwb3RpZnkudjEuQ29sbGFib3JhdG9yIq4BChpHZXRDb2xsYWJvcmF0aXZlVG9wUmVxdWVzdBIvCgZwZXJpb2QYASABKAsyHy55b3Vyc3BvdGlmeS52MS5MaXN0ZW5pbmdQZXJpb2QSKQoEa2luZBgCIAEoDjIbLnlvdXJzcG90aWZ5LnYxLkNhdGFsb2dLaW5kEhAKCHVzZXJfaWRzGAMgAygJEhMKC3VzZV9taW5pbXVtGAQgASgIEg0KBWxpbWl0GAUgASgNIkgKG0dldENvbGxhYm9yYXRpdmVUb3BSZXNwb25zZRIpCgVpdGVtcxgBIAMoCzIaLnlvdXJzcG90aWZ5LnYxLlJhbmtlZEl0ZW0qdAoLQ2F0YWxvZ0tpbmQSHAoYQ0FUQUxPR19LSU5EX1VOU1BFQ0lGSUVEEAASFgoSQ0FUQUxPR19LSU5EX1RSQUNLEAESFgoSQ0FUQUxPR19LSU5EX0FMQlVNEAISFwoTQ0FUQUxPR19LSU5EX0FSVElTVBADKmgKDVJhbmtpbmdNZXRyaWMSHgoaUkFOS0lOR19NRVRSSUNfVU5TUEVDSUZJRUQQABIaChZSQU5LSU5HX01FVFJJQ19MSVNURU5TEAESGwoXUkFOS0lOR19NRVRSSUNfRFVSQVRJT04QAjLaAwoRU3RhdGlzdGljc1NlcnZpY2USVgoLR2V0T3ZlcnZpZXcSIi55b3Vyc3BvdGlmeS52MS5HZXRPdmVydmlld1JlcXVlc3QaIy55b3Vyc3BvdGlmeS52MS5HZXRPdmVydmlld1Jlc3BvbnNlEkcKBkdldFRvcBIdLnlvdXJzcG90aWZ5LnYxLkdldFRvcFJlcXVlc3QaHi55b3Vyc3BvdGlmeS52MS5HZXRUb3BSZXNwb25zZRJKCgdHZXRJdGVtEh4ueW91cnNwb3RpZnkudjEuR2V0SXRlbVJlcXVlc3QaHy55b3Vyc3BvdGlmeS52MS5HZXRJdGVtUmVzcG9uc2USaAoRTGlzdENvbGxhYm9yYXRvcnMSKC55b3Vyc3BvdGlmeS52MS5MaXN0Q29sbGFib3JhdG9yc1JlcXVlc3QaKS55b3Vyc3BvdGlmeS52MS5MaXN0Q29sbGFib3JhdG9yc1Jlc3BvbnNlEm4KE0dldENvbGxhYm9yYXRpdmVUb3ASKi55b3Vyc3BvdGlmeS52MS5HZXRDb2xsYWJvcmF0aXZlVG9wUmVxdWVzdBorLnlvdXJzcG90aWZ5LnYxLkdldENvbGxhYm9yYXRpdmVUb3BSZXNwb25zZUJMWkpnaXRodWIuY29tL0tpcmFyaTA0L3lvdXJfc3BvdGlmeS9pbnRlcm5hbC9nZW4veW91cnNwb3RpZnkvdjE7eW91cnNwb3RpZnl2MWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("Ch95b3Vyc3BvdGlmeS92MS9zdGF0aXN0aWNzLnByb3RvEg55b3Vyc3BvdGlmeS52MSIVChNHZXRTaGFyZUluZm9SZXF1ZXN0Im0KFEdldFNoYXJlSW5mb1Jlc3BvbnNlEhAKCHRpbWV6b25lGAEgASgJEhMKC2RhdGVfZm9ybWF0GAIgASgJEhsKDndlZWtfc3RhcnRzX29uGAMgASgNSACIAQFCEQoPX3dlZWtfc3RhcnRzX29uImUKD0xpc3RlbmluZ1BlcmlvZBIpCgVzdGFydBgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoDZW5kGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCI2Cg5MaXN0ZW5pbmdUb3RhbBIPCgdsaXN0ZW5zGAEgASgEEhMKC2R1cmF0aW9uX21zGAIgASgEIksKDExpc3RlbmluZ0RheRIMCgRkYXRlGAEgASgJEi0KBXRvdGFsGAIgASgLMh4ueW91cnNwb3RpZnkudjEuTGlzdGVuaW5nVG90YWwiXQoNTGlzdGVuaW5nSG91chIPCgd3ZWVrZGF5GAEgASgNEgwKBGhvdXIYAiABKA0SLQoFdG90YWwYAyABKAsyHi55b3Vyc3BvdGlmeS52MS5MaXN0ZW5pbmdUb3RhbCKVAQoQTGlzdGVuaW5nU2Vzc2lvbhIpCgVzdGFydBgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoDZW5kGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBItCgV0b3RhbBgDIAEoCzIeLnlvdXJzcG90aWZ5LnYxLkxpc3RlbmluZ1RvdGFsIokBCgpSYW5rZWRJdGVtEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEAoIc3VidGl0bGUYAyABKAkSEQoJaW1hZ2VfdXJsGAQgASgJEi0KBXRvdGFsGAUgASgLMh4ueW91cnNwb3RpZnkudjEuTGlzdGVuaW5nVG90YWwSDQoFc2NvcmUYBiABKAEiRQoSR2V0T3ZlcnZpZXdSZXF1ZXN0Ei8KBnBlcmlvZBgBIAEoCzIfLnlvdXJzcG90aWZ5LnYxLkxpc3RlbmluZ1BlcmlvZCLiAgoTR2V0T3ZlcnZpZXdSZXNwb25zZRItCgV0b3RhbBgBIAEoCzIeLnlvdXJzcG90aWZ5LnYxLkxpc3RlbmluZ1RvdGFsEhcKD2Rpc3RpbmN0X3RyYWNrcxgCIAEoBBIXCg9kaXN0aW5jdF9hbGJ1bXMYAyABKAQSGAoQZGlzdGluY3RfYXJ0aXN0cxgEIAEoBBIqCgRkYXlzGAUgAygLMhwueW91cnNwb3RpZnkudjEuTGlzdGVuaW5nRGF5Ei4KB2hlYXRtYXAYBiADKAsyHS55b3Vyc3BvdGlmeS52MS5MaXN0ZW5pbmdIb3VyEjIKCHNlc3Npb25zGAcgAygLMiAueW91cnNwb3RpZnkudjEuTGlzdGVuaW5nU2Vzc2lvbhIWCg5jdXJyZW50X3N0cmVhaxgIIAEoDRIWCg5sb25nZXN0X3N0cmVhaxgJIAEoDRIQCgh0aW1lem9uZRgKIAEoCSKpAQoNR2V0VG9wUmVxdWVzdBIvCgZwZXJpb2QYASABKAsyHy55b3Vyc3BvdGlmeS52MS5MaXN0ZW5pbmdQZXJpb2QSKQoEa2luZBgCIAEoDjIbLnlvdXJzcG90aWZ5LnYxLkNhdGFsb2dLaW5kEi0KBm1ldHJpYxgDIAEoDjIdLnlvdXJzcG90aWZ5LnYxLlJhbmtpbmdNZXRyaWMSDQoFbGltaXQYBCABKA0iOwoOR2V0VG9wUmVzcG9uc2USKQoFaXRlbXMYASADKAsyGi55b3Vyc3BvdGlmeS52MS5SYW5rZWRJdGVtIngKDkdldEl0ZW1SZXF1ZXN0Ei8KBnBlcmlvZBgBIAEoCzIfLnlvdXJzcG90aWZ5LnYxLkxpc3RlbmluZ1BlcmlvZBIpCgRraW5kGAIgASgOMhsueW91cnNwb3RpZnkudjEuQ2F0YWxvZ0tpbmQSCgoCaWQYAyABKAkihAIKD0dldEl0ZW1SZXNwb25zZRIoCgRpdGVtGAEgASgLMhoueW91cnNwb3RpZnkudjEuUmFua2VkSXRlbRIzCg9maXJzdF9wbGF5ZWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjIKDmxhc3RfcGxheWVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIqCgRkYXlzGAQgAygLMhwueW91cnNwb3RpZnkudjEuTGlzdGVuaW5nRGF5EjIKDnJlbGF0ZWRfdHJhY2tzGAUgAygLMhoueW91cnNwb3RpZnkudjEuUmFua2VkSXRlbSIaChhMaXN0Q29sbGFib3JhdG9yc1JlcXVlc3QiMAoMQ29sbGFib3JhdG9yEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCSJQChlMaXN0Q29sbGFib3JhdG9yc1Jlc3BvbnNlEjMKDWNvbGxhYm9yYXRvcnMYASADKAsyHC55b3Vyc3BvdGlmeS52MS5Db2xsYWJvcmF0b3IirgEKGkdldENvbGxhYm9yYXRpdmVUb3BSZXF1ZXN0Ei8KBnBlcmlvZBgBIAEoCzIfLnlvdXJzcG90aWZ5LnYxLkxpc3RlbmluZ1BlcmlvZBIpCgRraW5kGAIgASgOMhsueW91cnNwb3RpZnkudjEuQ2F0YWxvZ0tpbmQSEAoIdXNlcl9pZHMYAyADKAkSEwoLdXNlX21pbmltdW0YBCABKAgSDQoFbGltaXQYBSABKA0iSAobR2V0Q29sbGFib3JhdGl2ZVRvcFJlc3BvbnNlEikKBWl0ZW1zGAEgAygLMhoueW91cnNwb3RpZnkudjEuUmFua2VkSXRlbSp0CgtDYXRhbG9nS2luZBIcChhDQVRBTE9HX0tJTkRfVU5TUEVDSUZJRUQQABIWChJDQVRBTE9HX0tJTkRfVFJBQ0sQARIWChJDQVRBTE9HX0tJTkRfQUxCVU0QAhIXChNDQVRBTE9HX0tJTkRfQVJUSVNUEAMqaAoNUmFua2luZ01ldHJpYxIeChpSQU5LSU5HX01FVFJJQ19VTlNQRUNJRklFRBAAEhoKFlJBTktJTkdfTUVUUklDX0xJU1RFTlMQARIbChdSQU5LSU5HX01FVFJJQ19EVVJBVElPThACMrUEChFTdGF0aXN0aWNzU2VydmljZRJZCgxHZXRTaGFyZUluZm8SIy55b3Vyc3BvdGlmeS52MS5HZXRTaGFyZUluZm9SZXF1ZXN0GiQueW91cnNwb3RpZnkudjEuR2V0U2hhcmVJbmZvUmVzcG9uc2USVgoLR2V0T3ZlcnZpZXcSIi55b3Vyc3BvdGlmeS52MS5HZXRPdmVydmlld1JlcXVlc3QaIy55b3Vyc3BvdGlmeS52MS5HZXRPdmVydmlld1Jlc3BvbnNlEkcKBkdldFRvcBIdLnlvdXJzcG90aWZ5LnYxLkdldFRvcFJlcXVlc3QaHi55b3Vyc3BvdGlmeS52MS5HZXRUb3BSZXNwb25zZRJKCgdHZXRJdGVtEh4ueW91cnNwb3RpZnkudjEuR2V0SXRlbVJlcXVlc3QaHy55b3Vyc3BvdGlmeS52MS5HZXRJdGVtUmVzcG9uc2USaAoRTGlzdENvbGxhYm9yYXRvcnMSKC55b3Vyc3BvdGlmeS52MS5MaXN0Q29sbGFib3JhdG9yc1JlcXVlc3QaKS55b3Vyc3BvdGlmeS52MS5MaXN0Q29sbGFib3JhdG9yc1Jlc3BvbnNlEm4KE0dldENvbGxhYm9yYXRpdmVUb3ASKi55b3Vyc3BvdGlmeS52MS5HZXRDb2xsYWJvcmF0aXZlVG9wUmVxdWVzdBorLnlvdXJzcG90aWZ5LnYxLkdldENvbGxhYm9yYXRpdmVUb3BSZXNwb25zZUJMWkpnaXRodWIuY29tL0tpcmFyaTA0L3lvdXJfc3BvdGlmeS9pbnRlcm5hbC9nZW4veW91cnNwb3RpZnkvdjE7eW91cnNwb3RpZnl2MWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+
+/**
+ * @generated from message yourspotify.v1.GetShareInfoRequest
+ */
+export type GetShareInfoRequest = Message<"yourspotify.v1.GetShareInfoRequest"> & {
+};
+
+/**
+ * Describes the message yourspotify.v1.GetShareInfoRequest.
+ * Use `create(GetShareInfoRequestSchema)` to create a new message.
+ */
+export const GetShareInfoRequestSchema: GenMessage<GetShareInfoRequest> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_statistics, 0);
+
+/**
+ * @generated from message yourspotify.v1.GetShareInfoResponse
+ */
+export type GetShareInfoResponse = Message<"yourspotify.v1.GetShareInfoResponse"> & {
+  /**
+   * @generated from field: string timezone = 1;
+   */
+  timezone: string;
+
+  /**
+   * @generated from field: string date_format = 2;
+   */
+  dateFormat: string;
+
+  /**
+   * @generated from field: optional uint32 week_starts_on = 3;
+   */
+  weekStartsOn?: number | undefined;
+};
+
+/**
+ * Describes the message yourspotify.v1.GetShareInfoResponse.
+ * Use `create(GetShareInfoResponseSchema)` to create a new message.
+ */
+export const GetShareInfoResponseSchema: GenMessage<GetShareInfoResponse> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_statistics, 1);
 
 /**
  * @generated from message yourspotify.v1.ListeningPeriod
@@ -36,7 +76,7 @@ export type ListeningPeriod = Message<"yourspotify.v1.ListeningPeriod"> & {
  * Use `create(ListeningPeriodSchema)` to create a new message.
  */
 export const ListeningPeriodSchema: GenMessage<ListeningPeriod> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 0);
+  messageDesc(file_yourspotify_v1_statistics, 2);
 
 /**
  * @generated from message yourspotify.v1.ListeningTotal
@@ -58,7 +98,7 @@ export type ListeningTotal = Message<"yourspotify.v1.ListeningTotal"> & {
  * Use `create(ListeningTotalSchema)` to create a new message.
  */
 export const ListeningTotalSchema: GenMessage<ListeningTotal> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 1);
+  messageDesc(file_yourspotify_v1_statistics, 3);
 
 /**
  * @generated from message yourspotify.v1.ListeningDay
@@ -82,7 +122,7 @@ export type ListeningDay = Message<"yourspotify.v1.ListeningDay"> & {
  * Use `create(ListeningDaySchema)` to create a new message.
  */
 export const ListeningDaySchema: GenMessage<ListeningDay> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 2);
+  messageDesc(file_yourspotify_v1_statistics, 4);
 
 /**
  * @generated from message yourspotify.v1.ListeningHour
@@ -111,7 +151,7 @@ export type ListeningHour = Message<"yourspotify.v1.ListeningHour"> & {
  * Use `create(ListeningHourSchema)` to create a new message.
  */
 export const ListeningHourSchema: GenMessage<ListeningHour> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 3);
+  messageDesc(file_yourspotify_v1_statistics, 5);
 
 /**
  * @generated from message yourspotify.v1.ListeningSession
@@ -138,7 +178,7 @@ export type ListeningSession = Message<"yourspotify.v1.ListeningSession"> & {
  * Use `create(ListeningSessionSchema)` to create a new message.
  */
 export const ListeningSessionSchema: GenMessage<ListeningSession> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 4);
+  messageDesc(file_yourspotify_v1_statistics, 6);
 
 /**
  * @generated from message yourspotify.v1.RankedItem
@@ -180,7 +220,7 @@ export type RankedItem = Message<"yourspotify.v1.RankedItem"> & {
  * Use `create(RankedItemSchema)` to create a new message.
  */
 export const RankedItemSchema: GenMessage<RankedItem> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 5);
+  messageDesc(file_yourspotify_v1_statistics, 7);
 
 /**
  * @generated from message yourspotify.v1.GetOverviewRequest
@@ -197,7 +237,7 @@ export type GetOverviewRequest = Message<"yourspotify.v1.GetOverviewRequest"> & 
  * Use `create(GetOverviewRequestSchema)` to create a new message.
  */
 export const GetOverviewRequestSchema: GenMessage<GetOverviewRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 6);
+  messageDesc(file_yourspotify_v1_statistics, 8);
 
 /**
  * @generated from message yourspotify.v1.GetOverviewResponse
@@ -259,7 +299,7 @@ export type GetOverviewResponse = Message<"yourspotify.v1.GetOverviewResponse"> 
  * Use `create(GetOverviewResponseSchema)` to create a new message.
  */
 export const GetOverviewResponseSchema: GenMessage<GetOverviewResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 7);
+  messageDesc(file_yourspotify_v1_statistics, 9);
 
 /**
  * @generated from message yourspotify.v1.GetTopRequest
@@ -291,7 +331,7 @@ export type GetTopRequest = Message<"yourspotify.v1.GetTopRequest"> & {
  * Use `create(GetTopRequestSchema)` to create a new message.
  */
 export const GetTopRequestSchema: GenMessage<GetTopRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 8);
+  messageDesc(file_yourspotify_v1_statistics, 10);
 
 /**
  * @generated from message yourspotify.v1.GetTopResponse
@@ -308,7 +348,7 @@ export type GetTopResponse = Message<"yourspotify.v1.GetTopResponse"> & {
  * Use `create(GetTopResponseSchema)` to create a new message.
  */
 export const GetTopResponseSchema: GenMessage<GetTopResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 9);
+  messageDesc(file_yourspotify_v1_statistics, 11);
 
 /**
  * @generated from message yourspotify.v1.GetItemRequest
@@ -335,7 +375,7 @@ export type GetItemRequest = Message<"yourspotify.v1.GetItemRequest"> & {
  * Use `create(GetItemRequestSchema)` to create a new message.
  */
 export const GetItemRequestSchema: GenMessage<GetItemRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 10);
+  messageDesc(file_yourspotify_v1_statistics, 12);
 
 /**
  * @generated from message yourspotify.v1.GetItemResponse
@@ -372,7 +412,7 @@ export type GetItemResponse = Message<"yourspotify.v1.GetItemResponse"> & {
  * Use `create(GetItemResponseSchema)` to create a new message.
  */
 export const GetItemResponseSchema: GenMessage<GetItemResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 11);
+  messageDesc(file_yourspotify_v1_statistics, 13);
 
 /**
  * @generated from message yourspotify.v1.ListCollaboratorsRequest
@@ -385,7 +425,7 @@ export type ListCollaboratorsRequest = Message<"yourspotify.v1.ListCollaborators
  * Use `create(ListCollaboratorsRequestSchema)` to create a new message.
  */
 export const ListCollaboratorsRequestSchema: GenMessage<ListCollaboratorsRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 12);
+  messageDesc(file_yourspotify_v1_statistics, 14);
 
 /**
  * @generated from message yourspotify.v1.Collaborator
@@ -407,7 +447,7 @@ export type Collaborator = Message<"yourspotify.v1.Collaborator"> & {
  * Use `create(CollaboratorSchema)` to create a new message.
  */
 export const CollaboratorSchema: GenMessage<Collaborator> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 13);
+  messageDesc(file_yourspotify_v1_statistics, 15);
 
 /**
  * @generated from message yourspotify.v1.ListCollaboratorsResponse
@@ -424,7 +464,7 @@ export type ListCollaboratorsResponse = Message<"yourspotify.v1.ListCollaborator
  * Use `create(ListCollaboratorsResponseSchema)` to create a new message.
  */
 export const ListCollaboratorsResponseSchema: GenMessage<ListCollaboratorsResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 14);
+  messageDesc(file_yourspotify_v1_statistics, 16);
 
 /**
  * @generated from message yourspotify.v1.GetCollaborativeTopRequest
@@ -461,7 +501,7 @@ export type GetCollaborativeTopRequest = Message<"yourspotify.v1.GetCollaborativ
  * Use `create(GetCollaborativeTopRequestSchema)` to create a new message.
  */
 export const GetCollaborativeTopRequestSchema: GenMessage<GetCollaborativeTopRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 15);
+  messageDesc(file_yourspotify_v1_statistics, 17);
 
 /**
  * @generated from message yourspotify.v1.GetCollaborativeTopResponse
@@ -478,7 +518,7 @@ export type GetCollaborativeTopResponse = Message<"yourspotify.v1.GetCollaborati
  * Use `create(GetCollaborativeTopResponseSchema)` to create a new message.
  */
 export const GetCollaborativeTopResponseSchema: GenMessage<GetCollaborativeTopResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_statistics, 16);
+  messageDesc(file_yourspotify_v1_statistics, 18);
 
 /**
  * @generated from enum yourspotify.v1.CatalogKind
@@ -541,6 +581,14 @@ export const RankingMetricSchema: GenEnum<RankingMetric> = /*@__PURE__*/
  * @generated from service yourspotify.v1.StatisticsService
  */
 export const StatisticsService: GenService<{
+  /**
+   * @generated from rpc yourspotify.v1.StatisticsService.GetShareInfo
+   */
+  getShareInfo: {
+    methodKind: "unary";
+    input: typeof GetShareInfoRequestSchema;
+    output: typeof GetShareInfoResponseSchema;
+  },
   /**
    * @generated from rpc yourspotify.v1.StatisticsService.GetOverview
    */

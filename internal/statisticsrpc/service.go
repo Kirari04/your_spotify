@@ -80,6 +80,41 @@ func invalidShareToken() error {
 	return connect.NewError(connect.CodeUnauthenticated, "invalid statistics share token")
 }
 
+func (s *Service) GetShareInfo(ctx context.Context, _ *yourspotifyv1.GetShareInfoRequest) (*yourspotifyv1.GetShareInfoResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	id, shared, err := s.statisticsUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !shared {
+		return nil, invalidShareToken()
+	}
+	settings, err := s.db.Read().GetUserSettings(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, invalidShareToken()
+	}
+	if err != nil {
+		return nil, queryError(ctx, "load shared calendar preferences", err)
+	}
+	zone := s.instanceTimezone
+	if preference := settings.Timezone.String; preference != "" && preference != "Local" {
+		if location, err := time.LoadLocation(preference); err == nil {
+			zone = location
+		}
+	}
+	if zone == nil {
+		zone, err = time.LoadLocation("Europe/Paris")
+		if err != nil {
+			return nil, queryError(ctx, "load default timezone", err)
+		}
+	}
+	start := uint32(settings.WeekStartsOn)
+	return &yourspotifyv1.GetShareInfoResponse{
+		Timezone: zone.String(), DateFormat: settings.DateFormat, WeekStartsOn: &start,
+	}, nil
+}
+
 func requireAffinity(ctx context.Context, q *storedb.Queries) error {
 	settings, err := q.GetInstanceSettings(ctx)
 	if err != nil {

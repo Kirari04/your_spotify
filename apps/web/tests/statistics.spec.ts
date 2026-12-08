@@ -28,6 +28,8 @@ type RPC = {
   userIds?: string[];
   useMinimum?: boolean;
   period?: { start: string; end: string };
+  shareToken?: string;
+  cookie?: string;
 };
 
 async function installStatisticsFixture(
@@ -38,6 +40,7 @@ async function installStatisticsFixture(
     dayHours?: boolean;
     loggedOut?: boolean;
     expire?: string;
+    shares?: ReadonlyMap<string, string>;
   } = {},
 ) {
   const calls: RPC[] = [];
@@ -50,8 +53,21 @@ async function installStatisticsFixture(
   );
   await page.route("**/api/yourspotify.v1.*/**", async (route) => {
     const method = new URL(route.request().url()).pathname.split("/").at(-1)!;
-    const request: RPC = { ...route.request().postDataJSON(), method };
+    const headers = await route.request().allHeaders();
+    const request: RPC = {
+      ...route.request().postDataJSON(),
+      method,
+      shareToken: headers["x-yourspotify-share-token"],
+      cookie: headers.cookie,
+    };
     calls.push(request);
+    const shareName = options.shares?.get(request.shareToken ?? "");
+    if (request.shareToken && !shareName) {
+      return route.fulfill({
+        status: 401,
+        json: { code: "unauthenticated", message: "Invalid share link" },
+      });
+    }
     if (method === "GetSession") {
       const user = {
         id: "self",
@@ -60,6 +76,9 @@ async function installStatisticsFixture(
         dateFormat: "en-US",
       };
       return route.fulfill({ json: options.loggedOut ? {} : { user } });
+    }
+    if (method === "GetPreferences") {
+      return route.fulfill({ json: {} });
     }
     if (method === options.expire) {
       return route.fulfill({
@@ -75,12 +94,27 @@ async function installStatisticsFixture(
       });
     }
 
-    const tracks = [
-      { ...ranking.CATALOG_KIND_TRACK, imageUrl: "/fixture-stats.svg", total },
-    ];
+    function rankedItem(kind: keyof typeof ranking) {
+      const ranked = ranking[kind];
+      return {
+        ...ranked,
+        name: shareName ? `${shareName} ${ranked.name}` : ranked.name,
+        imageUrl: "/fixture-stats.svg",
+        total,
+      };
+    }
+    const tracks = [rankedItem("CATALOG_KIND_TRACK")];
     const kind = request.kind ?? "CATALOG_KIND_TRACK";
-    const item = { ...ranking[kind], imageUrl: "/fixture-stats.svg", total };
+    const item = rankedItem(kind);
     switch (method) {
+      case "GetShareInfo":
+        return route.fulfill({
+          json: {
+            timezone: "Europe/Helsinki",
+            dateFormat: "en-US",
+            weekStartsOn: 1,
+          },
+        });
       case "GetOverview":
         if (request.period?.start === "2026-10-07T20:59:59.999Z") {
           return route.fulfill({
@@ -372,6 +406,155 @@ test("an expired authenticated stats session returns to login", async ({
   await installStatisticsFixture(page, { expire: "GetTop" });
   await page.goto("/top/artists");
   await expect(page).toHaveURL(/\/login$/);
+});
+
+test("shared overview, chart tabs and related items keep the share scope", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const calls = await installStatisticsFixture(page, {
+    shares: new Map([["fixture-share", "Shared"]]),
+  });
+  await context.addCookies([
+    { name: "yourspotify_session", value: "private-fixture", url: baseURL! },
+  ]);
+  await page.goto("/share/fixture-share?period=all");
+  await expect(page.getByText("Read-only", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account" })).toHaveCount(0);
+  await expect(
+    page.getByRole("group", { name: "Listening timeline" }).locator("svg"),
+  ).toBeVisible();
+  await expect(page.locator("header img")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Top artist", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    "/share/fixture-share/artist/artist-fixture?period=all",
+  );
+  await page.getByRole("link", { name: "All artists" }).click();
+  await expect(page).toHaveURL(
+    /\/share\/fixture-share\/top\/artists\?period=all$/,
+  );
+  const charts = page.getByRole("navigation", { name: "Charts" });
+  await charts.getByRole("link", { name: "Albums" }).click();
+  await page.getByRole("button", { name: "Time", exact: true }).click();
+  await page.getByRole("link", { name: /Shared Fixture Album/ }).click();
+  await expect(page).toHaveURL(
+    /\/share\/fixture-share\/album\/album-fixture\?/,
+  );
+  await page.getByRole("link", { name: /Shared Fixture Song/ }).click();
+  await expect(page).toHaveURL(
+    /\/share\/fixture-share\/song\/song-fixture\?period=all$/,
+  );
+  await page.getByRole("link", { name: "Top songs", exact: true }).click();
+  await expect(page).toHaveURL(
+    /\/share\/fixture-share\/top\/songs\?period=all$/,
+  );
+  await expect(
+    page.getByText("Shared Fixture Song", { exact: true }).first(),
+  ).toBeVisible();
+
+  expect(new Set(calls.map(({ method }) => method))).toStrictEqual(
+    new Set(["GetShareInfo", "GetOverview", "GetTop", "GetItem"]),
+  );
+  expect(
+    calls.map(({ shareToken, cookie }) => ({ shareToken, cookie })),
+  ).toStrictEqual(
+    calls.map(() => ({ shareToken: "fixture-share", cookie: undefined })),
+  );
+});
+
+async function navigate(page: Page, path: string) {
+  await page.evaluate(async (to) => {
+    const modulePath = "/src/router.ts";
+    const { router } = await import(modulePath);
+    await router.push(to);
+  }, path);
+}
+
+async function sharedCache(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    const modulePath = "/src/api.ts";
+    const { queryClient } = await import(modulePath);
+    return queryClient
+      .getQueryCache()
+      .findAll({ queryKey: ["shared-statistics"] })
+      .map((query: { queryHash: string }) => query.queryHash);
+  });
+}
+
+test("token changes and exit clear the previous shared cache", async ({
+  page,
+}) => {
+  const shares = new Map([
+    ["fixture-first", "First owner"],
+    ["fixture-second", "Second owner"],
+  ]);
+  const calls = await installStatisticsFixture(page, { shares });
+  await page.goto("/share/fixture-first/top/songs");
+  await expect(
+    page.getByText("First owner Fixture Song", { exact: true }).first(),
+  ).toBeVisible();
+  const firstKeys = await sharedCache(page);
+  expect(firstKeys).toHaveLength(2);
+  expect(firstKeys.every((key) => !key.includes("fixture-first"))).toBe(true);
+
+  await navigate(page, "/share/fixture-second/top/songs");
+  await expect(
+    page.getByText("Second owner Fixture Song", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText("First owner Fixture Song", { exact: true }),
+  ).toHaveCount(0);
+  const secondKeys = await sharedCache(page);
+  expect(secondKeys).toHaveLength(2);
+  expect(secondKeys).not.toStrictEqual(firstKeys);
+
+  await navigate(page, "/top/songs");
+  await expect(page.getByRole("button", { name: "Account" })).toBeVisible();
+  await expect(
+    page.getByText("Fixture Song", { exact: true }).first(),
+  ).toBeVisible();
+  expect(await sharedCache(page)).toStrictEqual([]);
+  expect(
+    calls
+      .filter(({ method }) => method === "GetTop")
+      .map(({ shareToken }) => shareToken),
+  ).toStrictEqual(["fixture-first", "fixture-second", undefined]);
+});
+
+test("revoked shares show a focused error without expiring the signed-in session", async ({
+  page,
+}) => {
+  const shares = new Map([["fixture-revoked", "Shared"]]);
+  const calls = await installStatisticsFixture(page, { shares });
+  await page.goto("/top/songs");
+  await expect(page.getByRole("button", { name: "Account" })).toBeVisible();
+  await expect(
+    page.getByText("Fixture Song", { exact: true }).first(),
+  ).toBeVisible();
+  await navigate(page, "/share/fixture-revoked?period=all");
+  await expect(
+    page.getByText("Shared Fixture Song", { exact: true }),
+  ).toBeVisible();
+  shares.clear();
+  await page.getByRole("link", { name: "All artists" }).click();
+  await expect(page).toHaveURL(
+    /\/share\/fixture-revoked\/top\/artists\?period=all$/,
+  );
+  await expect(page.getByRole("alert")).toContainText(
+    "invalid or has been revoked",
+  );
+  await expect(
+    page.getByRole("heading", { name: "Share link unavailable" }),
+  ).toBeFocused();
+  await expect(page.getByText("Read-only", { exact: true })).toBeVisible();
+  await expect.poll(() => sharedCache(page)).toStrictEqual([]);
+
+  await navigate(page, "/top/songs");
+  await expect(page.getByRole("button", { name: "Account" })).toBeVisible();
+  expect(calls.filter(({ method }) => method === "GetSession")).toHaveLength(1);
 });
 
 test("the data table remains available when the chart code fails to load", async ({
