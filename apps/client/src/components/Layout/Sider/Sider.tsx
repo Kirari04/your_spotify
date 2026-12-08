@@ -100,7 +100,7 @@ export default function Sider({ rail }: SiderProps) {
             {updateAvailable && (
               <Tooltip title="An update is available">
                 <a
-                  href="https://github.com/TheTastyHanuta/your_spotify/releases"
+                  href="https://github.com/Kirari04/your_spotify/releases"
                   target="_blank"
                   rel="noreferrer"
                   aria-label="An update is available">

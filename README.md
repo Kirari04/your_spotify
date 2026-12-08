@@ -1,6 +1,4 @@
-![Nightly build](https://github.com/TheTastyHanuta/your_spotify/actions/workflows/nightly.yml/badge.svg)
-![Release](https://github.com/TheTastyHanuta/your_spotify/actions/workflows/release.yml/badge.svg)
-![Checks](https://github.com/TheTastyHanuta/your_spotify/actions/workflows/checks.yml/badge.svg)
+[![CI and publish](https://github.com/Kirari04/your_spotify/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Kirari04/your_spotify/actions/workflows/ci.yml)
 
 <p align='center'>
   <img width="100%" src="docs/screenshots/overview-dark.png" alt="Overview in dark mode for this year, showing listening totals compared with last year, listening over time, top songs and top artists">
@@ -14,7 +12,7 @@
 **YourSpotify** is a self-hosted application that tracks what you listen to and gives you a dashboard to explore statistics about it.
 It consists of a server that regularly asks Spotify what you played and stores it and a web app where you browse your statistics.
 
-> **This is a fork** of [Yooooomi/your_spotify](https://github.com/Yooooomi/your_spotify), maintained since April 2026. I try to stay in sync with upstream regularly. Coming from the original project? See [Switching from the original YourSpotify](#switching-from-the-original-yourspotify). This fork adds:
+> **This fork** builds on [TheTastyHanuta/your_spotify](https://github.com/TheTastyHanuta/your_spotify), a fork of [Yooooomi/your_spotify](https://github.com/Yooooomi/your_spotify). Coming from the original project? See [Switching from the original YourSpotify](#switching-from-the-original-yourspotify). This fork adds:
 >
 > - **Complete redesign** - a consistent layout on every page, page colors taken from album and artist artwork, dark and light themes, clearer statistics with comparisons to the previous period and a layout that works on tablets and phones
 > - **New insight pages** - **Taste** (genres, release years and decades, your musical age over time), **Habits** (streaks, a listening calendar, time of day, longest listening sessions, how you get hooked on songs), **Discoveries** (new artists and songs, comebacks, hooked songs and artists you dove into), **Your story** (forgotten favorites, eras, evergreen songs, your hooks over the years) and **On this day**. They replace upstream's "All stats" page
@@ -158,7 +156,7 @@ Create a `compose.yaml` file like the one below (also available as [docker-compo
 ```yml
 services:
   server:
-    image: ghcr.io/thetastyhanuta/your_spotify_server:latest
+    image: ghcr.io/kirari04/your_spotify-server:latest
     init: true
     restart: always
     ports:
@@ -180,7 +178,7 @@ services:
       - ./your_spotify_db:/data/db
 
   web:
-    image: ghcr.io/thetastyhanuta/your_spotify_client:latest
+    image: ghcr.io/kirari04/your_spotify-client:latest
     init: true
     restart: always
     ports:
@@ -194,9 +192,9 @@ volumes:
 
 > **Older CPUs and ARM devices:** MongoDB 5.0 and newer need a CPU with ARMv8.2-A (ARM) or AVX (x86-64). On older hardware, for example a Raspberry Pi 4 or older, or some older x86 servers and virtual machines, the `mongo` container stops right after starting, often with exit code 132 or an "Illegal instruction" error in `docker compose logs mongo`. Use the image `mongo:4.4` instead. It no longer receives updates, so only use it when your hardware requires it.
 
-The images are published on the GitHub Container Registry. `latest` is the newest release, `nightly` follows the `master` branch.
+GitHub Actions publishes verified builds from `main` to the GitHub Container Registry as `latest`. Each new version in `package.json` also gets an image tag and a [GitHub release](https://github.com/Kirari04/your_spotify/releases).
 
-Start YourSpotify from the directory containing the file:
+If the packages are private, sign in with `docker login ghcr.io` using a GitHub account with read access to both packages and a personal access token with `read:packages`. Start YourSpotify from the directory containing the file:
 
 ```bash
 docker compose up -d
@@ -278,21 +276,21 @@ Edit your existing compose file. First replace the two app images:
 
 | Service  | Original project               | This fork                                           |
 | -------- | ------------------------------ | --------------------------------------------------- |
-| `server` | `yooooomi/your_spotify_server` | `ghcr.io/thetastyhanuta/your_spotify_server:latest` |
-| `web`    | `yooooomi/your_spotify_client` | `ghcr.io/thetastyhanuta/your_spotify_client:latest` |
+| `server` | `yooooomi/your_spotify_server` | `ghcr.io/kirari04/your_spotify-server:latest` |
+| `web`    | `yooooomi/your_spotify_client` | `ghcr.io/kirari04/your_spotify-client:latest` |
 
 Then add three things, marked with `# new` below. This is not a complete file: keep all your other lines (ports, environment, the `mongo` service and so on) as they are.
 
 ```yml
 services:
   server:
-    image: ghcr.io/thetastyhanuta/your_spotify_server:latest
+    image: ghcr.io/kirari04/your_spotify-server:latest
     init: true # new
     volumes: # new
       - imports:/tmp/imports # new
 
   web:
-    image: ghcr.io/thetastyhanuta/your_spotify_client:latest
+    image: ghcr.io/kirari04/your_spotify-client:latest
     init: true # new
 
 volumes: # new, at the very left, not inside services
@@ -389,7 +387,7 @@ For example, a value of `origin1,origin2` will allow `origin1` and `origin2`.
 If you prefer not to use the published images, you can build them from this repository:
 
 ```bash
-git clone https://github.com/TheTastyHanuta/your_spotify.git
+git clone https://github.com/Kirari04/your_spotify.git
 cd your_spotify
 docker build -f Dockerfile.server.production -t your_spotify_server .
 docker build -f Dockerfile.client.production -t your_spotify_client .
@@ -437,7 +435,7 @@ Any user can set their own timezone in **Settings → Statistics → Timezone**,
 
 ## Contributing
 
-If you found a bug in this fork or have an idea, feel free to open an [issue](https://github.com/TheTastyHanuta/your_spotify/issues/new/choose). If the problem also happens with the original project, please report it [there](https://github.com/Yooooomi/your_spotify/issues) as well. To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
+If you found a bug in this fork or have an idea, feel free to open an [issue](https://github.com/Kirari04/your_spotify/issues/new/choose). If the problem also happens with the original project, please report it [there](https://github.com/Yooooomi/your_spotify/issues) as well. To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Supporting the original project
 
@@ -447,4 +445,4 @@ If you found a bug in this fork or have an idea, feel free to open an [issue](ht
 
 ## License
 
-**YourSpotify** is licensed under the [GNU General Public License v3.0](LICENSE). This fork is a modified version of [Yooooomi/your_spotify](https://github.com/Yooooomi/your_spotify), changed since April 2026 and is distributed under the same license. The commit history lists every change.
+**YourSpotify** is licensed under the [GNU General Public License v3.0](LICENSE). This fork builds on modifications by [TheTastyHanuta](https://github.com/TheTastyHanuta/your_spotify) to [Yooooomi/your_spotify](https://github.com/Yooooomi/your_spotify) and is distributed under the same license. The commit history lists every change.

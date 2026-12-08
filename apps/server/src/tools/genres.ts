@@ -19,7 +19,7 @@ const MAX_GENRES = 6;
 async function request<T>(path: string): Promise<T | null> {
   const response = await fetch(`${API}${path}`, {
     headers: {
-      "User-Agent": `YourSpotify/${Version.thisOne().toString()} ( https://github.com/TheTastyHanuta/your_spotify )`,
+      "User-Agent": `YourSpotify/${Version.thisOne().toString()} ( https://github.com/Kirari04/your_spotify )`,
       Accept: "application/json",
     },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),

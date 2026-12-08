@@ -1,0 +1,159 @@
+name: CI and publish
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r --if-present lint
+      - run: pnpm test
+      - run: pnpm audit --audit-level high
+      - name: Build and smoke-test both images
+        run: docker compose -f .github/smoke-compose.yml up --build --detach --wait --wait-timeout 120
+      - name: Clean up smoke test
+        if: always()
+        run: |
+          docker compose -f .github/smoke-compose.yml ps -a
+          docker compose -f .github/smoke-compose.yml logs
+          docker compose -f .github/smoke-compose.yml down --volumes
+
+  publish:
+    if: github.event_name == 'push'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: publish-main
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set image and release identifiers
+        id: names
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Expected a stable version in package.json" >&2
+            exit 1
+          fi
+          for app in client server; do
+            test "$version" = "$(node -p "require('./apps/$app/package.json').version")"
+          done
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: client
+        with:
+          context: .
+          file: Dockerfile.client.production
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.names.outputs.image }}-client:sha-${{ github.sha }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: server
+        with:
+          context: .
+          file: Dockerfile.server.production
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.names.outputs.image }}-server:sha-${{ github.sha }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+      - name: Smoke-test GHCR images on amd64 and arm64
+        env:
+          CLIENT_IMAGE: ${{ steps.names.outputs.image }}-client@${{ steps.client.outputs.digest }}
+          SERVER_IMAGE: ${{ steps.names.outputs.image }}-server@${{ steps.server.outputs.digest }}
+        shell: bash
+        run: |
+          for arch in amd64 arm64; do
+            (
+              export APP_PLATFORM="linux/$arch"
+              compose=(docker compose -f .github/smoke-compose.yml -p "smoke-$arch")
+              trap '"${compose[@]}" ps -a; "${compose[@]}" logs; "${compose[@]}" down --volumes' EXIT
+              "${compose[@]}" up --no-build --pull always --detach --wait --wait-timeout 120
+            )
+          done
+      - name: Publish latest images and versioned release
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+          VERSION: ${{ steps.names.outputs.version }}
+          CLIENT_DIGEST: ${{ steps.client.outputs.digest }}
+          SERVER_DIGEST: ${{ steps.server.outputs.digest }}
+        shell: bash
+        run: |
+          if [[ $(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha) != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is on main. This build remains available by SHA."
+            exit 0
+          fi
+
+          release_exists=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq ".[] | select(.tag_name == \"$VERSION\") | .id")
+          if [[ -z "$release_exists" ]]; then
+            existing_tag=$(git ls-remote origin "refs/tags/$VERSION" "refs/tags/$VERSION^{}")
+            if [[ -n "$existing_tag" ]] && [[ $(awk 'END { print $1 }' <<<"$existing_tag") != "$GITHUB_SHA" ]]; then
+              echo "Tag $VERSION already points to another commit." >&2
+              exit 1
+            fi
+          fi
+
+          publish_image() {
+            local image="$1" digest="$2" ref actual
+            local refs=("$image:latest")
+            if [[ -z "$release_exists" ]]; then
+              refs+=("$image:$VERSION")
+            fi
+            local tags=()
+            for ref in "${refs[@]}"; do
+              tags+=(--tag "$ref")
+            done
+            docker buildx imagetools create "${tags[@]}" "$image@$digest"
+            for ref in "${refs[@]}"; do
+              actual=$(docker buildx imagetools inspect "$ref" | awk '/^Digest:/ { print $2 }')
+              if [[ "$actual" != "$digest" ]]; then
+                echo "$ref resolved to $actual, expected $digest" >&2
+                exit 1
+              fi
+              echo "$ref → $digest"
+            done
+          }
+
+          publish_image "$IMAGE-client" "$CLIENT_DIGEST"
+          publish_image "$IMAGE-server" "$SERVER_DIGEST"
+
+          if [[ -z "$release_exists" ]]; then
+            notes=$(mktemp)
+            {
+              echo "Container images smoke-tested on Linux amd64 and arm64"
+              echo
+              echo "- \`$IMAGE-client:$VERSION\`"
+              echo "- \`$IMAGE-server:$VERSION\`"
+            } > "$notes"
+            gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes --notes-file "$notes"
+          fi

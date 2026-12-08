@@ -2,7 +2,7 @@
 
 Guidance for coding agents (and humans) working in this repository. The workflow for branches, commits and pull requests is in [CONTRIBUTING.md](CONTRIBUTING.md). Branch names start with `feature/`, `fix/`, `refactor/`, `docs/` or `chore/`. Pull request descriptions use the headings of `.github/pull_request_template.md`; `gh pr create --body` or `--body-file` replaces the template, so write them out.
 
-YourSpotify is a self-hosted Spotify stats dashboard: an Express server polls each user's recently played tracks into MongoDB, and a React client shows the stats. This is a fork of Yooooomi/your_spotify (default branch `master`).
+YourSpotify is a self-hosted Spotify stats dashboard: an Express server polls each user's recently played tracks into MongoDB, and a React client shows the stats. This fork builds on TheTastyHanuta/your_spotify and uses `main` as its default branch.
 
 Keep this file about current behaviour, not history.
 
@@ -19,7 +19,7 @@ Run in `apps/server` or `apps/client`:
 - `pnpm dev` (server) / `pnpm start` (client): dev server
 - `pnpm migrate` (server, after a build): runs pending migrations
 
-`.github/workflows/checks.yml` runs lint, typecheck, test and build for both apps; its `checks` job is required for merging.
+`.github/workflows/ci.yml` runs lint, tests, a dependency audit, and production image builds with typechecks and a smoke test. Pushes to `main` also publish images and create a GitHub release for each new version.
 
 Full stack: `./dev.sh` starts the dev compose (mongo 27017, server 8080, client 3000) with your local `docker-compose-personal.yml` on top (see CONTRIBUTING.md); `./prod.sh` does the same with the production compose.
 

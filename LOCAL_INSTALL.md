@@ -4,7 +4,7 @@
 
 You will need:
 
-- A clone of this repository: `git clone https://github.com/TheTastyHanuta/your_spotify.git`
+- A clone of this repository: `git clone https://github.com/Kirari04/your_spotify.git`
 - A running MongoDB database
 - Node.js (the repository's Docker images use Node 24; with nvm, run `nvm install 24` and `nvm use 24`)
 - pnpm 10 available in your selected Node installation (the exact version is `packageManager` in the root `package.json`)

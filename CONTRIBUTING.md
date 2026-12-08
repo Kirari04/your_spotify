@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping out. Bugs and ideas go in [issues](https://github.com/TheTastyHanuta/your_spotify/issues/new/choose); if a bug also happens with the [original project](https://github.com/Yooooomi/your_spotify), please report it there as well.
+Thanks for helping out. Bugs and ideas go in [issues](https://github.com/Kirari04/your_spotify/issues/new/choose); if a bug also happens with the [original project](https://github.com/Yooooomi/your_spotify), please report it there as well.
 
 [AGENTS.md](AGENTS.md) explains how the code is organised and the rules it follows (tests, queries, Spotify requests). It is written for coding agents, but it is the best overview for humans too.
 
@@ -43,9 +43,9 @@ CI runs the same checks plus a build, and they must pass before merging. New log
 
 ## Branches and pull requests
 
-- Branch from an up-to-date `master` and name the branch after the kind of change: `feature/…`, `fix/…`, `refactor/…`, `docs/…` or `chore/…` (releases, dependency updates and other upkeep).
+- Branch from an up-to-date `main` and name the branch after the kind of change: `feature/…`, `fix/…`, `refactor/…`, `docs/…` or `chore/…` (releases, dependency updates and other upkeep).
 - One logical change per pull request. Unrelated fixes go in their own pull request.
-- Pull request titles are short lowercase one-liners that say what changes, for example `fix percent changes one point too low`. Pull requests are squash-merged, so the title becomes the commit message on `master`.
+- Pull request titles are short lowercase one-liners that say what changes, for example `fix percent changes one point too low`. Pull requests are squash-merged, so the title becomes the commit message on `main`.
 - The description starts with one sentence on why, then one bullet per change a reader would notice. Always say what people running the app must do or will notice: config, env variables, compose, migrations, removed or renamed things, API changes, stored data. The pull request template has these headings.
 - Leave version numbers alone; the maintainer bumps them when making a release.
 

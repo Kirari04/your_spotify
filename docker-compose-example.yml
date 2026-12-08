@@ -1,6 +1,6 @@
 services:
   server:
-    image: ghcr.io/thetastyhanuta/your_spotify_server:latest
+    image: ghcr.io/kirari04/your_spotify-server:latest
     init: true
     restart: always
     ports:
@@ -29,7 +29,7 @@ services:
       - ./your_spotify_db:/data/db
 
   web:
-    image: ghcr.io/thetastyhanuta/your_spotify_client:latest
+    image: ghcr.io/kirari04/your_spotify-client:latest
     init: true
     restart: always
     ports:
