@@ -20,28 +20,45 @@ func TestGooseRebuildPreservesListenCredits(t *testing.T) {
 	var tableSQL string
 	must(t, db.writer.QueryRowContext(ctx, "SELECT sql FROM sqlite_schema WHERE name = 'listens'").Scan(&tableSQL))
 	replacement := strings.Replace(tableSQL, "CREATE TABLE listens", "CREATE TABLE new_listens", 1)
-	rebuild := []string{
-		"CREATE TEMP TABLE saved_listen_artists AS SELECT listen_id, position, artist_id FROM listen_artists",
-		replacement,
-		"INSERT INTO new_listens SELECT * FROM listens",
-		"DROP TABLE listens",
-		"ALTER TABLE new_listens RENAME TO listens",
-		"INSERT INTO listen_artists (listen_id, position, artist_id) SELECT listen_id, position, artist_id FROM saved_listen_artists",
-		"DROP TABLE saved_listen_artists",
+	// Credit triggers reference listens and need to be removed during the rename.
+	triggers, err := db.writer.QueryContext(ctx, `
+		SELECT name, sql FROM sqlite_schema WHERE tbl_name IN ('listens', 'listen_artists') AND type = 'trigger'
+		ORDER BY name
+	`)
+	must(t, err)
+	var rebuild, restoreTriggers []string
+	for triggers.Next() {
+		var name, statement string
+		must(t, triggers.Scan(&name, &statement))
+		rebuild = append(rebuild, fmt.Sprintf("DROP TRIGGER %q;", name))
+		restoreTriggers = append(restoreTriggers, "-- +goose StatementBegin\n"+statement+";\n-- +goose StatementEnd")
 	}
+	must(t, triggers.Err())
+	must(t, triggers.Close())
+
+	rebuild = append(rebuild,
+		"CREATE TEMP TABLE saved_listen_artists AS SELECT * FROM listen_artists;",
+		replacement+";",
+		"INSERT INTO new_listens SELECT * FROM listens;",
+		"DROP TABLE listens;",
+		"ALTER TABLE new_listens RENAME TO listens;",
+		"INSERT INTO listen_artists SELECT * FROM saved_listen_artists;",
+		"DROP TABLE saved_listen_artists;",
+	)
+	rebuild = append(rebuild, restoreTriggers...)
 	indexes, err := db.writer.QueryContext(ctx, "SELECT sql FROM sqlite_schema WHERE tbl_name = 'listens' AND type = 'index'")
 	must(t, err)
 	defer indexes.Close()
 	for indexes.Next() {
 		var indexSQL string
 		must(t, indexes.Scan(&indexSQL))
-		rebuild = append(rebuild, indexSQL)
+		rebuild = append(rebuild, indexSQL+";")
 	}
 	must(t, indexes.Err())
 
 	var current int64
 	must(t, db.writer.QueryRowContext(ctx, "SELECT MAX(version_id) FROM goose_db_version").Scan(&current))
-	migration := "-- +goose Up\n" + strings.Join(rebuild, ";\n") + ";\n"
+	migration := "-- +goose Up\n" + strings.Join(rebuild, "\n") + "\n"
 	provider, err := goose.NewProvider(goose.DialectSQLite3, db.writer, fstest.MapFS{
 		fmt.Sprintf("%05d_rebuild_listens.sql", current+1): {Data: []byte(migration)},
 	})

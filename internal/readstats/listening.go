@@ -230,11 +230,7 @@ func (r *Repository) Sessions(ctx context.Context, scope Scope, maxGap time.Dura
 			if err != nil {
 				return err
 			}
-			playRows := make([]storedb.ListStatsDetailListensRow, 0, len(rows))
-			for _, row := range rows {
-				playRows = append(playRows, storedb.ListStatsDetailListensRow(row))
-			}
-			plays, err := catalog.playbacks(playRows)
+			plays, err := catalog.playbacks(rows)
 			if err != nil {
 				return err
 			}

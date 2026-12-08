@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"maps"
-	"math"
 	"slices"
 	"time"
 
@@ -19,6 +18,8 @@ type DetailQuery struct {
 	SpotifyID        string
 	GroupLimit       int // Defaults to 10.
 	IncludeDays      bool
+	SummaryOnly      bool // Skip playback, TopAlbums and Elsewhere.
+	RequireHistory   bool // Hide items without qualifying plays in the user's full history.
 	InstanceTimezone *time.Location
 }
 
@@ -66,10 +67,8 @@ type Detail struct {
 type detailSelection struct {
 	userID int64
 	bounds
-	kind       string
-	itemID     int64
-	firstTrack int64
-	lastTrack  int64
+	kind   ItemKind
+	itemID int64
 }
 
 func (query DetailQuery) validate() (bounds, error) {
@@ -81,20 +80,20 @@ func (query DetailQuery) validate() (bounds, error) {
 
 func (query DetailQuery) selection(ctx context.Context, q *storedb.Queries, b bounds) (detailSelection, error) {
 	id, err := catalogID(ctx, q, query.Kind, query.SpotifyID)
-	d := detailSelection{
-		userID: query.UserID, bounds: b, kind: string(query.Kind), itemID: id,
-		firstTrack: math.MinInt64, lastTrack: math.MaxInt64,
+	return detailSelection{userID: query.UserID, bounds: b, kind: query.Kind, itemID: id}, err
+}
+
+func (d detailSelection) scope() storedb.StatsDetailScope {
+	return storedb.StatsDetailScope{
+		UserID: d.userID, ItemID: d.itemID, Kind: string(d.kind), FirstMS: d.firstMS, LastMS: d.lastMS,
 	}
-	if query.Kind == Song {
-		d.firstTrack, d.lastTrack = id, id
-	}
-	return d, err
 }
 
 // Detail includes artist-blacklisted plays and excludes removed plays. Artist
 // details match each listen's ordered credits, including features. An existing
 // catalog item without matching plays has a nil Dates field. A missing catalog
-// item returns sql.ErrNoRows.
+// item returns sql.ErrNoRows, as does an item without qualifying history when
+// RequireHistory is enabled.
 func (r *Repository) Detail(ctx context.Context, query DetailQuery) (Detail, error) {
 	b, err := query.validate()
 	if err != nil {
@@ -111,15 +110,28 @@ func (r *Repository) Detail(ctx context.Context, query DetailQuery) (Detail, err
 		if err != nil {
 			return err
 		}
-		catalog := newCatalogReader(ctx, q)
-		out.Item, err = catalog.item(query.Kind, d.itemID)
+		counts, err := q.GetStatsDetailCounts(ctx, d.scope())
 		if err != nil {
 			return err
 		}
-		counts, err := q.GetStatsDetailCounts(ctx, storedb.GetStatsDetailCountsParams{
-			UserID: d.userID, Kind: d.kind, ItemID: d.itemID,
-			FirstMS: d.firstMS, LastMS: d.lastMS, FirstTrackID: d.firstTrack, LastTrackID: d.lastTrack,
-		})
+		if query.RequireHistory && counts.Plays == 0 {
+			if query.Period == (Period{}) {
+				return sql.ErrNoRows
+			}
+			allTime := d.scope()
+			allBounds, _ := (Period{}).bounds()
+			allTime.FirstMS, allTime.LastMS = allBounds.firstMS, allBounds.lastMS
+			exists, err := q.HasStatsDetailListens(ctx, allTime)
+			if err != nil {
+				return err
+			}
+			if !exists {
+				return sql.ErrNoRows
+			}
+		}
+
+		catalog := newCatalogReader(ctx, q)
+		out.Item, err = catalog.item(query.Kind, d.itemID)
 		if err != nil {
 			return err
 		}
@@ -136,8 +148,10 @@ func (r *Repository) Detail(ctx context.Context, query DetailQuery) (Detail, err
 					return err
 				}
 			}
-			if err := d.loadPlayback(catalog, &out, counts); err != nil {
-				return err
+			if !query.SummaryOnly {
+				if err := d.loadPlayback(catalog, &out, counts); err != nil {
+					return err
+				}
 			}
 			if query.Kind != Song {
 				out.TopSongs, err = d.groups(catalog, Song, limit)
@@ -145,7 +159,7 @@ func (r *Repository) Detail(ctx context.Context, query DetailQuery) (Detail, err
 					return err
 				}
 			}
-			if query.Kind != Album {
+			if !query.SummaryOnly && query.Kind != Album {
 				out.TopAlbums, err = d.groups(catalog, Album, limit)
 				if err != nil {
 					return err
@@ -153,7 +167,7 @@ func (r *Repository) Detail(ctx context.Context, query DetailQuery) (Detail, err
 			}
 		}
 
-		if query.Kind == Album {
+		if !query.SummaryOnly && query.Kind == Album {
 			out.Elsewhere, err = d.elsewhere(catalog)
 		}
 		return err
@@ -174,11 +188,7 @@ func (d detailSelection) days(ctx context.Context, q *storedb.Queries, instanceT
 		return nil, err
 	}
 	totals := make(map[stats.Day]stats.Counts)
-	args := storedb.GetStatsDetailCountsParams{
-		UserID: d.userID, Kind: d.kind, ItemID: d.itemID, FirstMS: d.firstMS, LastMS: d.lastMS,
-		FirstTrackID: d.firstTrack, LastTrackID: d.lastTrack,
-	}
-	err = q.StreamStatsDetailListens(ctx, args, func(playedAtMS, durationMS int64) {
+	err = q.StreamStatsDetailListens(ctx, d.scope(), func(playedAtMS, durationMS int64) {
 		day := stats.LocalDay(time.UnixMilli(playedAtMS), loc)
 		counts := totals[day]
 		counts.Plays++
@@ -196,10 +206,7 @@ func (d detailSelection) days(ctx context.Context, q *storedb.Queries, instanceT
 }
 
 func (d detailSelection) groups(c *catalogReader, kind ItemKind, limit int) ([]RankedItem, error) {
-	rows, err := c.q.ListStatsDetailGroups(c.ctx, storedb.ListStatsDetailGroupsParams{
-		UserID: d.userID, Kind: d.kind, ItemID: d.itemID, GroupKind: string(kind), PageSize: int64(limit),
-		FirstMS: d.firstMS, LastMS: d.lastMS, FirstTrackID: d.firstTrack, LastTrackID: d.lastTrack,
-	})
+	rows, err := c.q.ListStatsDetailGroups(c.ctx, d.scope(), string(kind), int64(limit))
 	if err != nil {
 		return nil, err
 	}
@@ -214,32 +221,22 @@ func (d detailSelection) groups(c *catalogReader, kind ItemKind, limit int) ([]R
 	return items, nil
 }
 
-func (d detailSelection) loadPlayback(c *catalogReader, out *Detail, counts storedb.GetStatsDetailCountsRow) error {
-	args := storedb.ListStatsDetailListensParams{
-		UserID: d.userID, Kind: d.kind, ItemID: d.itemID, FirstTrackID: d.firstTrack, LastTrackID: d.lastTrack,
-		FirstMS: counts.FirstPlayedAtMS, LastMS: counts.FirstPlayedAtMS, OldestTie: true,
-	}
-	first, err := c.q.ListStatsDetailListens(c.ctx, args)
+func (d detailSelection) loadPlayback(c *catalogReader, out *Detail, counts storedb.StatsDetailCounts) error {
+	args := d.scope()
+	args.FirstMS, args.LastMS = counts.FirstPlayedAtMS, counts.FirstPlayedAtMS
+	first, err := c.q.ListStatsDetailPlayback(c.ctx, args, true, 1)
 	if err != nil {
 		return err
 	}
-	args.FirstMS, args.LastMS, args.OldestTie = counts.LastPlayedAtMS, counts.LastPlayedAtMS, false
-	var newest []storedb.ListStatsDetailListensRow
-	if d.kind == string(Song) {
-		rows, err := c.q.ListStatsRecentSongListens(c.ctx, storedb.ListStatsRecentSongListensParams{
-			UserID: d.userID, TrackID: d.itemID, FirstMS: d.firstMS, LastMS: d.lastMS,
-		})
-		if err != nil {
-			return err
-		}
-		for _, row := range rows {
-			newest = append(newest, storedb.ListStatsDetailListensRow(row))
-		}
-	} else {
-		newest, err = c.q.ListStatsDetailListens(c.ctx, args)
-		if err != nil {
-			return err
-		}
+	args.FirstMS, args.LastMS = counts.LastPlayedAtMS, counts.LastPlayedAtMS
+	limit := int64(1)
+	if d.kind == Song {
+		args = d.scope()
+		limit = 11
+	}
+	newest, err := c.q.ListStatsDetailPlayback(c.ctx, args, false, limit)
+	if err != nil {
+		return err
 	}
 	if len(first) == 0 || len(newest) == 0 {
 		return fmt.Errorf("stats detail has %d plays but no playback bounds", counts.Plays)
@@ -250,13 +247,13 @@ func (d detailSelection) loadPlayback(c *catalogReader, out *Detail, counts stor
 		return err
 	}
 	out.First, out.Last = &plays[0], &plays[1]
-	if d.kind == string(Song) {
+	if d.kind == Song {
 		out.Recent = plays[1:]
 	}
 	return nil
 }
 
-func (c *catalogReader) playbacks(rows []storedb.ListStatsDetailListensRow) ([]Playback, error) {
+func (c *catalogReader) playbacks(rows []storedb.StatsPlaybackRow) ([]Playback, error) {
 	out := make([]Playback, 0, len(rows))
 	for batch := range slices.Chunk(rows, 500) {
 		ids := make([]int64, 0, len(batch))
@@ -282,7 +279,7 @@ func (c *catalogReader) playbacks(rows []storedb.ListStatsDetailListensRow) ([]P
 	return out, nil
 }
 
-func (c *catalogReader) playback(row storedb.ListStatsDetailListensRow, artists []PlaybackArtist) (Playback, error) {
+func (c *catalogReader) playback(row storedb.StatsPlaybackRow, artists []PlaybackArtist) (Playback, error) {
 	out := Playback{
 		ID: row.ID, PlayedAt: time.UnixMilli(row.PlayedAtMS).UTC(), DurationMS: row.DurationMS,
 		ArtistBlacklisted: row.ArtistBlacklisted, Artists: artists,
@@ -368,7 +365,7 @@ func (r *Repository) DetailRank(ctx context.Context, query DetailQuery) (*Detail
 			return err
 		}
 		rows, err := q.ListStatsDetailRank(ctx, storedb.ListStatsDetailRankParams{
-			UserID: d.userID, FirstMS: d.firstMS, LastMS: d.lastMS, Kind: d.kind, ItemID: d.itemID,
+			UserID: d.userID, FirstMS: d.firstMS, LastMS: d.lastMS, Kind: string(d.kind), ItemID: d.itemID,
 		})
 		if err != nil || len(rows) == 0 {
 			return err

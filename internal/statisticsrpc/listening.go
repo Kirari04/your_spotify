@@ -123,9 +123,9 @@ func (s *Service) GetItem(ctx context.Context, req *yourspotifyv1.GetItemRequest
 	}
 	detail, err := s.stats.Detail(ctx, readstats.DetailQuery{
 		Scope: scope, Kind: kind, SpotifyID: req.GetId(), IncludeDays: true, InstanceTimezone: s.instanceTimezone,
+		SummaryOnly: true, RequireHistory: shared,
 	})
-	// Shared links disclose catalog details for items in the owner's statistics.
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && shared && detail.Plays == 0) {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, connect.NewError(connect.CodeNotFound, "item not found")
 	}
 	if err != nil {

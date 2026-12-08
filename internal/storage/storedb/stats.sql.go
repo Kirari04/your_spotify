@@ -43,64 +43,6 @@ func (q *Queries) GetStatsArtistByID(ctx context.Context, id int64) (Artist, err
 	return i, err
 }
 
-const getStatsDetailCounts = `-- name: GetStatsDetailCounts :one
-SELECT COUNT(*) AS plays, CAST(COALESCE(SUM(duration_ms), 0) AS INTEGER) AS duration_ms,
-       COUNT(DISTINCT track_id) AS distinct_songs,
-       CAST(COALESCE(SUM(primary_artist_id = CAST(?1 AS INTEGER)), 0) AS INTEGER) AS primary_plays,
-       CAST(COALESCE(MIN(played_at_ms), 0) AS INTEGER) AS first_played_at_ms,
-       CAST(COALESCE(MAX(played_at_ms), 0) AS INTEGER) AS last_played_at_ms
-FROM listens
-WHERE user_id = ?2 AND removed = FALSE
-  AND track_id >= ?3 AND track_id <= ?4
-  AND played_at_ms >= ?5 AND played_at_ms <= ?6
-  AND (CAST(?7 AS TEXT) <> 'album' OR album_id = CAST(?1 AS INTEGER))
-  AND (CAST(?7 AS TEXT) <> 'artist' OR EXISTS (
-      SELECT 1 FROM listen_artists
-      WHERE listen_artists.listen_id = listens.id AND listen_artists.artist_id = ?1
-  ))
-`
-
-type GetStatsDetailCountsParams struct {
-	ItemID       int64
-	UserID       int64
-	FirstTrackID int64
-	LastTrackID  int64
-	FirstMS      int64
-	LastMS       int64
-	Kind         string
-}
-
-type GetStatsDetailCountsRow struct {
-	Plays           int64
-	DurationMS      int64
-	DistinctSongs   int64
-	PrimaryPlays    int64
-	FirstPlayedAtMS int64
-	LastPlayedAtMS  int64
-}
-
-func (q *Queries) GetStatsDetailCounts(ctx context.Context, arg GetStatsDetailCountsParams) (GetStatsDetailCountsRow, error) {
-	row := q.db.QueryRowContext(ctx, getStatsDetailCounts,
-		arg.ItemID,
-		arg.UserID,
-		arg.FirstTrackID,
-		arg.LastTrackID,
-		arg.FirstMS,
-		arg.LastMS,
-		arg.Kind,
-	)
-	var i GetStatsDetailCountsRow
-	err := row.Scan(
-		&i.Plays,
-		&i.DurationMS,
-		&i.DistinctSongs,
-		&i.PrimaryPlays,
-		&i.FirstPlayedAtMS,
-		&i.LastPlayedAtMS,
-	)
-	return i, err
-}
-
 const getVisibleStatsDateRange = `-- name: GetVisibleStatsDateRange :one
 WITH first_play AS (
     SELECT listens.played_at_ms FROM listens
@@ -164,14 +106,16 @@ const listStatsAlbumElsewhere = `-- name: ListStatsAlbumElsewhere :many
 WITH album_songs AS (
     SELECT COALESCE(merged_into, id) AS track_id FROM tracks WHERE tracks.album_id = ?2
     UNION
-    SELECT listens.track_id FROM listens WHERE listens.user_id = ?1 AND listens.removed = FALSE
+    -- Keep the recorded branch scoped to the album before sorting the UNION.
+    SELECT listens.track_id FROM listens INDEXED BY listens_album_detail_history
+    WHERE listens.user_id = ?1 AND listens.removed = FALSE
       AND listens.album_id = ?2
       AND listens.played_at_ms >= ?3 AND listens.played_at_ms <= ?4
 ), counts AS (
     SELECT listens.track_id, listens.album_id, COUNT(*) AS plays,
            CAST(SUM(listens.duration_ms) AS INTEGER) AS duration_ms
     FROM album_songs
-    JOIN listens ON listens.track_id = album_songs.track_id
+    CROSS JOIN listens ON listens.track_id = album_songs.track_id
     WHERE listens.user_id = ?1 AND listens.removed = FALSE
       AND listens.album_id <> ?2
       AND listens.played_at_ms >= ?3 AND listens.played_at_ms <= ?4
@@ -303,173 +247,6 @@ func (q *Queries) ListStatsCollaborativeCounts(ctx context.Context, arg ListStat
 	return items, nil
 }
 
-const listStatsDetailGroups = `-- name: ListStatsDetailGroups :many
-WITH counts AS (
-    SELECT CASE CAST(?1 AS TEXT) WHEN 'song' THEN track_id ELSE album_id END AS group_id,
-           COUNT(*) AS plays, CAST(SUM(duration_ms) AS INTEGER) AS duration_ms,
-           COUNT(DISTINCT track_id) AS distinct_songs
-    FROM listens
-    WHERE user_id = ?3 AND removed = FALSE
-      AND track_id >= ?4 AND track_id <= ?5
-      AND played_at_ms >= ?6 AND played_at_ms <= ?7
-      AND (CAST(?8 AS TEXT) <> 'album' OR album_id = CAST(?9 AS INTEGER))
-      AND (CAST(?8 AS TEXT) <> 'artist' OR EXISTS (
-          SELECT 1 FROM listen_artists
-          WHERE listen_artists.listen_id = listens.id AND listen_artists.artist_id = ?9
-      ))
-    GROUP BY group_id
-)
-SELECT CAST(counts.group_id AS INTEGER) AS item_id,
-       CAST(COALESCE(tracks.spotify_id, albums.spotify_id) AS TEXT) AS spotify_id,
-       CAST(counts.plays AS INTEGER) AS plays,
-       CAST(counts.duration_ms AS INTEGER) AS duration_ms,
-       CAST(counts.distinct_songs AS INTEGER) AS distinct_songs
-FROM counts
-LEFT JOIN tracks ON CAST(?1 AS TEXT) = 'song' AND tracks.id = counts.group_id
-LEFT JOIN albums ON CAST(?1 AS TEXT) = 'album' AND albums.id = counts.group_id
-WHERE counts.group_id IS NOT NULL
-ORDER BY counts.plays DESC, spotify_id COLLATE BINARY
-LIMIT ?2
-`
-
-type ListStatsDetailGroupsParams struct {
-	GroupKind    string
-	PageSize     int64
-	UserID       int64
-	FirstTrackID int64
-	LastTrackID  int64
-	FirstMS      int64
-	LastMS       int64
-	Kind         string
-	ItemID       int64
-}
-
-type ListStatsDetailGroupsRow struct {
-	ItemID        int64
-	SpotifyID     string
-	Plays         int64
-	DurationMS    int64
-	DistinctSongs int64
-}
-
-func (q *Queries) ListStatsDetailGroups(ctx context.Context, arg ListStatsDetailGroupsParams) ([]ListStatsDetailGroupsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listStatsDetailGroups,
-		arg.GroupKind,
-		arg.PageSize,
-		arg.UserID,
-		arg.FirstTrackID,
-		arg.LastTrackID,
-		arg.FirstMS,
-		arg.LastMS,
-		arg.Kind,
-		arg.ItemID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListStatsDetailGroupsRow{}
-	for rows.Next() {
-		var i ListStatsDetailGroupsRow
-		if err := rows.Scan(
-			&i.ItemID,
-			&i.SpotifyID,
-			&i.Plays,
-			&i.DurationMS,
-			&i.DistinctSongs,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listStatsDetailListens = `-- name: ListStatsDetailListens :many
-WITH ordering AS (SELECT CAST(?8 AS BOOLEAN) AS oldest)
-SELECT id, played_at_ms, duration_ms, track_id, original_track_id, album_id, primary_artist_id, artist_blacklisted
-FROM listens
-WHERE user_id = ?1 AND removed = FALSE
-  AND track_id >= ?2 AND track_id <= ?3
-  AND played_at_ms >= ?4 AND played_at_ms <= ?5
-  AND (CAST(?6 AS TEXT) <> 'album' OR album_id = CAST(?7 AS INTEGER))
-  AND (CAST(?6 AS TEXT) <> 'artist' OR EXISTS (
-      SELECT 1 FROM listen_artists
-      WHERE listen_artists.listen_id = listens.id AND listen_artists.artist_id = ?7
-  ))
-ORDER BY CASE (SELECT oldest FROM ordering) WHEN TRUE THEN id ELSE -id END ASC
-LIMIT 1
-`
-
-type ListStatsDetailListensParams struct {
-	UserID       int64
-	FirstTrackID int64
-	LastTrackID  int64
-	FirstMS      int64
-	LastMS       int64
-	Kind         string
-	ItemID       int64
-	OldestTie    bool
-}
-
-type ListStatsDetailListensRow struct {
-	ID                int64
-	PlayedAtMS        int64
-	DurationMS        int64
-	TrackID           int64
-	OriginalTrackID   int64
-	AlbumID           sql.NullInt64
-	PrimaryArtistID   sql.NullInt64
-	ArtistBlacklisted bool
-}
-
-func (q *Queries) ListStatsDetailListens(ctx context.Context, arg ListStatsDetailListensParams) ([]ListStatsDetailListensRow, error) {
-	rows, err := q.db.QueryContext(ctx, listStatsDetailListens,
-		arg.UserID,
-		arg.FirstTrackID,
-		arg.LastTrackID,
-		arg.FirstMS,
-		arg.LastMS,
-		arg.Kind,
-		arg.ItemID,
-		arg.OldestTie,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListStatsDetailListensRow{}
-	for rows.Next() {
-		var i ListStatsDetailListensRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.PlayedAtMS,
-			&i.DurationMS,
-			&i.TrackID,
-			&i.OriginalTrackID,
-			&i.AlbumID,
-			&i.PrimaryArtistID,
-			&i.ArtistBlacklisted,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listStatsDetailRank = `-- name: ListStatsDetailRank :many
 WITH counts AS (
     SELECT CASE CAST(?1 AS TEXT)
@@ -537,70 +314,6 @@ func (q *Queries) ListStatsDetailRank(ctx context.Context, arg ListStatsDetailRa
 			&i.Position,
 			&i.Population,
 			&i.TargetPosition,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listStatsRecentSongListens = `-- name: ListStatsRecentSongListens :many
-SELECT id, played_at_ms, duration_ms, track_id, original_track_id, album_id, primary_artist_id, artist_blacklisted
-FROM listens
-WHERE user_id = ?1 AND track_id = ?2 AND removed = FALSE
-  AND played_at_ms >= ?3 AND played_at_ms <= ?4
-ORDER BY played_at_ms DESC, id DESC
-LIMIT 11
-`
-
-type ListStatsRecentSongListensParams struct {
-	UserID  int64
-	TrackID int64
-	FirstMS int64
-	LastMS  int64
-}
-
-type ListStatsRecentSongListensRow struct {
-	ID                int64
-	PlayedAtMS        int64
-	DurationMS        int64
-	TrackID           int64
-	OriginalTrackID   int64
-	AlbumID           sql.NullInt64
-	PrimaryArtistID   sql.NullInt64
-	ArtistBlacklisted bool
-}
-
-func (q *Queries) ListStatsRecentSongListens(ctx context.Context, arg ListStatsRecentSongListensParams) ([]ListStatsRecentSongListensRow, error) {
-	rows, err := q.db.QueryContext(ctx, listStatsRecentSongListens,
-		arg.UserID,
-		arg.TrackID,
-		arg.FirstMS,
-		arg.LastMS,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListStatsRecentSongListensRow{}
-	for rows.Next() {
-		var i ListStatsRecentSongListensRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.PlayedAtMS,
-			&i.DurationMS,
-			&i.TrackID,
-			&i.OriginalTrackID,
-			&i.AlbumID,
-			&i.PrimaryArtistID,
-			&i.ArtistBlacklisted,
 		); err != nil {
 			return nil, err
 		}

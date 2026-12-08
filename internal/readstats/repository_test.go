@@ -331,6 +331,12 @@ func TestDetailsPlaybackAndRanks(t *testing.T) {
 		song.First.PrimaryArtistID != f.main.SpotifyID || song.First.Artists[1].ID != f.collaborator.SpotifyID {
 		t.Fatalf("song detail = %+v", song)
 	}
+	songQ.UserID = f.peer
+	tied := fixtureValue[Detail](t)(f.repo.Detail(ctx, songQ))
+	if len(tied.Recent) != 2 || tied.First.ID >= tied.Last.ID || tied.Recent[0].ID != tied.Last.ID ||
+		tied.Recent[1].ID != tied.First.ID || !tied.First.PlayedAt.Equal(tied.Last.PlayedAt) {
+		t.Fatalf("song playback with tied timestamps = %+v", tied)
+	}
 	songQ.UserID = f.empty
 	empty := fixtureValue[Detail](t)(f.repo.Detail(ctx, songQ))
 	if empty.Item.ID != f.merged.SpotifyID || empty.Dates != nil || empty.Plays != 0 {
@@ -380,5 +386,37 @@ func TestSessionsAndSnapshot(t *testing.T) {
 	cancel()
 	if _, err := f.repo.Sessions(canceled, Scope{UserID: f.owner}, DefaultSessionGap, 2); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled sessions = %v", err)
+	}
+}
+
+func TestDetailSummaryRequiresAllTimeHistory(t *testing.T) {
+	f := newFixture(t)
+	query := DetailQuery{
+		Scope: Scope{UserID: f.owner}, Kind: Artist, SpotifyID: f.collaborator.SpotifyID,
+		IncludeDays: true, SummaryOnly: true, RequireHistory: true,
+	}
+	detail := fixtureValue[Detail](t)(f.repo.Detail(t.Context(), query))
+	if detail.Plays != 4 || detail.Dates == nil || !detail.Dates.First.Equal(f.first) ||
+		len(detail.TopSongs) != 3 || len(detail.Days) != 1 || detail.Days[0].Plays != 4 ||
+		detail.First != nil || detail.Last != nil || detail.TopAlbums != nil || detail.Recent != nil {
+		t.Fatalf("unexpected summary: %+v", detail)
+	}
+
+	query.Kind, query.SpotifyID = Album, f.release.SpotifyID
+	album := fixtureValue[Detail](t)(f.repo.Detail(t.Context(), query))
+	if album.Plays != 1 || album.Elsewhere != nil || len(album.TopSongs) != 1 {
+		t.Fatalf("unexpected album summary: %+v", album)
+	}
+
+	start := f.last.Add(24 * time.Hour)
+	query.Period.Start = &start
+	emptyPeriod := fixtureValue[Detail](t)(f.repo.Detail(t.Context(), query))
+	if emptyPeriod.Item.ID != f.release.SpotifyID || emptyPeriod.Plays != 0 || emptyPeriod.Dates != nil {
+		t.Fatalf("unexpected summary for a period with no plays: %+v", emptyPeriod)
+	}
+
+	query.UserID = f.empty
+	if _, err := f.repo.Detail(t.Context(), query); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("hidden item error = %v, want sql.ErrNoRows", err)
 	}
 }

@@ -117,9 +117,11 @@ type Listen struct {
 }
 
 type ListenArtist struct {
-	ListenID int64
-	Position int64
-	ArtistID int64
+	ListenID   int64
+	Position   int64
+	ArtistID   int64
+	UserID     int64
+	PlayedAtMS int64
 }
 
 type MigrationCheckpoint struct {

@@ -2,9 +2,13 @@ package readstats
 
 import (
 	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Kirari04/your_spotify/internal/stats"
+	"github.com/Kirari04/your_spotify/internal/storage"
 )
 
 func BenchmarkSQLiteDashboards(b *testing.B) {
@@ -61,4 +65,35 @@ func BenchmarkSQLiteDashboards(b *testing.B) {
 			}
 		}
 	})
+}
+
+func BenchmarkSQLiteDetails(b *testing.B) {
+	for _, size := range []int{160_000, 630_000} {
+		b.Run(fmt.Sprint(size), func(b *testing.B) {
+			path := filepath.Join(b.TempDir(), "stats.sqlite")
+			store := fixtureValue[*storage.Store](b)(storage.Open(b.Context(), path))
+			defer store.Close()
+			db := fixtureValue[*sql.DB](b)(sql.Open("sqlite", path))
+			defer db.Close()
+			fixture := fixtureValue[[]byte](b)(os.ReadFile("../storage/storedb/testdata/stats_history.sql"))
+			fixtureValue[sql.Result](b)(db.ExecContext(b.Context(), string(fixture), size))
+			repo := New(store)
+			for _, target := range []struct {
+				kind ItemKind
+				id   string
+			}{
+				{Artist, "artist-42"}, {Artist, "artist-500"}, {Album, "album-42"}, {Song, "track-414"},
+			} {
+				b.Run(target.id, func(b *testing.B) {
+					query := DetailQuery{Scope: Scope{UserID: 1}, Kind: target.kind, SpotifyID: target.id, IncludeDays: true}
+					b.ReportAllocs()
+					for b.Loop() {
+						if _, err := repo.Detail(b.Context(), query); err != nil {
+							b.Fatal(err)
+						}
+					}
+				})
+			}
+		})
+	}
 }
