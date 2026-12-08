@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Code, ConnectError } from "@connectrpc/connect";
 import { computed, ref } from "vue";
 
 import type { UpdatePreferencesRequest } from "../gen/yourspotify/v1/account_pb";
@@ -21,24 +22,27 @@ const metrics = [
   { value: "duration", label: "Duration" },
 ];
 
-const panel = ref<"timezone" | "dates" | "metric">();
+type SelectPreference = "timezone" | "dateFormat" | "weekStartsOn";
+const changed = ref<SelectPreference | "metric">();
 function change(
-  section: NonNullable<typeof panel.value>,
+  field: NonNullable<typeof changed.value>,
   patch: Partial<UpdatePreferencesRequest>,
 ) {
-  panel.value = section;
+  if (save.isPending.value) return;
+  changed.value = field;
   void save.mutateAsync(patch).catch(() => {});
 }
 function changeSelection(
   event: Event,
   previous: string | number,
-  field: "timezone" | "dateFormat" | "weekStartsOn",
+  field: SelectPreference,
 ) {
   const select = event.target as HTMLSelectElement;
   const value = select.value;
   select.value = String(previous);
+  if (value === String(previous)) return;
   change(
-    field === "timezone" ? "timezone" : "dates",
+    field,
     field === "weekStartsOn"
       ? { weekStartsOn: Number(value) }
       : { [field]: value },
@@ -51,6 +55,11 @@ const error = computed(
       save.error.value,
       "Could not save your preference. Try again.",
     ),
+);
+const invalidPreference = computed(
+  () =>
+    save.error.value &&
+    ConnectError.from(save.error.value).code === Code.InvalidArgument,
 );
 </script>
 
@@ -75,7 +84,13 @@ const error = computed(
         <select
           class="settings-control"
           :value="timezone"
-          :disabled="save.isPending.value"
+          :aria-disabled="save.isPending.value"
+          :aria-invalid="
+            changed === 'timezone' && invalidPreference ? true : undefined
+          "
+          :aria-describedby="
+            changed === 'timezone' && error ? 'timezone-error' : undefined
+          "
           @change="changeSelection($event, timezone, 'timezone')">
           <option value="">Default time zone</option>
           <option
@@ -89,7 +104,8 @@ const error = computed(
         </select>
       </label>
       <p
-        v-if="panel === 'timezone' && error"
+        v-if="changed === 'timezone' && error"
+        id="timezone-error"
         class="settings-error"
         role="alert">
         {{ error }}
@@ -103,7 +119,13 @@ const error = computed(
         <select
           class="settings-control"
           :value="dateFormat"
-          :disabled="save.isPending.value"
+          :aria-disabled="save.isPending.value"
+          :aria-invalid="
+            changed === 'dateFormat' && invalidPreference ? true : undefined
+          "
+          :aria-describedby="
+            changed === 'dateFormat' && error ? 'dates-error' : undefined
+          "
           @change="changeSelection($event, dateFormat, 'dateFormat')">
           <option value="default">Follow browser</option>
           <option
@@ -127,14 +149,24 @@ const error = computed(
         <select
           class="settings-control"
           :value="weekStart"
-          :disabled="save.isPending.value"
+          :aria-disabled="save.isPending.value"
+          :aria-invalid="
+            changed === 'weekStartsOn' && invalidPreference ? true : undefined
+          "
+          :aria-describedby="
+            changed === 'weekStartsOn' && error ? 'dates-error' : undefined
+          "
           @change="changeSelection($event, weekStart, 'weekStartsOn')">
           <option v-for="{ name, day } in weekdays" :key="day" :value="day">
             {{ name }}
           </option>
         </select>
       </label>
-      <p v-if="panel === 'dates' && error" class="settings-error" role="alert">
+      <p
+        v-if="(changed === 'dateFormat' || changed === 'weekStartsOn') && error"
+        id="dates-error"
+        class="settings-error"
+        role="alert">
         {{ error }}
       </p>
     </section>
@@ -150,14 +182,17 @@ const error = computed(
         <div
           class="settings-segmented"
           role="group"
-          aria-label="Stat measurement">
+          aria-label="Stat measurement"
+          :aria-describedby="
+            changed === 'metric' && error ? 'metric-error' : undefined
+          ">
           <button
             v-for="option in metrics"
             :key="option.value"
             class="button"
             type="button"
             :aria-pressed="metric === option.value"
-            :disabled="save.isPending.value"
+            :aria-disabled="save.isPending.value"
             @click="
               metric !== option.value &&
               change('metric', { metric: option.value })
@@ -166,7 +201,11 @@ const error = computed(
           </button>
         </div>
       </div>
-      <p v-if="panel === 'metric' && error" class="settings-error" role="alert">
+      <p
+        v-if="changed === 'metric' && error"
+        id="metric-error"
+        class="settings-error"
+        role="alert">
         {{ error }}
       </p>
     </section>

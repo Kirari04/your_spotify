@@ -8,16 +8,30 @@ import {
   DialogRoot,
   DialogTitle,
 } from "reka-ui";
+import { nextTick } from "vue";
 
-defineProps<{
+const props = defineProps<{
   title: string;
   description: string;
   label: string;
   pending: boolean;
   error: string;
   destructive?: boolean;
+  invoker?: HTMLElement | null;
+  fallbackFocus?: () => HTMLElement | null;
 }>();
 defineEmits<{ confirm: []; close: [] }>();
+const initialFocus =
+  document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+async function restoreFocus(event: Event) {
+  event.preventDefault();
+  const invoker = props.invoker ?? initialFocus;
+  await nextTick();
+  if (document.activeElement !== document.body) return;
+  const destination = invoker?.isConnected ? invoker : props.fallbackFocus?.();
+  destination?.focus();
+}
 </script>
 
 <template>
@@ -26,6 +40,7 @@ defineEmits<{ confirm: []; close: [] }>();
       <DialogOverlay class="confirm-backdrop" />
       <DialogContent
         class="confirm-panel"
+        @close-auto-focus="restoreFocus"
         @escape-key-down="pending && $event.preventDefault()"
         @interact-outside="$event.preventDefault()">
         <DialogTitle>{{ title }}</DialogTitle>
@@ -33,7 +48,7 @@ defineEmits<{ confirm: []; close: [] }>();
         <p v-if="error" class="settings-error" role="alert">{{ error }}</p>
         <div class="settings-actions">
           <DialogClose as-child>
-            <button type="button" class="button" :disabled="pending">
+            <button type="button" class="button" :aria-disabled="pending">
               Cancel
             </button>
           </DialogClose>
@@ -41,8 +56,8 @@ defineEmits<{ confirm: []; close: [] }>();
             type="button"
             class="button"
             :class="destructive ? 'settings-danger' : 'primary'"
-            :disabled="pending"
-            @click="$emit('confirm')">
+            :aria-disabled="pending"
+            @click="!pending && $emit('confirm')">
             {{ pending ? "Saving…" : label }}
           </button>
         </div>

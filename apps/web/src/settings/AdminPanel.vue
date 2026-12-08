@@ -36,13 +36,22 @@ const flags = [
 ] as const;
 const changed = ref<(typeof flags)[number]["key"]>();
 function toggle(flag: NonNullable<typeof changed.value>, value: boolean) {
+  if (save.isPending.value) return;
   changed.value = flag;
   void save.mutateAsync({ [flag]: value }).catch(() => {});
 }
 
 const confirmation = ref<{ target: ListedUser; action: UserAction }>();
-function ask(target: ListedUser, kind: UserAction["kind"]) {
+const accountHeading = ref<HTMLHeadingElement | null>(null);
+const accountInvoker = ref<HTMLButtonElement | null>(null);
+function accountLabel(account: ListedUser) {
+  return account.displayName
+    ? `${account.displayName} (ID ${account.id})`
+    : `ID ${account.id}`;
+}
+function ask(target: ListedUser, kind: UserAction["kind"], event: MouseEvent) {
   manage.reset();
+  accountInvoker.value = event.currentTarget as HTMLButtonElement;
   confirmation.value = {
     target,
     action:
@@ -83,7 +92,7 @@ const prompt = computed(() => {
 const userStatus = ref("");
 async function apply() {
   const pending = confirmation.value;
-  if (!pending) return;
+  if (!pending || manage.isPending.value) return;
   userStatus.value = "";
   try {
     await manage.mutateAsync(pending.action);
@@ -114,13 +123,19 @@ async function apply() {
             :id="`toggle-${flag.key}`"
             class="settings-switch"
             :model-value="settings.data.value.settings[flag.key]"
-            :disabled="save.isPending.value"
+            :aria-disabled="save.isPending.value"
+            :aria-describedby="
+              changed === flag.key && save.error.value
+                ? `toggle-${flag.key}-error`
+                : undefined
+            "
             @update:model-value="toggle(flag.key, $event)">
             <SwitchThumb class="settings-switch-thumb" />
           </SwitchRoot>
         </div>
         <p
           v-if="changed === flag.key && save.error.value"
+          :id="`toggle-${flag.key}-error`"
           class="settings-error"
           role="alert">
           {{
@@ -147,7 +162,7 @@ async function apply() {
     </div>
 
     <section class="settings-panel settings-wide" aria-labelledby="accounts">
-      <h2 id="accounts">Manage accounts</h2>
+      <h2 id="accounts" ref="accountHeading" tabindex="-1">Manage accounts</h2>
       <p v-if="users.isPending.value" class="settings-status" role="status">
         Loading accounts…
       </p>
@@ -177,13 +192,18 @@ async function apply() {
             </div>
           </div>
           <div class="settings-actions">
-            <button type="button" class="button" @click="ask(account, 'role')">
+            <button
+              type="button"
+              class="button"
+              :aria-label="`${account.admin ? 'Remove admin from' : 'Make admin for'} ${accountLabel(account)}`"
+              @click="ask(account, 'role', $event)">
               {{ account.admin ? "Remove admin" : "Make admin" }}
             </button>
             <button
               type="button"
               class="button settings-danger"
-              @click="ask(account, 'delete')">
+              :aria-label="`Delete account for ${accountLabel(account)}`"
+              @click="ask(account, 'delete', $event)">
               Delete account
             </button>
           </div>
@@ -199,6 +219,8 @@ async function apply() {
     v-if="prompt"
     v-bind="prompt"
     :pending="manage.isPending.value"
+    :invoker="accountInvoker"
+    :fallback-focus="() => accountHeading"
     :error="
       manage.error.value
         ? settingsError(

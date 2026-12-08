@@ -19,6 +19,9 @@ async function fakeAccount(page: Page, admin = false) {
     spotifyDailyBudget: 4500,
   };
   const calls: { method: string; input: Record<string, unknown> }[] = [];
+  let held:
+    | { method: string; started: () => void; wait: Promise<void> }
+    | undefined;
   let authenticated = true;
   let shareToken = "";
   let rotations = 0;
@@ -29,6 +32,12 @@ async function fakeAccount(page: Page, admin = false) {
       new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
     const input = route.request().postDataJSON();
     calls.push({ method, input });
+    if (held?.method === method) {
+      const { started, wait } = held;
+      held = undefined;
+      started();
+      await wait;
+    }
     switch (method) {
       case "GetSession":
         return route.fulfill({
@@ -110,27 +119,52 @@ async function fakeAccount(page: Page, admin = false) {
     rejectNextPreference: () => {
       rejectPreference = true;
     },
+    holdNext: (method: string) => {
+      let markStarted!: () => void;
+      let release!: () => void;
+      const started = new Promise<void>((resolve) => (markStarted = resolve));
+      const wait = new Promise<void>((resolve) => (release = resolve));
+      held = { method, started: markStarted, wait };
+      return { started, release };
+    },
   };
 }
 
 test("saves appearance, name and date preferences, and handles a rejected change", async ({
   page,
 }) => {
-  const { calls, rejectNextPreference } = await fakeAccount(page);
+  const { calls, holdNext, rejectNextPreference } = await fakeAccount(page);
   await page.goto("/settings");
   await expect(page).toHaveURL(/\/settings\/account$/);
-  await page.getByLabel("Display name").fill("Updated Listener");
-  await page.getByRole("button", { name: "Save name" }).click();
+  const name = page.getByRole("textbox", { name: "Display name" });
+  await name.fill("A");
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(name).toHaveAccessibleDescription("Use 2 to 64 characters.");
+  await name.fill("Updated Listener");
+  await expect(name).not.toHaveAttribute("aria-invalid", "true");
+  const rename = holdNext("ChangeDisplayName");
+  await name.press("Enter");
+  await rename.started;
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAttribute("readonly", "");
+  rename.release();
   await expect(page.getByRole("status")).toHaveText("Display name saved.");
+  await expect(name).toBeFocused();
   await expect(
     page.getByRole("main").getByText("Updated Listener"),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  const dark = page.getByRole("button", { name: "Dark", exact: true });
+  const theme = holdNext("UpdatePreferences");
+  await dark.press("Space");
+  await theme.started;
+  await expect(dark).toBeFocused();
+  await expect(dark).toBeDisabled();
+  await dark.press("Space");
+  theme.release();
   await expect(page.locator("body")).toHaveClass(/dark-vars/);
-  await expect(
-    page.getByRole("button", { name: "Dark", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+  await expect(dark).toHaveAttribute("aria-pressed", "true");
+  await expect(dark).toBeFocused();
   await page.reload();
   await expect(
     page.getByRole("button", { name: "Dark", exact: true }),
@@ -146,18 +180,36 @@ test("saves appearance, name and date preferences, and handles a rejected change
   await expect(week).toHaveValue("0");
   const date = page.getByRole("combobox", { name: "Date format" });
   rejectNextPreference();
+  const dateSave = holdNext("UpdatePreferences");
+  await date.focus();
   await date.selectOption("fi");
+  await dateSave.started;
+  await expect(date).toBeFocused();
+  await expect(date).toBeDisabled();
+  await date.press("ArrowDown");
+  await expect(date).toHaveValue("default");
+  dateSave.release();
   await expect(page.getByRole("alert")).toHaveText(
     "Invalid fixture preference",
   );
   await expect(date).toHaveValue("default");
+  await expect(date).toBeFocused();
+  await expect(date).toHaveAttribute("aria-invalid", "true");
+  await expect(date).toHaveAccessibleDescription("Invalid fixture preference");
+  await expect(week).toHaveAccessibleDescription("");
   await date.selectOption("fi");
   await expect(date).toHaveValue("fi");
-  await page.getByRole("button", { name: "Duration" }).click();
-  await expect(page.getByRole("button", { name: "Duration" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(date).toBeFocused();
+  await expect(date).not.toHaveAttribute("aria-invalid", "true");
+  const duration = page.getByRole("button", { name: "Duration" });
+  const metric = holdNext("UpdatePreferences");
+  await duration.press("Space");
+  await metric.started;
+  await expect(duration).toBeFocused();
+  await expect(duration).toBeDisabled();
+  metric.release();
+  await expect(duration).toHaveAttribute("aria-pressed", "true");
+  await expect(duration).toBeFocused();
   expect(
     calls
       .filter(({ method }) => method === "UpdatePreferences")
@@ -215,6 +267,9 @@ test("creates, replaces and revokes a share link with confirmation", async ({
     .click();
   await expect(page.getByLabel("Public URL")).toHaveCount(0);
   await expect(page.getByText("Share link revoked.")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Create share link" }),
+  ).toBeFocused();
 });
 
 test("refreshes cached history after a date preference changes", async ({
@@ -261,15 +316,22 @@ test("guards the admin routes before making an admin request", async ({
 test("updates instance settings and confirms account actions on a phone", async ({
   page,
 }) => {
-  const { calls } = await fakeAccount(page, true);
+  const { calls, holdNext } = await fakeAccount(page, true);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/settings/admin");
   const registrations = page.getByRole("switch", {
     name: "Allow new registrations",
   });
   await expect(registrations).toBeChecked();
-  await registrations.click();
+  const flag = holdNext("UpdateAdminSettings");
+  await registrations.press("Space");
+  await flag.started;
+  await expect(registrations).toBeFocused();
+  await expect(registrations).toBeDisabled();
+  await registrations.press("Space");
+  flag.release();
   await expect(registrations).not.toBeChecked();
+  await expect(registrations).toBeFocused();
   const affinity = page.getByRole("switch", {
     name: "Allow account comparisons",
   });
@@ -277,33 +339,64 @@ test("updates instance settings and confirms account actions on a phone", async 
   await expect(affinity).not.toBeChecked();
 
   const row = page.getByRole("listitem").filter({ hasText: "Second Listener" });
-  await row.getByRole("button", { name: "Make admin" }).click();
+  await row
+    .getByRole("button", {
+      name: "Make admin for Second Listener (ID 2)",
+      exact: true,
+    })
+    .click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Make admin" })
     .click();
   await expect(row.getByRole("button", { name: "Remove admin" })).toBeVisible();
-  await row.getByRole("button", { name: "Delete account" }).click();
+  const deleteAccount = row.getByRole("button", {
+    name: "Delete account for Second Listener (ID 2)",
+    exact: true,
+  });
+  await expect(
+    page.getByRole("button", {
+      name: "Delete account for Fixture Listener (ID 1)",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await deleteAccount.click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   expect(calls.filter(({ method }) => method === "DeleteUser")).toHaveLength(0);
-  await row.getByRole("button", { name: "Delete account" }).click();
+  await expect(deleteAccount).toBeFocused();
+  await deleteAccount.click();
+  const deletion = holdNext("DeleteUser");
   await dialog.getByRole("button", { name: "Delete permanently" }).click();
+  await deletion.started;
+  await expect(dialog.getByRole("button", { name: "Saving…" })).toBeFocused();
+  deletion.release();
   await expect(dialog.getByRole("alert")).toHaveText(
     "Fixture deletion blocked",
   );
+  await expect(
+    dialog.getByRole("button", { name: "Delete permanently" }),
+  ).toBeFocused();
   await dialog.getByRole("button", { name: "Delete permanently" }).click();
   await expect(row).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Manage accounts" }),
+  ).toBeFocused();
 
   await page.getByRole("link", { name: "Spotify API" }).click();
   const budget = page.getByRole("spinbutton", { name: "Requests per day" });
   await budget.fill("499");
+  await expect(budget).toHaveAttribute("aria-invalid", "true");
+  await expect(budget).toHaveAccessibleDescription(
+    "Enter a whole number between 500 and 4,294,967,295.",
+  );
   await expect(
     page.getByRole("button", { name: "Save budget" }),
   ).toBeDisabled();
   await budget.fill("6000");
   await page.getByRole("button", { name: "Save budget" }).click();
   await expect(page.getByText("Daily request budget saved.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save budget" })).toBeFocused();
   expect(
     calls
       .filter(({ method }) => method === "UpdateAdminSettings")

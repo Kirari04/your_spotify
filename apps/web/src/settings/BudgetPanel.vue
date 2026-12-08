@@ -29,9 +29,16 @@ const valid = computed(
     parsed.value >= minimum &&
     parsed.value <= maximum,
 );
+const canSave = computed(
+  () => valid.value && parsed.value !== saved.value && !save.isPending.value,
+);
 const status = ref("");
+function editBudget() {
+  status.value = "";
+  save.reset();
+}
 async function saveBudget() {
-  if (!valid.value || parsed.value === saved.value) return;
+  if (!canSave.value) return;
   status.value = "";
   try {
     await save.mutateAsync({ spotifyDailyBudget: parsed.value });
@@ -72,20 +79,29 @@ async function saveBudget() {
             :max="maximum"
             step="1"
             required
-            :disabled="save.isPending.value"
-            @input="status = ''" />
+            :readonly="save.isPending.value"
+            :aria-invalid="!valid || undefined"
+            :aria-describedby="
+              !valid
+                ? 'budget-hint'
+                : save.error.value
+                  ? 'budget-error'
+                  : undefined
+            "
+            @input="editBudget" />
         </label>
-        <button
-          type="submit"
-          class="button primary"
-          :disabled="!valid || parsed === saved || save.isPending.value">
+        <button type="submit" class="button primary" :aria-disabled="!canSave">
           {{ save.isPending.value ? "Saving…" : "Save budget" }}
         </button>
       </form>
-      <p v-if="!valid && parsed !== saved" class="settings-status">
+      <p v-if="!valid" id="budget-hint" class="settings-status">
         Enter a whole number between 500 and 4,294,967,295.
       </p>
-      <p v-if="save.error.value" class="settings-error" role="alert">
+      <p
+        v-if="save.error.value"
+        id="budget-error"
+        class="settings-error"
+        role="alert">
         {{
           settingsError(
             save.error.value,

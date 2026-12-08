@@ -23,9 +23,26 @@ watch(savedName, (next, previous) => {
   if (name.value === previous) name.value = next;
 });
 const nameLength = computed(() => Array.from(name.value.trim()).length);
+const invalidName = computed(
+  () =>
+    nameLength.value > 64 ||
+    (nameLength.value < 2 && name.value !== savedName.value),
+);
 const rename = useChangeDisplayName();
 const nameMessage = ref("");
+const canSaveName = computed(
+  () =>
+    !rename.isPending.value &&
+    nameLength.value >= 2 &&
+    nameLength.value <= 64 &&
+    name.value.trim() !== savedName.value,
+);
+function editName() {
+  nameMessage.value = "";
+  rename.reset();
+}
 async function saveName() {
+  if (!canSaveName.value) return;
   nameMessage.value = "";
   try {
     await rename.mutateAsync(name.value.trim());
@@ -47,7 +64,8 @@ const selectedTheme = computed(() => {
 });
 const { saveTheme, isPending: savingTheme, error: themeError } = useSaveTheme();
 function changeTheme(choice: (typeof themes)[number]["value"]) {
-  if (choice !== selectedTheme.value) void saveTheme(choice).catch(() => {});
+  if (!savingTheme.value && choice !== selectedTheme.value)
+    void saveTheme(choice).catch(() => {});
 }
 
 const link = computed(() =>
@@ -63,6 +81,8 @@ const confirm = ref<ShareAction>();
 const shareStatus = ref("");
 const copyError = ref("");
 const copyField = ref<HTMLInputElement | null>(null);
+const createLinkButton = ref<HTMLButtonElement | null>(null);
+const shareInvoker = ref<HTMLButtonElement | null>(null);
 
 async function copyLink() {
   copyError.value = "";
@@ -79,6 +99,7 @@ async function copyLink() {
 }
 
 async function updateLink(action: ShareAction) {
+  if (share.isPending.value) return;
   const hadLink = !!link.value;
   shareStatus.value = "";
   copyError.value = "";
@@ -96,8 +117,9 @@ async function updateLink(action: ShareAction) {
   }
 }
 
-function prompt(action: ShareAction) {
+function prompt(action: ShareAction, event: MouseEvent) {
   share.reset();
+  shareInvoker.value = event.currentTarget as HTMLButtonElement;
   confirm.value = action;
 }
 </script>
@@ -127,27 +149,32 @@ function prompt(action: ShareAction) {
             class="settings-control"
             type="text"
             required
-            :disabled="rename.isPending.value"
-            @input="nameMessage = ''" />
+            :readonly="rename.isPending.value"
+            :aria-invalid="invalidName || undefined"
+            :aria-describedby="
+              invalidName
+                ? 'display-name-hint'
+                : rename.error.value
+                  ? 'display-name-error'
+                  : undefined
+            "
+            @input="editName" />
         </label>
         <button
           class="button primary"
           type="submit"
-          :disabled="
-            rename.isPending.value ||
-            nameLength < 2 ||
-            nameLength > 64 ||
-            name.trim() === savedName
-          ">
+          :aria-disabled="!canSaveName">
           {{ rename.isPending.value ? "Saving…" : "Save name" }}
         </button>
       </form>
-      <p
-        v-if="nameLength > 64 || (nameLength < 2 && name !== savedName)"
-        class="settings-status">
+      <p v-if="invalidName" id="display-name-hint" class="settings-status">
         Use 2 to 64 characters.
       </p>
-      <p v-if="rename.error.value" class="settings-error" role="alert">
+      <p
+        v-if="rename.error.value"
+        id="display-name-error"
+        class="settings-error"
+        role="alert">
         {{
           settingsError(
             rename.error.value,
@@ -164,20 +191,24 @@ function prompt(action: ShareAction) {
       <h2 id="appearance">Appearance</h2>
       <div class="settings-line">
         <span>Theme</span>
-        <div class="settings-segmented" role="group" aria-label="Theme">
+        <div
+          class="settings-segmented"
+          role="group"
+          aria-label="Theme"
+          :aria-describedby="themeError ? 'theme-error' : undefined">
           <button
             v-for="choice in themes"
             :key="choice.value"
             type="button"
             class="button"
             :aria-pressed="selectedTheme === choice.value"
-            :disabled="savingTheme"
+            :aria-disabled="savingTheme"
             @click="changeTheme(choice.value)">
             {{ choice.label }}
           </button>
         </div>
       </div>
-      <p v-if="themeError" class="settings-error" role="alert">
+      <p v-if="themeError" id="theme-error" class="settings-error" role="alert">
         {{ settingsError(themeError, "Could not save your theme. Try again.") }}
       </p>
     </section>
@@ -207,6 +238,7 @@ function prompt(action: ShareAction) {
             ref="copyField"
             :value="link"
             class="settings-control"
+            :aria-describedby="copyError ? 'copy-link-error' : undefined"
             readonly />
         </label>
         <button type="button" class="button" @click="copyLink">
@@ -220,19 +252,20 @@ function prompt(action: ShareAction) {
             class="button"
             type="button"
             :disabled="share.isPending.value"
-            @click="prompt(ShareAction.ROTATE)">
+            @click="prompt(ShareAction.ROTATE, $event)">
             Replace link
           </button>
           <button
             class="button settings-danger"
             type="button"
             :disabled="share.isPending.value"
-            @click="prompt(ShareAction.REVOKE)">
+            @click="prompt(ShareAction.REVOKE, $event)">
             Revoke link
           </button>
         </template>
         <button
           v-else
+          ref="createLinkButton"
           class="button primary"
           type="button"
           :disabled="share.isPending.value"
@@ -240,7 +273,11 @@ function prompt(action: ShareAction) {
           {{ share.isPending.value ? "Creating…" : "Create share link" }}
         </button>
       </div>
-      <p v-if="copyError" class="settings-error" role="alert">
+      <p
+        v-if="copyError"
+        id="copy-link-error"
+        class="settings-error"
+        role="alert">
         {{ copyError }}
       </p>
       <p
@@ -274,6 +311,8 @@ function prompt(action: ShareAction) {
     "
     :label="confirm === ShareAction.REVOKE ? 'Revoke link' : 'Replace link'"
     :pending="share.isPending.value"
+    :invoker="shareInvoker"
+    :fallback-focus="() => createLinkButton"
     :error="
       share.error.value
         ? settingsError(

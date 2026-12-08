@@ -72,7 +72,10 @@
   min-height: 36px;
 }
 .settings-panel .button:disabled,
-.settings-actions .button:disabled {
+.settings-actions .button:disabled,
+.settings-panel .button[aria-disabled="true"],
+.settings-actions .button[aria-disabled="true"],
+.settings-switch[aria-disabled="true"] {
   opacity: 0.55;
 }
 .settings-actions {
