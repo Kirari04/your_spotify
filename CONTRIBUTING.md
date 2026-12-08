@@ -6,7 +6,7 @@ Thanks for helping out. Bugs and ideas go in [issues](https://github.com/Kirari0
 
 ## Setup
 
-Install Go, Node.js, and Bun using the versions in [go.mod](go.mod), [.node-version](.node-version), and [package.json](package.json). Install workspace dependencies with `bun install --frozen-lockfile`. See [local installation](LOCAL_INSTALL.md) for running the server and setting up a Spotify application.
+Install Go, Node.js, and Bun using the versions in [go.mod](go.mod), [.node-version](.node-version), and [package.json](package.json). Install workspace dependencies with `bun install --frozen-lockfile`. See [local installation](docs/local-installation.md) for running the server and setting up a Spotify application.
 
 Run `./dev.sh` to build Vue and serve it alongside the Go API. It uses a local SQLite database. Run `./prod.sh` to build the single-container deployment. For instance settings, pass the environment variables described in the [deployment guide](docs/go-rewrite.md).
 
@@ -29,6 +29,10 @@ Generate SQLite query bindings with `go generate ./internal/storage`. Generate t
 PRs targeting `main` run Go and generated-code checks, Vue and legacy parity tests, Chromium, and container smoke tests in separate jobs. The container job checks the production Compose configuration and tests fresh, migrated, and restored databases. Failed Chromium runs retain their traces for seven days.
 
 The `verify` job passes when all three jobs pass. Require the GitHub Actions `verify` status check in the `main` branch ruleset to enforce it before merge. The same check runs for the merge queue if enabled. A push to `main` publishes only after verification passes.
+
+## Documentation
+
+The documentation site uses VitePress. From the repository root, run `bun install --cwd docs --frozen-lockfile` and `bun run --cwd docs dev` to edit the site locally. Run `bun run --cwd docs build` to check the static build and internal links. GitHub Actions deploys the site from `main`.
 
 ## Branches and pull requests
 
