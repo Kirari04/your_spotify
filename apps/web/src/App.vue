@@ -1,0 +1,96 @@
+<script setup lang="ts">
+import { Code, ConnectError } from "@connectrpc/connect";
+import { useMutation, useQuery } from "@tanstack/vue-query";
+import { ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+
+import {
+  fetchSession,
+  historyKey,
+  queryClient,
+  sessionClient,
+  sessionKey,
+} from "./api";
+import AppShell from "./components/AppShell.vue";
+
+const route = useRoute();
+const router = useRouter();
+const session = useQuery({
+  queryKey: sessionKey,
+  queryFn: ({ signal }) => fetchSession(signal),
+});
+const { data: user, isError, isPending, refetch } = session;
+const logoutError = ref(false);
+
+watch([user, () => route.name], ([current, page], [previous]) => {
+  if (previous && previous.id !== current?.id) {
+    const oldHistoryKey = [...historyKey, previous.id];
+    void queryClient.cancelQueries({ queryKey: oldHistoryKey });
+    queryClient.removeQueries({ queryKey: oldHistoryKey });
+  }
+  if (current === null && page !== "login") {
+    if (page === "history")
+      sessionStorage.setItem("yourspotify-return", route.fullPath);
+    void router.replace({ name: "login" });
+  }
+  if (current && page === "login") {
+    const path = sessionStorage.getItem("yourspotify-return");
+    sessionStorage.removeItem("yourspotify-return");
+    void router.replace(
+      path && router.resolve(path).name === "history" ? path : "/history",
+    );
+  }
+});
+
+const logout = useMutation({
+  mutationFn: async () => {
+    try {
+      await sessionClient.logout({});
+    } catch (error) {
+      if (ConnectError.from(error).code !== Code.Unauthenticated) throw error;
+    }
+  },
+  onMutate: () => {
+    logoutError.value = false;
+  },
+  onSuccess: async () => {
+    await queryClient.cancelQueries({ queryKey: sessionKey });
+    queryClient.setQueryData(sessionKey, null);
+  },
+  onError: () => {
+    logoutError.value = true;
+  },
+});
+</script>
+
+<template>
+  <RouterView v-if="route.name === 'login' && !user" />
+  <AppShell
+    v-else-if="user && route.name !== 'login'"
+    :key="user.id"
+    :user="user"
+    :logging-out="logout.isPending.value"
+    @logout="logout.mutate()">
+    <p v-if="logoutError" class="status-strip" role="alert">
+      Could not log out. Please try again.
+    </p>
+    <RouterView v-slot="{ Component }">
+      <component
+        :is="Component"
+        v-bind="route.name === 'history' ? { user } : {}" />
+    </RouterView>
+  </AppShell>
+  <main v-else class="centered">
+    <p v-if="isError && !isPending" role="alert">
+      Could not load your session.
+    </p>
+    <button
+      v-if="isError && !isPending"
+      type="button"
+      class="button"
+      @click="refetch()">
+      Try again
+    </button>
+    <p v-else role="status">Loading Your Spotify…</p>
+  </main>
+</template>
