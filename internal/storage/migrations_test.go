@@ -2,6 +2,7 @@ package storage
 
 import (
 	"fmt"
+	"io/fs"
 	"reflect"
 	"strings"
 	"testing"
@@ -100,6 +101,33 @@ func TestGooseRebuildPreservesListenCredits(t *testing.T) {
 	must(t, err)
 	if len(credits) != 0 {
 		t.Fatalf("deleting rebuilt listen left credits: %+v", credits)
+	}
+}
+
+func TestAlbumTracklistMigrationRestoresLatestArchive(t *testing.T) {
+	db, _ := openTestStore(t)
+	ctx := t.Context()
+	schema, err := fs.Sub(migrations, "migrations")
+	must(t, err)
+	provider, err := goose.NewProvider(goose.DialectSQLite3, db.writer, schema)
+	must(t, err)
+	_, err = provider.DownTo(ctx, 15)
+	must(t, err)
+	_, err = db.writer.ExecContext(ctx, `
+		INSERT INTO albums (id, spotify_id, name, cover_url) VALUES (9, 'archive', 'Archived release', '');
+		INSERT INTO mongo_source_records (collection, source_id, details_json, issues_json) VALUES
+		  ('albumtracklists','late-id','{"AlbumID":"archive","FetchedAt":"2025-01-01T00:00:00Z","Entries":[{"TrackID":"old"}]}','[]'),
+		  ('albumtracklists','early-id','{"AlbumID":"archive","FetchedAt":"2025-01-01T00:00:01.678Z","Entries":[{"TrackID":"new"},{"TrackID":"unplayed"}]}','[]'),
+		  ('albumtracklists','unresolved','{"AlbumID":"missing","FetchedAt":"2025-01-01T00:00:02Z","Entries":[]}','[]');
+	`)
+	must(t, err)
+	_, err = provider.Up(ctx)
+	must(t, err)
+	tracklist, err := db.Read().GetAlbumTracklist(ctx, 9)
+	must(t, err)
+	if tracklist.SourceID != "early-id" || tracklist.FetchedAtMS != 1735689601678 ||
+		tracklist.EntriesJSON != `[{"TrackID":"new"},{"TrackID":"unplayed"}]` {
+		t.Fatalf("recovered album tracklist = %+v", tracklist)
 	}
 }
 

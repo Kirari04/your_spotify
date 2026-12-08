@@ -106,6 +106,8 @@ const listStatsAlbumElsewhere = `-- name: ListStatsAlbumElsewhere :many
 WITH album_songs AS (
     SELECT COALESCE(merged_into, id) AS track_id FROM tracks WHERE tracks.album_id = ?2
     UNION
+    SELECT CAST(value AS INTEGER) FROM json_each(?5)
+    UNION
     -- Keep the recorded branch scoped to the album before sorting the UNION.
     SELECT listens.track_id FROM listens INDEXED BY listens_album_detail_history
     WHERE listens.user_id = ?1 AND listens.removed = FALSE
@@ -137,10 +139,11 @@ ORDER BY counts.plays DESC, albums.spotify_id COLLATE BINARY, tracks.spotify_id 
 `
 
 type ListStatsAlbumElsewhereParams struct {
-	UserID        int64
-	TargetAlbumID sql.NullInt64
-	FirstMS       int64
-	LastMS        int64
+	UserID              int64
+	TargetAlbumID       sql.NullInt64
+	FirstMS             int64
+	LastMS              int64
+	TracklistRecordings interface{}
 }
 
 type ListStatsAlbumElsewhereRow struct {
@@ -158,6 +161,7 @@ func (q *Queries) ListStatsAlbumElsewhere(ctx context.Context, arg ListStatsAlbu
 		arg.TargetAlbumID,
 		arg.FirstMS,
 		arg.LastMS,
+		arg.TracklistRecordings,
 	)
 	if err != nil {
 		return nil, err
@@ -259,6 +263,7 @@ WITH counts AS (
 ), ranked AS (
     SELECT counts.item_id, counts.plays,
            CAST(COALESCE(tracks.spotify_id, albums.spotify_id, artists.spotify_id, '') AS TEXT) AS spotify_id,
+           CAST(COALESCE(tracks.name, albums.name, artists.name, '') AS TEXT) AS name,
            ROW_NUMBER() OVER (ORDER BY counts.plays DESC,
                COALESCE(tracks.spotify_id, albums.spotify_id, artists.spotify_id, '') COLLATE BINARY) AS position,
            COUNT(*) OVER () AS population
@@ -271,7 +276,7 @@ WITH counts AS (
 )
 SELECT ranked.spotify_id, CAST(ranked.plays AS INTEGER) AS plays,
        CAST(ranked.position AS INTEGER) AS position, CAST(ranked.population AS INTEGER) AS population,
-       CAST(target.position AS INTEGER) AS target_position
+       CAST(target.position AS INTEGER) AS target_position, ranked.name
 FROM ranked, target
 WHERE ranked.position BETWEEN MAX(1, target.position - 1) AND MAX(1, target.position - 1) + 2
 ORDER BY ranked.position
@@ -291,6 +296,7 @@ type ListStatsDetailRankRow struct {
 	Position       int64
 	Population     int64
 	TargetPosition int64
+	Name           string
 }
 
 func (q *Queries) ListStatsDetailRank(ctx context.Context, arg ListStatsDetailRankParams) ([]ListStatsDetailRankRow, error) {
@@ -314,6 +320,7 @@ func (q *Queries) ListStatsDetailRank(ctx context.Context, arg ListStatsDetailRa
 			&i.Position,
 			&i.Population,
 			&i.TargetPosition,
+			&i.Name,
 		); err != nil {
 			return nil, err
 		}

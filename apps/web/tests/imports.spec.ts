@@ -331,3 +331,21 @@ test("recovers from a list error and lets a failed job retry", async ({
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByText("In progress", { exact: true })).toBeVisible();
 });
+
+test("a migrated incomplete export can be cleared or reuploaded", async ({
+  page,
+}) => {
+  const state = await fixture(page, [
+    { ...oneJob, status: "paused", failureReason: "missing_legacy_uploads" },
+  ]);
+  await page.goto("/settings/imports");
+  await expect(page.getByText("Upload unavailable")).toBeVisible();
+  await expect(
+    page.getByText(/needs its original Spotify export files/),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resume" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "Clear import" }).click();
+  await expect(page.getByText("Cleared", { exact: true })).toBeVisible();
+  expect(state.actions).toEqual([{ method: "DeleteImport", id: oneJob.id }]);
+});

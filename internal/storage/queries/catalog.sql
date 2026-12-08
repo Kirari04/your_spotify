@@ -37,6 +37,14 @@ DELETE FROM track_artists WHERE track_id = ?;
 -- name: AddTrackArtist :exec
 INSERT INTO track_artists (track_id, position, artist_id) VALUES (?, ?, ?);
 
+-- name: PutTrackArtist :exec
+INSERT INTO track_artists (track_id, position, artist_id) VALUES (?, ?, ?)
+ON CONFLICT (track_id, position) DO UPDATE SET artist_id = excluded.artist_id
+WHERE track_artists.artist_id <> excluded.artist_id;
+
+-- name: TrimTrackArtists :exec
+DELETE FROM track_artists WHERE track_id = ? AND position >= sqlc.arg(positions);
+
 -- name: ListTrackArtists :many
 SELECT artists.* FROM track_artists
 JOIN artists ON artists.id = track_artists.artist_id
@@ -47,6 +55,14 @@ DELETE FROM album_artists WHERE album_id = ?;
 
 -- name: AddAlbumArtist :exec
 INSERT INTO album_artists (album_id, position, artist_id) VALUES (?, ?, ?);
+
+-- name: PutAlbumArtist :exec
+INSERT INTO album_artists (album_id, position, artist_id) VALUES (?, ?, ?)
+ON CONFLICT (album_id, position) DO UPDATE SET artist_id = excluded.artist_id
+WHERE album_artists.artist_id <> excluded.artist_id;
+
+-- name: TrimAlbumArtists :exec
+DELETE FROM album_artists WHERE album_id = ? AND position >= sqlc.arg(positions);
 
 -- name: ListAlbumArtists :many
 SELECT artists.* FROM album_artists

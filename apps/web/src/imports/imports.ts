@@ -53,6 +53,8 @@ export function importPollInterval(jobs: HistoryImport[], now: number) {
 
 export function importFailureMessage(reason: string) {
   switch (reason) {
+    case "missing_legacy_uploads":
+      return "This import needs its original Spotify export files. Upload the complete export again to start a new import.";
     case "invalid_upload":
       return "The uploaded files could not be read as the selected Spotify export format. Check the files and upload them again.";
     case "spotify_request":

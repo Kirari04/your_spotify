@@ -56,6 +56,21 @@ func writeRecord(ctx context.Context, tx *storage.Tx, collection mongomigrate.Co
 		}
 		if !album.Valid {
 			p.issue("unresolved-tracklist-album")
+		} else {
+			entries := row.Entries
+			if entries == nil {
+				entries = []mongomigrate.AlbumTracklistEntry{}
+			}
+			payload, err := jsonText(entries)
+			if err != nil {
+				return err
+			}
+			if err := tx.PutAlbumTracklist(ctx, storedb.PutAlbumTracklistParams{
+				AlbumID: album.Int64, EntriesJSON: payload, FetchedAtMS: row.FetchedAt.UnixMilli(),
+				SourceID: string(row.SourceID),
+			}); err != nil {
+				return err
+			}
 		}
 	case *mongomigrate.ISRCLookup:
 		expected = mongomigrate.ISRCLookups

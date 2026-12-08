@@ -15,6 +15,7 @@ import (
 	"github.com/Kirari04/your_spotify/internal/readstats"
 	"github.com/Kirari04/your_spotify/internal/storage"
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -31,6 +32,7 @@ type Service struct {
 	logger           *slog.Logger
 	now              func() time.Time
 	reads            chan struct{}
+	cache            insightCache
 }
 
 var _ yourspotifyv1connect.InsightsServiceHandler = (*Service)(nil)
@@ -40,7 +42,9 @@ func New(db *storage.Store, requireUser func(context.Context) (int64, error), ti
 		logger = slog.Default()
 	}
 	return &Service{db: db, requireUser: requireUser, instanceTimezone: timezone, logger: logger, now: time.Now,
-		reads: make(chan struct{}, maxInsightReads)}
+		reads: make(chan struct{}, maxInsightReads),
+		cache: newInsightCache(),
+	}
 }
 
 type snapshot struct {
@@ -53,7 +57,10 @@ type snapshot struct {
 	catalog  *readstats.SnapshotCatalog
 }
 
-func readInsight[T any](ctx context.Context, svc *Service, name string, build func(snapshot) (*T, error)) (*T, error) {
+func readInsight[T any, M interface {
+	*T
+	proto.Message
+}](ctx context.Context, svc *Service, name string, request proto.Message, build func(snapshot) (M, error)) (M, error) {
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 	userID, err := svc.requireUser(ctx)
@@ -63,34 +70,7 @@ func readInsight[T any](ctx context.Context, svc *Service, name string, build fu
 	if userID <= 0 {
 		return nil, connect.NewError(connect.CodeUnauthenticated, "sign in to continue")
 	}
-	// Wait outside the shared SQLite pool so standard browsing can still read.
-	select {
-	case svc.reads <- struct{}{}:
-		defer func() { <-svc.reads }()
-	case <-ctx.Done():
-		if errors.Is(ctx.Err(), context.Canceled) {
-			return nil, connect.NewError(connect.CodeCanceled, ctx.Err().Error())
-		}
-		return nil, connect.NewError(connect.CodeDeadlineExceeded, ctx.Err().Error())
-	}
-	var out *T
-	err = svc.db.ReadStats(ctx, func(q *storedb.Queries) error {
-		settings, err := q.GetUserSettings(ctx, userID)
-		if err != nil {
-			return err
-		}
-		loc, err := readstats.ListeningTimezone(settings.Timezone.String, svc.instanceTimezone)
-		if err != nil {
-			return err
-		}
-		out, err = build(snapshot{
-			ctx: ctx, q: q, settings: settings,
-			opts:  listeningstory.Options{UserID: userID, Now: svc.now().In(loc), InstanceTimezone: loc},
-			story: listeningstory.OnSnapshot(q), stats: readstats.OnSnapshot(q),
-			catalog: readstats.NewSnapshotCatalog(ctx, q),
-		})
-		return err
-	})
+	out, err := cachedInsight(ctx, svc, userID, name, request, build)
 	if err == nil {
 		return out, nil
 	}
@@ -107,6 +87,87 @@ func readInsight[T any](ctx context.Context, svc *Service, name string, build fu
 	}
 	svc.logger.ErrorContext(ctx, "read listening insight", "view", name, "error", err)
 	return nil, connect.NewError(connect.CodeInternal, "the server could not complete the request")
+}
+
+func cachedInsight[T any, M interface {
+	*T
+	proto.Message
+}](ctx context.Context, svc *Service, userID int64, view string, request proto.Message, build func(snapshot) (M, error)) (M, error) {
+	now := svc.now()
+	if request == nil || proto.Size(request) > maxInsightRequest {
+		result, _, err := buildInsight(ctx, svc, userID, now, build)
+		return result, err
+	}
+	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(request)
+	if err != nil {
+		return nil, err
+	}
+	key := insightKey{owner: userID, view: view, request: string(payload), clock: now.Truncate(insightClockWindow).Unix()}
+	for {
+		key.version, err = svc.db.Read().GetInsightVersion(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		data, claimed, err := svc.cache.acquire(ctx, key)
+		if err != nil {
+			return nil, err
+		}
+		if data != nil {
+			out := M(new(T))
+			return out, proto.Unmarshal(data, out)
+		}
+		if !claimed {
+			continue
+		}
+		return fillInsight(ctx, svc, key, now, build)
+	}
+}
+
+func fillInsight[M proto.Message](ctx context.Context, svc *Service, key insightKey, now time.Time, build func(snapshot) (M, error)) (M, error) {
+	actual := key
+	var message proto.Message
+	defer func() { svc.cache.finish(key, actual, message) }()
+	out, version, err := buildInsight(ctx, svc, key.owner, now, build)
+	if err == nil {
+		actual.version = version
+		message = out
+	}
+	return out, err
+}
+
+func buildInsight[M proto.Message](ctx context.Context, svc *Service, userID int64, now time.Time, build func(snapshot) (M, error)) (M, storedb.GetInsightVersionRow, error) {
+	var out M
+	var version storedb.GetInsightVersionRow
+	// Wait outside the shared SQLite pool so standard browsing can still read.
+	select {
+	case svc.reads <- struct{}{}:
+		defer func() { <-svc.reads }()
+	case <-ctx.Done():
+		return out, version, ctx.Err()
+	}
+	err := svc.db.ReadStats(ctx, func(q *storedb.Queries) error {
+		var err error
+		version, err = q.GetInsightVersion(ctx, userID)
+		if err != nil {
+			return err
+		}
+		settings, err := q.GetUserSettings(ctx, userID)
+		if err != nil {
+			return err
+		}
+		loc, err := readstats.ListeningTimezone(settings.Timezone.String, svc.instanceTimezone)
+		if err != nil {
+			return err
+		}
+		out, err = build(snapshot{
+			ctx: ctx, q: q, settings: settings,
+			opts:  listeningstory.Options{UserID: userID, Now: now.In(loc), InstanceTimezone: loc},
+			story: listeningstory.OnSnapshot(q), stats: readstats.OnSnapshot(q),
+			catalog: readstats.NewSnapshotCatalog(ctx, q),
+		})
+		return err
+	})
+	return out, version, err
 }
 
 func invalid(message string) error {

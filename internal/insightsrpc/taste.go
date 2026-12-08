@@ -15,7 +15,7 @@ import (
 )
 
 func (svc *Service) GetTaste(ctx context.Context, req *v1.GetTasteRequest) (*v1.GetTasteResponse, error) {
-	return readInsight(ctx, svc, "taste", func(s snapshot) (*v1.GetTasteResponse, error) {
+	return readInsight(ctx, svc, "taste", req, func(s snapshot) (*v1.GetTasteResponse, error) {
 		p, err := periodFor(req.GetPeriod())
 		if err != nil {
 			return nil, err

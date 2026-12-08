@@ -17,7 +17,7 @@ import (
 const sessionPlayLimit = 50
 
 func (svc *Service) GetHabits(ctx context.Context, req *v1.GetHabitsRequest) (*v1.GetHabitsResponse, error) {
-	return readInsight(ctx, svc, "habits", func(s snapshot) (*v1.GetHabitsResponse, error) {
+	return readInsight(ctx, svc, "habits", req, func(s snapshot) (*v1.GetHabitsResponse, error) {
 		p, err := periodFor(req.GetPeriod())
 		if err != nil {
 			return nil, err

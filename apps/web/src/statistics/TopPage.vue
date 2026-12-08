@@ -16,7 +16,7 @@ import StatsPeriod from "./StatsPeriod.vue";
 import StatsSection from "./StatsSection.vue";
 
 const route = useRoute();
-const context = useStatistics("all", RankingMetric.LISTENS);
+const context = useStatistics("all", RankingMetric.LISTENS, true);
 const { locale, query, metric, changeMetric, shared } = context;
 const { topLocation, itemLocation } = useStatisticsLinks();
 const playback = usePlaybackActions(() => context.user.value);

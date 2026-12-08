@@ -18,7 +18,7 @@ import (
 const dayMS = int64(24 * time.Hour / time.Millisecond)
 
 func (svc *Service) GetDiscoveries(ctx context.Context, req *v1.GetDiscoveriesRequest) (*v1.GetDiscoveriesResponse, error) {
-	return readInsight(ctx, svc, "discoveries", func(s snapshot) (*v1.GetDiscoveriesResponse, error) {
+	return readInsight(ctx, svc, "discoveries", req, func(s snapshot) (*v1.GetDiscoveriesResponse, error) {
 		p, err := periodFor(req.GetPeriod())
 		if err != nil {
 			return nil, err

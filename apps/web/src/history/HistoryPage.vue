@@ -29,6 +29,7 @@ import {
 } from "../playback/actions";
 import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
 import { rememberReturn } from "../router";
+import { useAccountPreferences } from "../settings/account";
 import HistoryRow from "./HistoryRow.vue";
 import { listenDate, listenedAt, selectListen } from "./listens";
 import {
@@ -42,6 +43,7 @@ import {
 import PeriodSelector from "./PeriodSelector.vue";
 
 const props = defineProps<{ user: SessionUser }>();
+const { data: preferences } = useAccountPreferences();
 const playback = usePlaybackActions(() => props.user);
 const route = useRoute();
 const router = useRouter();
@@ -64,6 +66,16 @@ let viewRevision = 0;
 const zone = computed(() => timeZoneOrLocal(props.user.timezone));
 const locale = computed(() => dateLocale(props.user.dateFormat));
 const weekStartsOn = computed(() => weekStart(props.user.weekStartsOn));
+const groupHistory = computed(
+  () => preferences.value?.preferences?.groupHistory === true,
+);
+const dayFormat = computed(
+  () =>
+    new Intl.DateTimeFormat(locale.value, {
+      dateStyle: "full",
+      timeZone: zone.value,
+    }),
+);
 const blockedUntil = computed(() => {
   if (!props.user.spotifyBlockedUntil) return;
   const until = timestampDate(props.user.spotifyBlockedUntil);
@@ -173,6 +185,19 @@ const {
 const listens = computed(
   () => data.value?.pages.flatMap((page) => page.listens) ?? [],
 );
+const dayHeadings = computed(() => {
+  const headings = new Map<string, string>();
+  if (!groupHistory.value) return headings;
+  let previous: string | undefined;
+  for (const listen of listens.value) {
+    const date = listenDate(listen);
+    if (!date) continue;
+    const day = dayFormat.value.format(date);
+    if (day !== previous) headings.set(listen.id, day);
+    previous = day;
+  }
+  return headings;
+});
 const rowIds = computed(() => listens.value.map((listen) => listen.id));
 const activeId = computed(() =>
   focusedId.value && rowIds.value.includes(focusedId.value)
@@ -466,34 +491,39 @@ onUnmounted(() => {
           <span class="skeleton date-cell"></span>
         </div>
       </template>
-      <HistoryRow
-        v-for="(listen, index) in listens"
-        :key="listen.id"
-        :listen="listen"
-        :zone="zone"
-        :locale="locale"
-        :now="now"
-        :active="listen.id === activeId"
-        :selected="selection.includes(listen.id)"
-        :option-count="selection.includes(listen.id) ? selection.length : 1"
-        :disabled="update.isPending.value"
-        :playback="
-          playback.enabled.value &&
-          (selection.includes(listen.id)
-            ? selectedTrackIds.some(isSpotifyTrack)
-            : isSpotifyTrack(listen.trackId))
-        "
-        :playing="playback.playing.value"
-        @play-cover="playback.run('play', [listen.trackId])"
-        @track-action="
-          (action, opener) => runTrackAction(listen, action, opener)
-        "
-        @select="select(listen.id, $event)"
-        @context="selectContext(listen.id)"
-        @activate="focusedId = listen.id"
-        @clear="selected = []"
-        @change="changeListens(listen, $event)"
-        @navigate="moveFocus(index, $event)" />
+      <template v-for="(listen, index) in listens" :key="listen.id">
+        <div v-if="dayHeadings.has(listen.id)" class="history-day" role="row">
+          <div role="gridcell" aria-colspan="6">
+            {{ dayHeadings.get(listen.id) }}
+          </div>
+        </div>
+        <HistoryRow
+          :listen="listen"
+          :zone="zone"
+          :locale="locale"
+          :now="now"
+          :active="listen.id === activeId"
+          :selected="selection.includes(listen.id)"
+          :option-count="selection.includes(listen.id) ? selection.length : 1"
+          :disabled="update.isPending.value"
+          :playback="
+            playback.enabled.value &&
+            (selection.includes(listen.id)
+              ? selectedTrackIds.some(isSpotifyTrack)
+              : isSpotifyTrack(listen.trackId))
+          "
+          :playing="playback.playing.value"
+          @play-cover="playback.run('play', [listen.trackId])"
+          @track-action="
+            (action, opener) => runTrackAction(listen, action, opener)
+          "
+          @select="select(listen.id, $event)"
+          @context="selectContext(listen.id)"
+          @activate="focusedId = listen.id"
+          @clear="selected = []"
+          @change="changeListens(listen, $event)"
+          @navigate="moveFocus(index, $event)" />
+      </template>
     </div>
     <p v-if="isPending" role="status" class="sr-only">Loading listens…</p>
     <div
@@ -561,6 +591,12 @@ onUnmounted(() => {
 </template>
 
 <style>
+.history-day {
+  padding: 12px 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
 .history-grid {
   display: grid;
   grid-template-columns: 40px minmax(0, 3fr) minmax(0, 2fr) 120px 232px 32px;

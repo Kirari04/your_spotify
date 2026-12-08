@@ -25,9 +25,9 @@ The reader supports the upstream `1.20.0` schema and the Hanuta schema used by `
 
 For cutover, stop the legacy app from writing before taking the final backup. Use the same Spotify application credentials so the migrated grants remain valid. After validation, configure the same-origin callback and switch the public proxy to the new service. Existing users establish fresh browser sessions. A Spotify grant that is no longer valid requires Spotify sign-in before collection resumes. Share links can be copied from Settings.
 
-The migration stores the legacy import checkpoint for review. Pending jobs with all their original files replay from the beginning with the rewrite's duplicate checks. The command reports jobs with missing or unusable upload files.
+The migration stores the legacy import checkpoint for review. Pending jobs with all their original files replay from the beginning with the rewrite's duplicate checks. The command reports jobs with missing or unusable upload files. In Settings → Imports, owners can clear those jobs and upload the complete export again.
 
-Hanuta's ISRC lookup results, lookup wait state, completed merge totals, and MusicBrainz genre cache carry over. If the migration reports `interrupted-isrc-merge-apply`, use the merge preview and Apply in Settings to recompute the remaining changes from the migrated catalog.
+Hanuta's cached album tracklists, ISRC lookup results, lookup wait state, completed merge totals, and MusicBrainz genre cache carry over. Album pages can show those tracklists during an offline rehearsal. If the migration reports `interrupted-isrc-merge-apply`, use the merge preview and Apply in Settings to recompute the remaining changes from the migrated catalog.
 
 ## Backup and rollback
 

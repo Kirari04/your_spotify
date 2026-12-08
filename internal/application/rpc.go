@@ -47,8 +47,11 @@ func configureRPC(config *httpserver.Config, db *storage.Store, location *time.L
 	config.RegisterRPC = func(rpc *connect.Server, requireUser func(context.Context) (int64, error)) {
 		yourspotifyv1connect.RegisterAccountServiceHandler(rpc, accountrpc.New(db, requireUser))
 		yourspotifyv1connect.RegisterCatalogServiceHandler(rpc, catalogrpc.New(db, requireUser, config.Logger))
-		yourspotifyv1connect.RegisterStatisticsServiceHandler(rpc,
-			statisticsrpc.New(db, requireUser, statisticsrpc.WithInstanceTimezone(location)))
+		statsOptions := []statisticsrpc.Option{statisticsrpc.WithInstanceTimezone(location)}
+		if client != nil {
+			statsOptions = append(statsOptions, statisticsrpc.WithAlbumProvider(client))
+		}
+		yourspotifyv1connect.RegisterStatisticsServiceHandler(rpc, statisticsrpc.New(db, requireUser, statsOptions...))
 		yourspotifyv1connect.RegisterInsightsServiceHandler(rpc, insightsrpc.New(db, requireUser, location, config.Logger))
 		if enrichmentWorker != nil {
 			yourspotifyv1connect.RegisterMaintenanceServiceHandler(rpc, maintenancerpc.New(db, enrichmentWorker, requireUser, config.Logger))

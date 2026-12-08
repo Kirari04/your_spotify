@@ -60,7 +60,7 @@ func (q *Queries) GetEnrichmentArtistGenres(ctx context.Context, spotifyID strin
 }
 
 const getISRCEnrichmentJob = `-- name: GetISRCEnrichmentJob :one
-SELECT id, owner_id, lookup_state, retry_at_ms, slowdown_ms, lookup_revision, applying, apply_after_isrc, tracks_merged, listens_repointed, isrcs_stored, apply_completed_at_ms FROM isrc_enrichment_job WHERE id = 1
+SELECT id, owner_id, lookup_state, retry_at_ms, slowdown_ms, lookup_revision, applying, apply_after_isrc, tracks_merged, listens_repointed, isrcs_stored, apply_completed_at_ms, provider_retry_track_id, provider_retry_attempts, provider_failure_streak FROM isrc_enrichment_job WHERE id = 1
 `
 
 func (q *Queries) GetISRCEnrichmentJob(ctx context.Context) (ISRCEnrichmentJob, error) {
@@ -79,6 +79,9 @@ func (q *Queries) GetISRCEnrichmentJob(ctx context.Context) (ISRCEnrichmentJob, 
 		&i.ListensRepointed,
 		&i.IsrcsStored,
 		&i.ApplyCompletedAtMS,
+		&i.ProviderRetryTrackID,
+		&i.ProviderRetryAttempts,
+		&i.ProviderFailureStreak,
 	)
 	return i, err
 }
@@ -257,7 +260,7 @@ FROM tracks LEFT JOIN isrc_enrichment_lookups AS lookup ON lookup.track_id = tra
 WHERE tracks.isrc IS NULL AND tracks.merged_into IS NULL
   AND json_extract(tracks.metadata_json, '$.spotify_catalog_checked') IS NOT TRUE
   AND (lookup.track_id IS NULL OR lookup.retry_at_ms <= ?1)
-ORDER BY tracks.id LIMIT ?2
+ORDER BY lookup.retry_at_ms, tracks.id LIMIT ?2
 `
 
 type ListISRCEnrichmentUncheckedTracksParams struct {
@@ -420,6 +423,30 @@ func (q *Queries) SetISRCEnrichmentLookupState(ctx context.Context, arg SetISRCE
 	return err
 }
 
+const setISRCEnrichmentProviderRetry = `-- name: SetISRCEnrichmentProviderRetry :exec
+UPDATE isrc_enrichment_job
+SET provider_retry_track_id = ?1, provider_retry_attempts = ?2,
+    provider_failure_streak = ?3
+WHERE id = 1 AND lookup_revision = ?4
+`
+
+type SetISRCEnrichmentProviderRetryParams struct {
+	TrackID          sql.NullInt64
+	Attempts         int64
+	FailureStreak    int64
+	ExpectedRevision int64
+}
+
+func (q *Queries) SetISRCEnrichmentProviderRetry(ctx context.Context, arg SetISRCEnrichmentProviderRetryParams) error {
+	_, err := q.db.ExecContext(ctx, setISRCEnrichmentProviderRetry,
+		arg.TrackID,
+		arg.Attempts,
+		arg.FailureStreak,
+		arg.ExpectedRevision,
+	)
+	return err
+}
+
 const startISRCEnrichmentApply = `-- name: StartISRCEnrichmentApply :execrows
 UPDATE isrc_enrichment_job
 SET applying = TRUE, apply_completed_at_ms = NULL, apply_after_isrc = '', tracks_merged = 0, listens_repointed = 0, isrcs_stored = 0
@@ -436,7 +463,10 @@ func (q *Queries) StartISRCEnrichmentApply(ctx context.Context) (int64, error) {
 
 const startISRCEnrichmentLookup = `-- name: StartISRCEnrichmentLookup :exec
 UPDATE isrc_enrichment_job
-SET owner_id = ?1, lookup_state = 'running', retry_at_ms = NULL, lookup_revision = lookup_revision + 1
+SET owner_id = ?1, lookup_state = 'running', retry_at_ms = NULL, lookup_revision = lookup_revision + 1,
+    provider_retry_attempts = CASE WHEN owner_id = ?1 THEN provider_retry_attempts ELSE 0 END,
+    provider_failure_streak = CASE WHEN owner_id = ?1 THEN provider_failure_streak ELSE 0 END,
+    provider_retry_track_id = CASE WHEN owner_id = ?1 THEN provider_retry_track_id END
 WHERE id = 1
 `
 

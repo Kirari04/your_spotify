@@ -22,14 +22,15 @@ import StatsSection from "./StatsSection.vue";
 import StatStrip from "./StatStrip.vue";
 import Timeline from "./Timeline.vue";
 
-const context = useStatistics("month", RankingMetric.LISTENS);
+const context = useStatistics("month", RankingMetric.LISTENS, true);
 const { locale, query, bounds, now, zone, weekStartsOn, shared } = context;
 const { topLocation, itemLocation } = useStatisticsLinks();
 const [song, artist] = catalog;
 const overview = useOverview(context);
 const previous = useOverview(context, true);
-const artists = useTop(context, () => artist, 5);
-const songs = useTop(context, () => song, 5);
+const summaryLimit = () => context.topItems.value || 5;
+const artists = useTop(context, () => artist, summaryLimit);
+const songs = useTop(context, () => song, summaryLimit);
 const lead = computed(() => artists.data.value?.items[0]);
 const listens = computed(() => overview.data.value?.total?.listens ?? 0n);
 const leadShare = computed(() =>

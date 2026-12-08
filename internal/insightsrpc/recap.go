@@ -12,7 +12,7 @@ import (
 )
 
 func (svc *Service) GetRecap(ctx context.Context, req *v1.GetRecapRequest) (*v1.GetRecapResponse, error) {
-	return readInsight(ctx, svc, "recap", func(s snapshot) (*v1.GetRecapResponse, error) {
+	return readInsight(ctx, svc, "recap", req, func(s snapshot) (*v1.GetRecapResponse, error) {
 		now := s.opts.Now
 		lastYear, firstYear := now.Year(), now.Year()
 		history, err := s.stats.VisibleDateRange(s.ctx, readstats.Scope{

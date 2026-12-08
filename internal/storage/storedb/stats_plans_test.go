@@ -103,7 +103,7 @@ func TestStatsQueryPlans(t *testing.T) {
 				{"collaborative", listStatsCollaborativeCounts, []any{"artist", 1, 0, math.MaxInt64}, []string{userPeriod}, false},
 				{"detail ranks", listStatsDetailRank, []any{"song", 1, 0, math.MaxInt64, 414},
 					[]string{userPeriod}, false},
-				{"other releases", listStatsAlbumElsewhere, []any{42, 1, 0, math.MaxInt64}, []string{"tracks_album_detail (album_id=?)", album, song}, false},
+				{"other releases", listStatsAlbumElsewhere, []any{42, 1, 0, math.MaxInt64, "[]"}, []string{"tracks_album_detail (album_id=?)", album, song}, false},
 			} {
 				t.Run(test.name, func(t *testing.T) { test.check(t, db) })
 			}

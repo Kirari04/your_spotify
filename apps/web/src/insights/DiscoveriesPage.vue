@@ -118,7 +118,9 @@ const stats = computed(() => {
     },
   ];
 });
-const limit = computed(() => (list.value ? undefined : 10));
+const limit = computed(() =>
+  list.value ? undefined : context.topItems.value || 10,
+);
 const listLocation = (section: string, tab?: string) => ({
   name: "discoveries-list",
   params: { list: section },

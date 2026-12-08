@@ -111,8 +111,13 @@ const statsDetailPlayback = `
 SELECT l.id, l.played_at_ms, l.duration_ms, l.track_id, l.original_track_id, l.album_id, l.primary_artist_id, l.artist_blacklisted`
 
 type StatsPlaybackRow = ListStatsSessionListensRow
+type StatsPlaybackPosition struct{ PlayedAtMS, ListenID int64 }
 
 func (s StatsDetailScope) playbackQuery(oldest bool) (string, error) {
+	return s.playbackPageQuery(oldest, false)
+}
+
+func (s StatsDetailScope) playbackPageQuery(oldest, before bool) (string, error) {
 	selection, err := s.selection()
 	if err != nil {
 		return "", err
@@ -120,6 +125,9 @@ func (s StatsDetailScope) playbackQuery(oldest bool) (string, error) {
 	timestamp, id := "l.played_at_ms", "l.id"
 	if s.Kind == "artist" {
 		timestamp, id = "credit.played_at_ms", "credit.listen_id"
+	}
+	if before {
+		selection += " AND (" + timestamp + ", " + id + ") < (?6, ?7)"
 	}
 	direction := " DESC"
 	if oldest {
@@ -129,11 +137,24 @@ func (s StatsDetailScope) playbackQuery(oldest bool) (string, error) {
 }
 
 func (q *Queries) ListStatsDetailPlayback(ctx context.Context, args StatsDetailScope, oldest bool, limit int64) ([]StatsPlaybackRow, error) {
-	query, err := args.playbackQuery(oldest)
+	return q.listStatsDetailPlayback(ctx, args, oldest, limit, nil)
+}
+
+func (q *Queries) PageStatsDetailPlayback(ctx context.Context, args StatsDetailScope, limit int64, before *StatsPlaybackPosition) ([]StatsPlaybackRow, error) {
+	return q.listStatsDetailPlayback(ctx, args, false, limit, before)
+}
+
+func (q *Queries) listStatsDetailPlayback(ctx context.Context, args StatsDetailScope, oldest bool, limit int64, before *StatsPlaybackPosition) ([]StatsPlaybackRow, error) {
+	query, err := args.playbackPageQuery(oldest, before != nil)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.db.QueryContext(ctx, query, args.UserID, args.ItemID, args.FirstMS, args.LastMS, limit)
+	values := []any{args.UserID, args.ItemID, args.FirstMS, args.LastMS, limit}
+	if before != nil {
+		values[3] = min(args.LastMS, before.PlayedAtMS)
+		values = append(values, before.PlayedAtMS, before.ListenID)
+	}
+	rows, err := q.db.QueryContext(ctx, query, values...)
 	if err != nil {
 		return nil, err
 	}

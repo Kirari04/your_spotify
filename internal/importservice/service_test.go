@@ -401,3 +401,41 @@ func TestInvalidJSONRetiresUpload(t *testing.T) {
 		t.Fatalf("invalid upload remains on disk: %v", err)
 	}
 }
+
+func TestCleanupMigratedImportWithoutAllFiles(t *testing.T) {
+	s, _, owner, peer := fixture(t, nil)
+	ctx := t.Context()
+	name := historyimport.UploadPrefix + strings.Repeat("A", 26)
+	dir := filepath.Join(s.dir, name)
+	must(t, os.MkdirAll(dir, 0700))
+	must(t, os.WriteFile(filepath.Join(dir, "01.json"), []byte("[]"), 0600))
+	const legacy = `{"files":0,"legacy_migration":{"Resumable":false}}`
+	var job storedb.ImportJob
+	must(t, s.db.Write(ctx, func(tx *storage.Tx) error {
+		var err error
+		job, err = tx.CreateImportJob(ctx, storedb.CreateImportJobParams{
+			UserID: owner.ID, Kind: string(historyimport.Privacy), Status: StatusPaused,
+			UploadPath: sql.NullString{String: name, Valid: true}, Checkpoint: "{}", MetadataJSON: legacy,
+		})
+		return err
+	}))
+	if reason := JobFailureReason(job); reason != "missing_legacy_uploads" {
+		t.Fatalf("failure reason = %q", reason)
+	}
+	if _, err := s.Retry(ctx, owner.ID, job.ID); !errors.Is(err, ErrConflict) {
+		t.Fatalf("retry of incomplete export = %v", err)
+	}
+	if _, err := s.Cleanup(ctx, peer.ID, job.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("peer cleanup = %v", err)
+	}
+	cleared, err := s.Cleanup(ctx, owner.ID, job.ID)
+	must(t, err)
+	if cleared.Status != StatusRemoved || !strings.Contains(cleared.MetadataJSON, "legacy_migration") {
+		t.Fatalf("cleared migration = %+v", cleared)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("clearing import left its retained files: %v", err)
+	}
+	_, err = s.Cleanup(ctx, owner.ID, job.ID)
+	must(t, err)
+}

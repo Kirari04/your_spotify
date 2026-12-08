@@ -38,7 +38,7 @@ type fixture struct {
 	cookie      *http.Cookie
 }
 
-func testFixture(t *testing.T) fixture {
+func testFixture(t *testing.T, options ...Option) fixture {
 	t.Helper()
 	ctx := t.Context()
 	db, err := storage.Open(ctx, filepath.Join(t.TempDir(), "rpc.sqlite"))
@@ -104,7 +104,7 @@ func testFixture(t *testing.T) fixture {
 		Repository: struct{ httpserver.Repository }{},
 		Sessions:   sessions, Assets: fstest.MapFS{"index.html": {Data: []byte("<html></html>")}},
 		RegisterRPC: func(rpc *connect.Server, requireUser func(context.Context) (int64, error)) {
-			yourspotifyv1connect.RegisterStatisticsServiceHandler(rpc, New(db, requireUser, WithInstanceTimezone(time.UTC)))
+			yourspotifyv1connect.RegisterStatisticsServiceHandler(rpc, New(db, requireUser, append([]Option{WithInstanceTimezone(time.UTC)}, options...)...))
 		},
 	})
 	check(t, err)

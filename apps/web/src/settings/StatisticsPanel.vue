@@ -22,8 +22,24 @@ const metrics = [
   { value: "duration", label: "Duration" },
 ];
 
-type SelectPreference = "timezone" | "dateFormat" | "weekStartsOn";
-const changed = ref<SelectPreference | "metric">();
+const defaultPeriod = computed(() => preferences.value?.statsPeriod || "day");
+const topItems = computed(() => preferences.value?.topItems || 10);
+const groupHistory = computed(() => preferences.value?.groupHistory ?? true);
+const periodChoices = [
+  { value: "day", label: "Day" },
+  { value: "week", label: "Week" },
+  { value: "month", label: "Month" },
+  { value: "year", label: "Year" },
+];
+const topChoices = Array.from({ length: 46 }, (_, index) => index + 5);
+
+type SelectPreference =
+  | "timezone"
+  | "dateFormat"
+  | "weekStartsOn"
+  | "statsPeriod"
+  | "topItems";
+const changed = ref<SelectPreference | "metric" | "groupHistory">();
 function change(
   field: NonNullable<typeof changed.value>,
   patch: Partial<UpdatePreferencesRequest>,
@@ -43,8 +59,8 @@ function changeSelection(
   if (value === String(previous)) return;
   change(
     field,
-    field === "weekStartsOn"
-      ? { weekStartsOn: Number(value) }
+    field === "weekStartsOn" || field === "topItems"
+      ? { [field]: Number(value) }
       : { [field]: value },
   );
 }
@@ -204,6 +220,74 @@ const invalidPreference = computed(
       <p
         v-if="changed === 'metric' && error"
         id="metric-error"
+        class="settings-error"
+        role="alert">
+        {{ error }}
+      </p>
+    </section>
+
+    <section class="settings-panel" aria-labelledby="statistics-display">
+      <h2 id="statistics-display">Statistics display</h2>
+      <label class="settings-line">
+        Default statistics period
+        <select
+          class="settings-control"
+          :value="defaultPeriod"
+          :aria-disabled="save.isPending.value"
+          :aria-describedby="
+            changed === 'statsPeriod' && error ? 'display-error' : undefined
+          "
+          @change="changeSelection($event, defaultPeriod, 'statsPeriod')">
+          <option
+            v-for="choice in periodChoices"
+            :key="choice.value"
+            :value="choice.value">
+            {{ choice.label }}
+          </option>
+        </select>
+      </label>
+      <label class="settings-line">
+        Items in summary rankings
+        <select
+          class="settings-control"
+          :value="topItems"
+          :aria-disabled="save.isPending.value"
+          :aria-describedby="
+            changed === 'topItems' && error ? 'display-error' : undefined
+          "
+          @change="changeSelection($event, topItems, 'topItems')">
+          <option v-if="!topChoices.includes(topItems)" :value="topItems">
+            {{ topItems }}
+          </option>
+          <option v-for="count in topChoices" :key="count" :value="count">
+            {{ count }}
+          </option>
+        </select>
+      </label>
+      <div class="settings-line">
+        <span>Group history by day</span>
+        <button
+          class="button"
+          type="button"
+          role="switch"
+          aria-label="Group history by day"
+          :aria-checked="groupHistory"
+          :aria-disabled="save.isPending.value"
+          :aria-describedby="
+            changed === 'groupHistory' && error ? 'display-error' : undefined
+          "
+          @click="change('groupHistory', { groupHistory: !groupHistory })">
+          {{ groupHistory ? "On" : "Off" }}
+        </button>
+      </div>
+      <p
+        v-if="
+          (changed === 'statsPeriod' ||
+            changed === 'topItems' ||
+            changed === 'groupHistory') &&
+          error
+        "
+        id="display-error"
         class="settings-error"
         role="alert">
         {{ error }}

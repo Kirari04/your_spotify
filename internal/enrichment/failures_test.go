@@ -156,6 +156,25 @@ func TestISRCProviderFailureDoesNotSweepBacklog(t *testing.T) {
 			if len(eligible) != 2 || eligible[0].Attempts != 0 || eligible[1].Attempts != 0 {
 				t.Fatalf("outage consumed per-track attempts: %+v", eligible)
 			}
+			addTrack(t, db, "third", "", "{}")
+			addTrack(t, db, "fourth", "", "{}")
+			for attempt := 2; attempt <= lookupQuickAttempts+maxProviderBackoff+1; attempt++ {
+				job, err := db.Read().GetISRCEnrichmentJob(ctx)
+				must(t, err)
+				must(t, s.recordLookupState(ctx, job, "retry", time.Now().Add(-time.Second), 0))
+				s = New(db, client, nil, nil, nil)
+				delay, err := s.stepISRC(ctx)
+				want := errorInterval << min(max(attempt-lookupQuickAttempts, 0), maxProviderBackoff)
+				if delay != want || calls != attempt || !errors.As(err, &providerError) {
+					t.Fatalf("outage attempt %d: calls %d, delay %v, error %v", attempt, calls, delay, err)
+				}
+				must(t, queue.Drain(ctx))
+			}
+			progress, err = s.ISRCStatus(ctx)
+			must(t, err)
+			if progress.Checked != 0 || progress.Remaining != 4 {
+				t.Fatalf("outage marked unknown recordings as checked: %+v", progress)
+			}
 		})
 	}
 }
@@ -324,6 +343,68 @@ func TestMusicBrainzPreservesServiceWideFailures(t *testing.T) {
 			must(t, err)
 			if calls != 1 || count != 0 || len(artists) != 2 {
 				t.Fatalf("batch advanced during a service failure: calls=%d count=%d candidates=%+v", calls, count, artists)
+			}
+		})
+	}
+}
+
+func TestISRCProviderFailureEventuallyAllowsLaterTracks(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusServiceUnavailable} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			db, _ := testStore(t)
+			ctx := t.Context()
+			blocked := addTrack(t, db, "blocked", "", "{}")
+			addTrack(t, db, "healthy", "", "{}")
+			var calls []string
+			outage := true
+			client := lookupFunc(func(_ context.Context, _, id string, _ time.Duration) (string, error) {
+				calls = append(calls, id)
+				if id == "blocked" && outage {
+					return "", &spotify.HTTPError{StatusCode: status}
+				}
+				return "USXXX1234567", nil
+			})
+			s := New(db, client, nil, nil, nil)
+			must(t, s.StartISRC(ctx, "admin"))
+			for range lookupQuickAttempts {
+				// Recreate the service between failures. Keep the durable streak
+				// and advance only the clock check for the job-wide cooldown.
+				s = New(db, client, nil, nil, nil)
+				delay, err := s.stepISRC(ctx)
+				var provider *spotify.HTTPError
+				if delay != errorInterval || !errors.As(err, &provider) {
+					t.Fatalf("expected provider cooldown, got %v, %v", delay, err)
+				}
+				before := len(calls)
+				_, err = s.stepISRC(ctx)
+				must(t, err)
+				if len(calls) != before {
+					t.Fatal("provider cooldown did not prevent a new request")
+				}
+				job, err := db.Read().GetISRCEnrichmentJob(ctx)
+				must(t, err)
+				must(t, s.recordLookupState(ctx, job, "retry", time.Now().Add(-time.Second), 0))
+			}
+			_, err := s.stepISRC(ctx)
+			must(t, err)
+			progress, err := s.ISRCStatus(ctx)
+			must(t, err)
+			if !reflect.DeepEqual(calls, []string{"blocked", "blocked", "blocked", "healthy"}) ||
+				progress.Found != 1 || progress.None != 0 || progress.Remaining != 1 {
+				t.Fatalf("later track did not advance: %v %+v", calls, progress)
+			}
+			outage = false
+			must(t, db.Write(ctx, func(tx *storage.Tx) error {
+				return tx.RecordISRCEnrichmentLookup(ctx, storedb.RecordISRCEnrichmentLookupParams{
+					TrackID: blocked, RetryAtMS: optionalTime(time.Now().Add(-time.Second)),
+				})
+			}))
+			_, err = s.stepISRC(ctx)
+			must(t, err)
+			progress, err = s.ISRCStatus(ctx)
+			must(t, err)
+			if progress.Found != 2 || progress.None != 0 || progress.Remaining != 0 {
+				t.Fatalf("deferred track did not recover: %+v", progress)
 			}
 		})
 	}

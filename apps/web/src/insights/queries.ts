@@ -49,7 +49,7 @@ queryClient.getQueryCache().subscribe(({ query }) => {
 });
 
 export function useInsights(defaultPeriod = "year") {
-  const context = useStatistics(defaultPeriod, RankingMetric.LISTENS);
+  const context = useStatistics(defaultPeriod, RankingMetric.LISTENS, true);
   const { data: preferences } = useAccountPreferences();
   const rankingMetric = computed(() =>
     preferences.value?.preferences?.metric === "duration"
@@ -97,7 +97,7 @@ export function useInsight<T>(
           context.rankingMetric.value,
           ...key,
         ],
-        enabled: Boolean(context.user.value),
+        enabled: context.enabled.value,
         queryFn: ({ signal }: { signal: AbortSignal }) =>
           statisticsRequest(signal, fetch(signal)),
       };
@@ -122,7 +122,11 @@ export function usePeriodInsight<T>(
     const [start, end] = context.requestBounds.value;
     const step = context.step.value;
     const limit =
-      route.params.list === "sessions" ? 50 : route.params.list ? 500 : 10;
+      route.params.list === "sessions"
+        ? 50
+        : route.params.list
+          ? 500
+          : context.topItems.value || 10;
     return {
       key: [start, end, step, limit],
       fetch: (signal) =>

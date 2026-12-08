@@ -46,33 +46,27 @@ func defaultMetadata(metadata string) string {
 }
 
 func (tx *Tx) ReplaceAlbumArtists(ctx context.Context, albumID int64, artistIDs []int64) error {
-	if err := tx.ClearAlbumArtists(ctx, albumID); err != nil {
-		return err
-	}
 	for position, artistID := range artistIDs {
-		err := tx.AddAlbumArtist(ctx, storedb.AddAlbumArtistParams{
+		err := tx.PutAlbumArtist(ctx, storedb.PutAlbumArtistParams{
 			AlbumID: albumID, Position: int64(position), ArtistID: artistID,
 		})
 		if err != nil {
 			return err
 		}
 	}
-	return nil
+	return tx.TrimAlbumArtists(ctx, storedb.TrimAlbumArtistsParams{AlbumID: albumID, Positions: int64(len(artistIDs))})
 }
 
 func (tx *Tx) ReplaceTrackArtists(ctx context.Context, trackID int64, artistIDs []int64) error {
-	if err := tx.ClearTrackArtists(ctx, trackID); err != nil {
-		return err
-	}
 	for position, artistID := range artistIDs {
-		err := tx.AddTrackArtist(ctx, storedb.AddTrackArtistParams{
+		err := tx.PutTrackArtist(ctx, storedb.PutTrackArtistParams{
 			TrackID: trackID, Position: int64(position), ArtistID: artistID,
 		})
 		if err != nil {
 			return err
 		}
 	}
-	return nil
+	return tx.TrimTrackArtists(ctx, storedb.TrimTrackArtistsParams{TrackID: trackID, Positions: int64(len(artistIDs))})
 }
 
 func canonicalTrackID(ctx context.Context, queries *storedb.Queries, trackID int64) (int64, error) {

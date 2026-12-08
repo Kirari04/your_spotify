@@ -3,7 +3,10 @@ SELECT * FROM isrc_enrichment_job WHERE id = 1;
 
 -- name: StartISRCEnrichmentLookup :exec
 UPDATE isrc_enrichment_job
-SET owner_id = sqlc.arg(owner_id), lookup_state = 'running', retry_at_ms = NULL, lookup_revision = lookup_revision + 1
+SET owner_id = sqlc.arg(owner_id), lookup_state = 'running', retry_at_ms = NULL, lookup_revision = lookup_revision + 1,
+    provider_retry_attempts = CASE WHEN owner_id = sqlc.arg(owner_id) THEN provider_retry_attempts ELSE 0 END,
+    provider_failure_streak = CASE WHEN owner_id = sqlc.arg(owner_id) THEN provider_failure_streak ELSE 0 END,
+    provider_retry_track_id = CASE WHEN owner_id = sqlc.arg(owner_id) THEN provider_retry_track_id END
 WHERE id = 1;
 
 -- name: PauseISRCEnrichmentLookup :exec
@@ -16,13 +19,19 @@ UPDATE isrc_enrichment_job
 SET lookup_state = sqlc.arg(lookup_state), retry_at_ms = sqlc.narg(retry_at_ms), slowdown_ms = sqlc.arg(slowdown_ms)
 WHERE id = 1 AND lookup_revision = sqlc.arg(expected_revision);
 
+-- name: SetISRCEnrichmentProviderRetry :exec
+UPDATE isrc_enrichment_job
+SET provider_retry_track_id = sqlc.narg(track_id), provider_retry_attempts = sqlc.arg(attempts),
+    provider_failure_streak = sqlc.arg(failure_streak)
+WHERE id = 1 AND lookup_revision = sqlc.arg(expected_revision);
+
 -- name: ListISRCEnrichmentUncheckedTracks :many
 SELECT tracks.id, tracks.spotify_id, CAST(COALESCE(lookup.attempts, 0) AS INTEGER) AS attempts
 FROM tracks LEFT JOIN isrc_enrichment_lookups AS lookup ON lookup.track_id = tracks.id
 WHERE tracks.isrc IS NULL AND tracks.merged_into IS NULL
   AND json_extract(tracks.metadata_json, '$.spotify_catalog_checked') IS NOT TRUE
   AND (lookup.track_id IS NULL OR lookup.retry_at_ms <= sqlc.arg(now_ms))
-ORDER BY tracks.id LIMIT sqlc.arg(batch_size);
+ORDER BY lookup.retry_at_ms, tracks.id LIMIT sqlc.arg(batch_size);
 
 -- name: IsISRCEnrichmentTrackUnchecked :one
 SELECT EXISTS (

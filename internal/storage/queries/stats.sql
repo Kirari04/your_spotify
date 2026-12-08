@@ -93,6 +93,7 @@ WITH counts AS (
 ), ranked AS (
     SELECT counts.item_id, counts.plays,
            CAST(COALESCE(tracks.spotify_id, albums.spotify_id, artists.spotify_id, '') AS TEXT) AS spotify_id,
+           CAST(COALESCE(tracks.name, albums.name, artists.name, '') AS TEXT) AS name,
            ROW_NUMBER() OVER (ORDER BY counts.plays DESC,
                COALESCE(tracks.spotify_id, albums.spotify_id, artists.spotify_id, '') COLLATE BINARY) AS position,
            COUNT(*) OVER () AS population
@@ -105,7 +106,7 @@ WITH counts AS (
 )
 SELECT ranked.spotify_id, CAST(ranked.plays AS INTEGER) AS plays,
        CAST(ranked.position AS INTEGER) AS position, CAST(ranked.population AS INTEGER) AS population,
-       CAST(target.position AS INTEGER) AS target_position
+       CAST(target.position AS INTEGER) AS target_position, ranked.name
 FROM ranked, target
 WHERE ranked.position BETWEEN MAX(1, target.position - 1) AND MAX(1, target.position - 1) + 2
 ORDER BY ranked.position;
@@ -113,6 +114,8 @@ ORDER BY ranked.position;
 -- name: ListStatsAlbumElsewhere :many
 WITH album_songs AS (
     SELECT COALESCE(merged_into, id) AS track_id FROM tracks WHERE tracks.album_id = sqlc.arg(target_album_id)
+    UNION
+    SELECT CAST(value AS INTEGER) FROM json_each(sqlc.arg(tracklist_recordings))
     UNION
     -- Keep the recorded branch scoped to the album before sorting the UNION.
     SELECT listens.track_id FROM listens INDEXED BY listens_album_detail_history

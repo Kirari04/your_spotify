@@ -266,6 +266,68 @@ func (q *Queries) MoveCanonicalListens(ctx context.Context, arg MoveCanonicalLis
 	return err
 }
 
+const putAlbumArtist = `-- name: PutAlbumArtist :exec
+INSERT INTO album_artists (album_id, position, artist_id) VALUES (?, ?, ?)
+ON CONFLICT (album_id, position) DO UPDATE SET artist_id = excluded.artist_id
+WHERE album_artists.artist_id <> excluded.artist_id
+`
+
+type PutAlbumArtistParams struct {
+	AlbumID  int64
+	Position int64
+	ArtistID int64
+}
+
+func (q *Queries) PutAlbumArtist(ctx context.Context, arg PutAlbumArtistParams) error {
+	_, err := q.db.ExecContext(ctx, putAlbumArtist, arg.AlbumID, arg.Position, arg.ArtistID)
+	return err
+}
+
+const putTrackArtist = `-- name: PutTrackArtist :exec
+INSERT INTO track_artists (track_id, position, artist_id) VALUES (?, ?, ?)
+ON CONFLICT (track_id, position) DO UPDATE SET artist_id = excluded.artist_id
+WHERE track_artists.artist_id <> excluded.artist_id
+`
+
+type PutTrackArtistParams struct {
+	TrackID  int64
+	Position int64
+	ArtistID int64
+}
+
+func (q *Queries) PutTrackArtist(ctx context.Context, arg PutTrackArtistParams) error {
+	_, err := q.db.ExecContext(ctx, putTrackArtist, arg.TrackID, arg.Position, arg.ArtistID)
+	return err
+}
+
+const trimAlbumArtists = `-- name: TrimAlbumArtists :exec
+DELETE FROM album_artists WHERE album_id = ? AND position >= ?2
+`
+
+type TrimAlbumArtistsParams struct {
+	AlbumID   int64
+	Positions int64
+}
+
+func (q *Queries) TrimAlbumArtists(ctx context.Context, arg TrimAlbumArtistsParams) error {
+	_, err := q.db.ExecContext(ctx, trimAlbumArtists, arg.AlbumID, arg.Positions)
+	return err
+}
+
+const trimTrackArtists = `-- name: TrimTrackArtists :exec
+DELETE FROM track_artists WHERE track_id = ? AND position >= ?2
+`
+
+type TrimTrackArtistsParams struct {
+	TrackID   int64
+	Positions int64
+}
+
+func (q *Queries) TrimTrackArtists(ctx context.Context, arg TrimTrackArtistsParams) error {
+	_, err := q.db.ExecContext(ctx, trimTrackArtists, arg.TrackID, arg.Positions)
+	return err
+}
+
 const upsertAlbum = `-- name: UpsertAlbum :one
 INSERT INTO albums (spotify_id, name, cover_url, metadata_json) VALUES (?, ?, ?, ?)
 ON CONFLICT (spotify_id) DO UPDATE SET

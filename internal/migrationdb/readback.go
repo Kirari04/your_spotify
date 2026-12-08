@@ -189,6 +189,9 @@ func (s *Sink) readRecord(ctx context.Context, q *storedb.Queries, c mongomigrat
 	if c == mongomigrate.Imports {
 		return identity, s.verifyImport(ctx, q, m)
 	}
+	if c == mongomigrate.AlbumTracklists {
+		return identity, verifyAlbumTracklist(ctx, q, m)
+	}
 	if !m.DestinationID.Valid {
 		return identity, verifyRetainedRecord(c, m)
 	}
@@ -241,6 +244,41 @@ func (s *Sink) readRecord(ctx context.Context, q *storedb.Queries, c mongomigrat
 	return identity, err
 }
 
+func verifyAlbumTracklist(ctx context.Context, q *storedb.Queries, mapping storedb.MongoSourceRecord) error {
+	source, err := decodeDetails[mongomigrate.AlbumTracklist](mapping)
+	if err != nil {
+		return err
+	}
+	if string(source.SourceID) != mapping.SourceID {
+		return errors.New("missing retained album tracklist")
+	}
+	album, err := albumRef(ctx, q, source.AlbumID)
+	if err != nil || !album.Valid {
+		return err
+	}
+	row, err := q.GetAlbumTracklist(ctx, album.Int64)
+	if err != nil {
+		return err
+	}
+	fetched := source.FetchedAt.UnixMilli()
+	if row.FetchedAtMS > fetched || (row.FetchedAtMS == fetched && row.SourceID > mapping.SourceID) {
+		// Older cache records remain in the archive when the newest wins.
+		return nil
+	}
+	entries := source.Entries
+	if entries == nil {
+		entries = []mongomigrate.AlbumTracklistEntry{}
+	}
+	payload, err := jsonText(entries)
+	if err != nil {
+		return err
+	}
+	if row.SourceID != mapping.SourceID || row.FetchedAtMS != fetched || row.EntriesJSON != payload {
+		return errors.New("album tracklist differs from the migrated cache")
+	}
+	return nil
+}
+
 func verifyRetainedRecord(c mongomigrate.Collection, m storedb.MongoSourceRecord) error {
 	var record mongomigrate.Record
 	switch c {
@@ -274,8 +312,6 @@ func verifyRetainedRecord(c mongomigrate.Collection, m storedb.MongoSourceRecord
 			record = &mongomigrate.Artist{}
 		case mongomigrate.Albums:
 			record = &mongomigrate.Album{}
-		case mongomigrate.AlbumTracklists:
-			record = &mongomigrate.AlbumTracklist{}
 		case mongomigrate.ISRCLookups:
 			record = &mongomigrate.ISRCLookup{}
 		default:

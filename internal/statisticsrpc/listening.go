@@ -134,7 +134,7 @@ func (s *Service) GetItem(ctx context.Context, req *yourspotifyv1.GetItemRequest
 	}
 	detail, err := s.stats.Detail(ctx, readstats.DetailQuery{
 		Scope: scope, Kind: kind, SpotifyID: req.GetId(), IncludeDays: true, InstanceTimezone: s.instanceTimezone,
-		SummaryOnly: true, RequireHistory: shared,
+		IncludeRank: true, IncludeRecent: !shared, RequireHistory: shared,
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, connect.NewError(connect.CodeNotFound, "item not found")
@@ -150,6 +150,7 @@ func (s *Service) GetItem(ctx context.Context, req *yourspotifyv1.GetItemRequest
 	for _, rank := range detail.TopSongs {
 		out.RelatedTracks = append(out.RelatedTracks, rankedItem(rank.Item, rank.Counts, float64(rank.Plays)))
 	}
+	addItemDetails(out, detail, shared)
 	return out, nil
 }
 

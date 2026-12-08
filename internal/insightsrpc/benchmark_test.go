@@ -38,7 +38,17 @@ func BenchmarkInsightViews(b *testing.B) {
 				{"taste", func(ctx context.Context) error { _, err := f.svc.GetTaste(ctx, &v1.GetTasteRequest{}); return err }},
 			}
 			for _, view := range views {
-				b.Run(view.name, func(b *testing.B) {
+				b.Run(view.name+"/cold", func(b *testing.B) {
+					b.ReportAllocs()
+					for b.Loop() {
+						b.StopTimer()
+						f.svc.cache = newInsightCache()
+						b.StartTimer()
+						must(b, view.run(b.Context()))
+					}
+				})
+				b.Run(view.name+"/cached", func(b *testing.B) {
+					must(b, view.run(b.Context()))
 					b.ReportAllocs()
 					for b.Loop() {
 						must(b, view.run(b.Context()))

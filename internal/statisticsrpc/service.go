@@ -26,6 +26,7 @@ type Service struct {
 	stats            *readstats.Repository
 	requireUser      func(context.Context) (int64, error)
 	instanceTimezone *time.Location
+	albums           albumRequests
 }
 
 var _ yourspotifyv1connect.StatisticsServiceHandler = (*Service)(nil)
@@ -39,7 +40,8 @@ func WithInstanceTimezone(timezone *time.Location) Option {
 
 // New uses the HTTP server's session check for authenticated calls.
 func New(db *storage.Store, requireUser func(context.Context) (int64, error), options ...Option) *Service {
-	s := &Service{db: db, stats: readstats.New(db), requireUser: requireUser}
+	s := &Service{db: db, stats: readstats.New(db), requireUser: requireUser,
+		albums: albumRequests{slots: make(chan struct{}, 2)}}
 	for _, option := range options {
 		option(s)
 	}

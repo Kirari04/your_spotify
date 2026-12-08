@@ -34,6 +34,12 @@ const (
 	StatisticsServiceGetTopProcedure = "/yourspotify.v1.StatisticsService/GetTop"
 	// StatisticsServiceGetItemProcedure is the procedure name of the StatisticsService's GetItem RPC.
 	StatisticsServiceGetItemProcedure = "/yourspotify.v1.StatisticsService/GetItem"
+	// StatisticsServiceListItemHistoryProcedure is the procedure name of the StatisticsService's
+	// ListItemHistory RPC.
+	StatisticsServiceListItemHistoryProcedure = "/yourspotify.v1.StatisticsService/ListItemHistory"
+	// StatisticsServiceGetAlbumTracklistProcedure is the procedure name of the StatisticsService's
+	// GetAlbumTracklist RPC.
+	StatisticsServiceGetAlbumTracklistProcedure = "/yourspotify.v1.StatisticsService/GetAlbumTracklist"
 	// StatisticsServiceListCollaboratorsProcedure is the procedure name of the StatisticsService's
 	// ListCollaborators RPC.
 	StatisticsServiceListCollaboratorsProcedure = "/yourspotify.v1.StatisticsService/ListCollaborators"
@@ -71,6 +77,20 @@ var (
 			Procedure:  StatisticsServiceGetItemProcedure,
 		}
 	})
+	statisticsServiceListItemHistorySpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_yourspotify_v1_statistics_proto.Services().ByName("StatisticsService").Methods().ByName("ListItemHistory"),
+			Procedure:  StatisticsServiceListItemHistoryProcedure,
+		}
+	})
+	statisticsServiceGetAlbumTracklistSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_yourspotify_v1_statistics_proto.Services().ByName("StatisticsService").Methods().ByName("GetAlbumTracklist"),
+			Procedure:  StatisticsServiceGetAlbumTracklistProcedure,
+		}
+	})
 	statisticsServiceListCollaboratorsSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -93,6 +113,8 @@ type StatisticsServiceClient interface {
 	GetOverview(context.Context, *v1.GetOverviewRequest) (*v1.GetOverviewResponse, error)
 	GetTop(context.Context, *v1.GetTopRequest) (*v1.GetTopResponse, error)
 	GetItem(context.Context, *v1.GetItemRequest) (*v1.GetItemResponse, error)
+	ListItemHistory(context.Context, *v1.ListItemHistoryRequest) (*v1.ListItemHistoryResponse, error)
+	GetAlbumTracklist(context.Context, *v1.GetAlbumTracklistRequest) (*v1.GetAlbumTracklistResponse, error)
 	ListCollaborators(context.Context, *v1.ListCollaboratorsRequest) (*v1.ListCollaboratorsResponse, error)
 	GetCollaborativeTop(context.Context, *v1.GetCollaborativeTopRequest) (*v1.GetCollaborativeTopResponse, error)
 }
@@ -109,6 +131,8 @@ type StatisticsServiceHandler interface {
 	GetOverview(context.Context, *v1.GetOverviewRequest) (*v1.GetOverviewResponse, error)
 	GetTop(context.Context, *v1.GetTopRequest) (*v1.GetTopResponse, error)
 	GetItem(context.Context, *v1.GetItemRequest) (*v1.GetItemResponse, error)
+	ListItemHistory(context.Context, *v1.ListItemHistoryRequest) (*v1.ListItemHistoryResponse, error)
+	GetAlbumTracklist(context.Context, *v1.GetAlbumTracklistRequest) (*v1.GetAlbumTracklistResponse, error)
 	ListCollaborators(context.Context, *v1.ListCollaboratorsRequest) (*v1.ListCollaboratorsResponse, error)
 	GetCollaborativeTop(context.Context, *v1.GetCollaborativeTopRequest) (*v1.GetCollaborativeTopResponse, error)
 }
@@ -122,6 +146,8 @@ func RegisterStatisticsServiceHandler(server *connect.Server, svc StatisticsServ
 		connect.Method{Spec: statisticsServiceGetOverviewSpec(), Handler: adapter.getOverview},
 		connect.Method{Spec: statisticsServiceGetTopSpec(), Handler: adapter.getTop},
 		connect.Method{Spec: statisticsServiceGetItemSpec(), Handler: adapter.getItem},
+		connect.Method{Spec: statisticsServiceListItemHistorySpec(), Handler: adapter.listItemHistory},
+		connect.Method{Spec: statisticsServiceGetAlbumTracklistSpec(), Handler: adapter.getAlbumTracklist},
 		connect.Method{Spec: statisticsServiceListCollaboratorsSpec(), Handler: adapter.listCollaborators},
 		connect.Method{Spec: statisticsServiceGetCollaborativeTopSpec(), Handler: adapter.getCollaborativeTop},
 	)
@@ -144,6 +170,14 @@ func (UnimplementedStatisticsServiceHandler) GetTop(context.Context, *v1.GetTopR
 
 func (UnimplementedStatisticsServiceHandler) GetItem(context.Context, *v1.GetItemRequest) (*v1.GetItemResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.StatisticsService.GetItem is not implemented")
+}
+
+func (UnimplementedStatisticsServiceHandler) ListItemHistory(context.Context, *v1.ListItemHistoryRequest) (*v1.ListItemHistoryResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.StatisticsService.ListItemHistory is not implemented")
+}
+
+func (UnimplementedStatisticsServiceHandler) GetAlbumTracklist(context.Context, *v1.GetAlbumTracklistRequest) (*v1.GetAlbumTracklistResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.StatisticsService.GetAlbumTracklist is not implemented")
 }
 
 func (UnimplementedStatisticsServiceHandler) ListCollaborators(context.Context, *v1.ListCollaboratorsRequest) (*v1.ListCollaboratorsResponse, error) {
@@ -185,6 +219,22 @@ func (c *statisticsServiceClient) GetTop(ctx context.Context, req *v1.GetTopRequ
 func (c *statisticsServiceClient) GetItem(ctx context.Context, req *v1.GetItemRequest) (*v1.GetItemResponse, error) {
 	var res v1.GetItemResponse
 	if err := c.client.CallUnary(ctx, statisticsServiceGetItemSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *statisticsServiceClient) ListItemHistory(ctx context.Context, req *v1.ListItemHistoryRequest) (*v1.ListItemHistoryResponse, error) {
+	var res v1.ListItemHistoryResponse
+	if err := c.client.CallUnary(ctx, statisticsServiceListItemHistorySpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *statisticsServiceClient) GetAlbumTracklist(ctx context.Context, req *v1.GetAlbumTracklistRequest) (*v1.GetAlbumTracklistResponse, error) {
+	var res v1.GetAlbumTracklistResponse
+	if err := c.client.CallUnary(ctx, statisticsServiceGetAlbumTracklistSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -250,6 +300,30 @@ func (h statisticsServiceHandler) getItem(ctx context.Context, _ connect.Spec, s
 		return err
 	}
 	res, err := h.svc.GetItem(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h statisticsServiceHandler) listItemHistory(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListItemHistoryRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListItemHistory(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h statisticsServiceHandler) getAlbumTracklist(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetAlbumTracklistRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetAlbumTracklist(ctx, &req)
 	if err != nil {
 		return err
 	}

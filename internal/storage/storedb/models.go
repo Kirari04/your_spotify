@@ -22,6 +22,13 @@ type AlbumArtist struct {
 	ArtistID int64
 }
 
+type AlbumTracklist struct {
+	AlbumID     int64
+	EntriesJSON string
+	FetchedAtMS int64
+	SourceID    string
+}
+
 type AlbumsNameSearch struct {
 	Name string
 }
@@ -69,18 +76,21 @@ type ISRCEnrichmentCandidate struct {
 }
 
 type ISRCEnrichmentJob struct {
-	ID                 int64
-	OwnerID            sql.NullInt64
-	LookupState        string
-	RetryAtMS          sql.NullInt64
-	SlowdownMS         int64
-	LookupRevision     int64
-	Applying           bool
-	ApplyAfterISRC     string
-	TracksMerged       int64
-	ListensRepointed   int64
-	IsrcsStored        int64
-	ApplyCompletedAtMS sql.NullInt64
+	ID                    int64
+	OwnerID               sql.NullInt64
+	LookupState           string
+	RetryAtMS             sql.NullInt64
+	SlowdownMS            int64
+	LookupRevision        int64
+	Applying              bool
+	ApplyAfterISRC        string
+	TracksMerged          int64
+	ListensRepointed      int64
+	IsrcsStored           int64
+	ApplyCompletedAtMS    sql.NullInt64
+	ProviderRetryTrackID  sql.NullInt64
+	ProviderRetryAttempts int64
+	ProviderFailureStreak int64
 }
 
 type ISRCEnrichmentLookup struct {
@@ -105,6 +115,16 @@ type ImportJob struct {
 	CreatedAtMS  int64
 	UpdatedAtMS  int64
 	Revision     int64
+}
+
+type InsightCatalogVersion struct {
+	ID      int64
+	Version int64
+}
+
+type InsightHistoryVersion struct {
+	UserID  int64
+	Version int64
 }
 
 type InstanceSetting struct {

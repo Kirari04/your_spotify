@@ -191,7 +191,7 @@ func TestInsightAdmissionKeepsHistoryReadable(t *testing.T) {
 	done := make(chan error, 2)
 	for range 2 {
 		go func() {
-			_, err := readInsight(ctx, f.svc, "fixture", func(s snapshot) (*v1.GetStoryResponse, error) {
+			_, err := readInsight(ctx, f.svc, "fixture", nil, func(s snapshot) (*v1.GetStoryResponse, error) {
 				started <- struct{}{}
 				<-s.ctx.Done()
 				return nil, s.ctx.Err()

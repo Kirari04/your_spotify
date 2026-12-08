@@ -12,6 +12,7 @@ async function fakeAccount(page: Page, admin = false) {
     dateFormat: "default",
     weekStartsOn: 1,
     metric: "number",
+    groupHistory: false,
   };
   const settings = {
     allowRegistrations: true,
@@ -443,4 +444,35 @@ test("self-demotion removes admin navigation and cached admin access", async ({
     page.getByRole("heading", { name: "Manage accounts" }),
   ).toHaveCount(0);
   expect(calls.filter(({ method }) => method === "ListUsers")).toHaveLength(1);
+});
+
+test("statistics display preferences can be changed and survive reload", async ({
+  page,
+}) => {
+  const { calls } = await fakeAccount(page);
+  await page.goto("/settings/statistics");
+  await page.getByLabel("Default statistics period").selectOption("month");
+  await expect(page.getByLabel("Default statistics period")).toHaveValue(
+    "month",
+  );
+  await page.getByLabel("Items in summary rankings").selectOption("12");
+  await expect(page.getByLabel("Items in summary rankings")).toHaveValue("12");
+  const grouped = page.getByRole("switch", { name: "Group history by day" });
+  await grouped.click();
+  await expect(grouped).toHaveAttribute("aria-checked", "true");
+  await page.reload();
+  await expect(page.getByLabel("Default statistics period")).toHaveValue(
+    "month",
+  );
+  await expect(page.getByLabel("Items in summary rankings")).toHaveValue("12");
+  await expect(grouped).toHaveAttribute("aria-checked", "true");
+  expect(
+    calls
+      .filter(({ method }) => method === "UpdatePreferences")
+      .map(({ input }) => input),
+  ).toEqual([
+    { statsPeriod: "month" },
+    { topItems: 12 },
+    { groupHistory: true },
+  ]);
 });

@@ -37,7 +37,9 @@ const status = computed(() => {
     case "progress":
       return "In progress";
     case "paused":
-      return "Paused";
+      return props.job.failureReason === "missing_legacy_uploads"
+        ? "Upload unavailable"
+        : "Paused";
     case "success":
       return "Complete";
     case "failure":
@@ -63,6 +65,7 @@ const canPause = computed(() => blocksUpload(props.job));
 const canRetry = computed(
   () =>
     props.job.failureReason !== "invalid_upload" &&
+    props.job.failureReason !== "missing_legacy_uploads" &&
     ["paused", "failure"].includes(props.job.status),
 );
 const canClear = computed(() =>

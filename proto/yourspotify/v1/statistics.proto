@@ -3,6 +3,7 @@ syntax = "proto3";
 package yourspotify.v1;
 
 import "google/protobuf/timestamp.proto";
+import "yourspotify/v1/app.proto";
 
 option go_package = "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1";
 
@@ -11,6 +12,8 @@ service StatisticsService {
   rpc GetOverview(GetOverviewRequest) returns (GetOverviewResponse);
   rpc GetTop(GetTopRequest) returns (GetTopResponse);
   rpc GetItem(GetItemRequest) returns (GetItemResponse);
+  rpc ListItemHistory(ListItemHistoryRequest) returns (ListItemHistoryResponse);
+  rpc GetAlbumTracklist(GetAlbumTracklistRequest) returns (GetAlbumTracklistResponse);
   rpc ListCollaborators(ListCollaboratorsRequest) returns (ListCollaboratorsResponse);
   rpc GetCollaborativeTop(GetCollaborativeTopRequest) returns (GetCollaborativeTopResponse);
 }
@@ -118,6 +121,75 @@ message GetItemResponse {
   google.protobuf.Timestamp last_played_at = 3;
   repeated ListeningDay days = 4;
   repeated RankedItem related_tracks = 5;
+  repeated RankedItem related_albums = 6;
+  repeated AlbumElsewhere elsewhere = 7;
+  ItemRank rank = 8;
+  repeated ArtistCredit artists = 9;
+  RankedItem album = 10;
+  uint64 track_duration_ms = 11;
+  uint64 distinct_tracks = 12;
+  uint64 primary_plays = 13;
+  uint64 featured_plays = 14;
+  repeated HistoryListen recent_plays = 15;
+  repeated string genres = 16;
+}
+
+message AlbumElsewhere {
+  RankedItem track = 1;
+  RankedItem album = 2;
+  bool only_elsewhere = 3;
+}
+
+message ItemRankEntry {
+  string id = 1;
+  string name = 2;
+  uint64 position = 3;
+  uint64 listens = 4;
+}
+
+message ItemRank {
+  uint64 position = 1;
+  uint64 population = 2;
+  repeated ItemRankEntry neighbors = 3;
+}
+
+message ItemHistoryCursor {
+  google.protobuf.Timestamp played_at = 1;
+  int64 listen_id = 2;
+}
+
+message ListItemHistoryRequest {
+  ListeningPeriod period = 1;
+  CatalogKind kind = 2;
+  string id = 3;
+  // Use with the same item and period.
+  ItemHistoryCursor before = 4;
+}
+
+message ListItemHistoryResponse {
+  repeated HistoryListen listens = 1;
+  ItemHistoryCursor next = 2;
+}
+
+message GetAlbumTracklistRequest {
+  string album_id = 1;
+}
+
+message AlbumTracklistEntry {
+  string id = 1;
+  string name = 2;
+  uint32 disc = 3;
+  uint32 number = 4;
+  uint64 duration_ms = 5;
+  // Canonical song ID when this recording has local catalog data.
+  string recording_id = 6;
+  repeated ArtistCredit artists = 7;
+}
+
+message GetAlbumTracklistResponse {
+  repeated AlbumTracklistEntry tracks = 1;
+  // When false, only versions already in the local catalog could be shown.
+  bool complete = 2;
 }
 
 message ListCollaboratorsRequest {}

@@ -138,14 +138,15 @@ func (s *Service) ListJobs(ctx context.Context, ownerID, beforeID int64, limit i
 }
 
 type metadata struct {
-	Files          int                       `json:"files"`
-	PauseReason    historyimport.PauseReason `json:"pause_reason,omitempty"`
-	ReauthRevision int64                     `json:"reauth_revision,omitempty"`
-	BudgetLimit    int                       `json:"budget_limit,omitempty"`
-	Invalid        bool                      `json:"invalid,omitempty"`
-	Claim          string                    `json:"claim,omitempty"`
-	FailureReason  string                    `json:"failure_reason,omitempty"`
-	Attempts       int                       `json:"attempts,omitempty"`
+	Files           int                       `json:"files"`
+	PauseReason     historyimport.PauseReason `json:"pause_reason,omitempty"`
+	ReauthRevision  int64                     `json:"reauth_revision,omitempty"`
+	BudgetLimit     int                       `json:"budget_limit,omitempty"`
+	Invalid         bool                      `json:"invalid,omitempty"`
+	Claim           string                    `json:"claim,omitempty"`
+	FailureReason   string                    `json:"failure_reason,omitempty"`
+	Attempts        int                       `json:"attempts,omitempty"`
+	LegacyMigration json.RawMessage           `json:"legacy_migration,omitempty"`
 }
 
 // JobPauseReason is empty for jobs without a Spotify wait.
@@ -156,7 +157,10 @@ func JobPauseReason(row storedb.ImportJob) historyimport.PauseReason {
 
 // JobFailureReason returns a category that contains no upload or Spotify data.
 func JobFailureReason(row storedb.ImportJob) string {
-	meta, _ := jobMetadata(row)
+	meta, managed := jobMetadata(row)
+	if !managed && migratedImportUnavailable(row, meta) {
+		return "missing_legacy_uploads"
+	}
 	switch meta.FailureReason {
 	case "invalid_upload", "spotify_request", "temporary_failure", "storage_failure":
 		return meta.FailureReason
@@ -166,11 +170,15 @@ func JobFailureReason(row storedb.ImportJob) string {
 
 func jobMetadata(row storedb.ImportJob) (metadata, bool) {
 	var meta metadata
-	if !row.UploadPath.Valid || !managedName(row.UploadPath.String) ||
-		json.Unmarshal([]byte(row.MetadataJSON), &meta) != nil || meta.Files < 1 || meta.Files > MaxFiles {
+	if json.Unmarshal([]byte(row.MetadataJSON), &meta) != nil {
 		return metadata{}, false
 	}
-	return meta, true
+	return meta, row.UploadPath.Valid && managedName(row.UploadPath.String) && meta.Files >= 1 && meta.Files <= MaxFiles
+}
+
+func migratedImportUnavailable(row storedb.ImportJob, meta metadata) bool {
+	return meta.Files == 0 && len(meta.LegacyMigration) != 0 &&
+		(row.Status == StatusPaused || row.Status == StatusFailed)
 }
 
 func managedName(name string) bool {
@@ -207,7 +215,8 @@ func (s *Service) change(ctx context.Context, ownerID, id int64, status string) 
 			return err
 		}
 		meta, managed := jobMetadata(row)
-		if !managed {
+		if !managed && !(status == StatusRemoved && (migratedImportUnavailable(row, meta) ||
+			(row.Status == StatusRemoved && len(meta.LegacyMigration) != 0))) {
 			return ErrConflict
 		}
 		switch status {

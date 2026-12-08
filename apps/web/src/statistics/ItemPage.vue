@@ -11,6 +11,8 @@ import { RankingMetric } from "../gen/yourspotify/v1/statistics_pb";
 import { isSpotifyTrack, usePlaybackActions } from "../playback/actions";
 import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
 import TrackActionMenu from "../playback/TrackActionMenu.vue";
+import AlbumTracks from "./AlbumTracks.vue";
+import ItemHistory from "./ItemHistory.vue";
 import {
   asListeningPeriod,
   catalog,
@@ -33,7 +35,7 @@ import Timeline from "./Timeline.vue";
 const route = useRoute();
 const context = useStatistics("all", RankingMetric.LISTENS);
 const { locale, query, zone, metric, changeMetric, shared } = context;
-const { topLocation } = useStatisticsLinks();
+const { topLocation, itemLocation } = useStatisticsLinks();
 const playback = usePlaybackActions(() => context.user.value);
 const category = computed(
   () => catalog.find((item) => item.detail === route.params.item) ?? catalog[0],
@@ -88,7 +90,14 @@ const strip = computed(() => {
   const plays = result.value?.total?.listens ?? 0n;
   const ms = result.value?.total?.durationMs ?? 0n;
   return [
-    { label: "Plays", value: plays.toLocaleString(locale.value) },
+    {
+      label: "Plays",
+      value: plays.toLocaleString(locale.value),
+      note:
+        category.value.detail === "artist" && data.value
+          ? `${data.value.primaryPlays.toLocaleString(locale.value)} as main artist · ${data.value.featuredPlays.toLocaleString(locale.value)} featured`
+          : undefined,
+    },
     { label: "Time listened", value: formatDuration(ms, locale.value) },
     { label: "First play", value: formatDate(data.value?.firstPlayedAt) },
     { label: "Last play", value: formatDate(data.value?.lastPlayedAt) },
@@ -138,7 +147,30 @@ const strip = computed(() => {
         </div>
       </template>
       <template #meta>
-        <span v-if="result?.subtitle">{{ result.subtitle }} · </span>
+        <template v-if="data?.artists.length">
+          <template v-for="(artist, index) in data.artists" :key="index">
+            <span v-if="index">, </span>
+            <RouterLink
+              class="stats-hero-link"
+              :to="itemLocation(catalog[1], artist.id, query)"
+              >{{ artist.name || artist.id }}</RouterLink
+            >
+          </template>
+          <span> · </span>
+        </template>
+        <span v-else-if="result?.subtitle">{{ result.subtitle }} · </span>
+        <template v-if="data?.album">
+          <RouterLink
+            class="stats-hero-link"
+            :to="itemLocation(catalog[2], data.album.id, query)"
+            >{{ data.album.name }}</RouterLink
+          >
+          <span> · </span>
+        </template>
+        <span v-if="data?.trackDurationMs"
+          >{{ formatDuration(data.trackDurationMs, locale) }} ·
+        </span>
+        <span v-if="data?.genres.length">{{ data.genres.join(", ") }} · </span>
         <RouterLink class="stats-hero-link" :to="topLocation(category, query)"
           >Top {{ category.label.toLowerCase() }}</RouterLink
         >
@@ -176,6 +208,12 @@ const strip = computed(() => {
         <Timeline v-bind="series" :locale="locale" :metric="metric" bars />
       </QueryState>
     </StatsSection>
+    <AlbumTracks
+      v-if="result && category.detail === 'album'"
+      :id="result.id"
+      :context="context"
+      :query="query"
+      @refreshed="refetch()" />
     <StatsSection
       v-if="
         result && (category.detail !== 'song' || data?.relatedTracks.length)
@@ -190,6 +228,83 @@ const strip = computed(() => {
         :locale="locale" />
       <p v-else class="stats-message">No related songs in this period.</p>
     </StatsSection>
+    <StatsSection
+      v-if="data?.relatedAlbums.length"
+      title="Albums"
+      class="stats-detail-section">
+      <RankRows
+        :query="query"
+        :items="data.relatedAlbums"
+        :catalog="catalog[2]"
+        :locale="locale" />
+    </StatsSection>
+    <StatsSection
+      v-if="data?.elsewhere.length"
+      title="Played from other releases"
+      class="stats-detail-section">
+      <ul class="item-detail-list" role="list">
+        <li
+          v-for="row in data.elsewhere"
+          :key="`${row.track?.id}:${row.album?.id}`">
+          <div>
+            <RouterLink
+              v-if="row.track"
+              :to="itemLocation(catalog[0], row.track.id, query)"
+              >{{ row.track.name }}</RouterLink
+            >
+            <small v-if="row.album">
+              <RouterLink :to="itemLocation(catalog[2], row.album.id, query)">{{
+                row.album.name
+              }}</RouterLink>
+              <template v-if="row.onlyElsewhere">
+                · Only played on another release</template
+              >
+            </small>
+          </div>
+          <span class="num">{{
+            formatPlays(row.track?.total?.listens ?? 0n, locale)
+          }}</span>
+        </li>
+      </ul>
+    </StatsSection>
+    <StatsSection
+      v-if="data?.rank"
+      :title="`Around it in your top ${category.label.toLowerCase()}`"
+      class="stats-detail-section">
+      <template #controls>
+        <span class="num"
+          >#{{ data.rank.position.toLocaleString(locale) }} of
+          {{ data.rank.population.toLocaleString(locale) }}</span
+        >
+      </template>
+      <ol class="item-detail-list" role="list">
+        <li
+          v-for="neighbor in data.rank.neighbors"
+          :key="neighbor.position.toString()"
+          :aria-current="neighbor.id === result?.id ? 'true' : undefined">
+          <div>
+            <span class="num"
+              >#{{ neighbor.position.toLocaleString(locale) }}
+            </span>
+            <RouterLink
+              v-if="neighbor.id && neighbor.id !== result?.id"
+              :to="itemLocation(category, neighbor.id, query)"
+              >{{ neighbor.name || neighbor.id }}</RouterLink
+            >
+            <strong v-else>{{ neighbor.name || "Uncredited" }}</strong>
+          </div>
+          <span class="num">{{ formatPlays(neighbor.listens, locale) }}</span>
+        </li>
+      </ol>
+    </StatsSection>
+    <ItemHistory
+      v-if="result && !shared"
+      :key="`${category.detail}:${result.id}`"
+      :id="result.id"
+      :category="category"
+      :context="context"
+      :recent="data?.recentPlays ?? []"
+      :query="query" />
     <PlaybackFeedback :actions="playback" />
   </div>
 </template>
@@ -224,5 +339,26 @@ const strip = computed(() => {
 
 .stats-related {
   border-block-start: 1px solid var(--line);
+}
+
+.stats-detail-section {
+  border-block-start: 1px solid var(--line);
+}
+.item-detail-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.item-detail-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.item-detail-list small {
+  display: block;
+  color: var(--muted);
 }
 </style>

@@ -1,6 +1,13 @@
 import { createClient } from "@connectrpc/connect";
 import { useInfiniteQuery, useQuery } from "@tanstack/vue-query";
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import {
+  computed,
+  onMounted,
+  onUnmounted,
+  ref,
+  toValue,
+  type MaybeRefOrGetter,
+} from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import {
@@ -67,6 +74,7 @@ export async function statisticsRequest<T>(
 export function useStatistics(
   defaultPeriod: string,
   defaultMetric: RankingMetric,
+  usePreferredPeriod = false,
 ) {
   const route = useRoute();
   const router = useRouter();
@@ -97,11 +105,23 @@ export function useStatistics(
       : [...statisticsKey, user.value?.id, zone.value],
   );
   const enabled = computed(() =>
-    shared ? !shared.invalid.value : Boolean(user.value),
+    shared
+      ? !shared.invalid.value
+      : Boolean(user.value) &&
+        (!usePreferredPeriod ||
+          route.query.period !== undefined ||
+          !preferences?.isPending.value),
   );
   const period = computed(() =>
     readPeriod(
-      { ...route.query, period: route.query.period ?? defaultPeriod },
+      {
+        ...route.query,
+        period:
+          route.query.period ??
+          ((usePreferredPeriod &&
+            preferences?.data.value?.preferences?.statsPeriod) ||
+            defaultPeriod),
+      },
       zone.value,
     ),
   );
@@ -176,6 +196,9 @@ export function useStatistics(
     query,
     metric,
     metricReady,
+    topItems: computed(
+      () => preferences?.data.value?.preferences?.topItems ?? 0,
+    ),
     bounds,
     requestBounds,
     lastBounds,
@@ -240,11 +263,11 @@ function topQuery(
 export function useTop(
   context: ReturnType<typeof useStatistics>,
   catalog: () => Catalog,
-  limit: number,
+  limit: MaybeRefOrGetter<number>,
 ) {
   return useQuery(
     computed(() => {
-      const query = topQuery(context, catalog(), limit);
+      const query = topQuery(context, catalog(), toValue(limit));
       return {
         queryKey: [...query.key, "top"],
         enabled: query.enabled,

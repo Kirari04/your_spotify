@@ -44,6 +44,8 @@ async function installStatisticsFixture(
     expire?: string;
     metric?: "number" | "duration";
     rankedCount?: number;
+    preferredPeriod?: "day" | "week" | "month" | "year";
+    topItems?: number;
     shares?: ReadonlyMap<string, string>;
   } = {},
 ) {
@@ -83,7 +85,13 @@ async function installStatisticsFixture(
     }
     if (method === "GetPreferences") {
       return route.fulfill({
-        json: { preferences: { metric: options.metric ?? "number" } },
+        json: {
+          preferences: {
+            metric: options.metric ?? "number",
+            statsPeriod: options.preferredPeriod,
+            topItems: options.topItems,
+          },
+        },
       });
     }
     if (method === options.expire) {
@@ -175,6 +183,41 @@ async function installStatisticsFixture(
             firstPlayedAt: "2026-10-08T10:00:00Z",
             lastPlayedAt: "2026-10-10T10:00:00Z",
             relatedTracks: kind === "CATALOG_KIND_TRACK" ? [] : tracks,
+          },
+        });
+      case "GetAlbumTracklist":
+        return route.fulfill({
+          json: {
+            complete: true,
+            tracks: [
+              {
+                id: "album-variant",
+                name: "First on the album",
+                disc: 1,
+                number: 1,
+                recordingId: "song-fixture",
+              },
+              {
+                id: "unplayed",
+                name: "Unplayed album song",
+                disc: 2,
+                number: 1,
+              },
+            ],
+          },
+        });
+      case "ListItemHistory":
+        return route.fulfill({
+          json: {
+            listens: [
+              {
+                id: "100",
+                trackId: "song-fixture",
+                trackName: "Playback fixture",
+                playedAt: "2026-10-10T10:00:00Z",
+                durationMs: 200000,
+              },
+            ],
           },
         });
       case "ListCollaborators":
@@ -531,7 +574,13 @@ test("shared overview, chart tabs and related items keep the share scope", async
   ).toBeVisible();
 
   expect(new Set(calls.map(({ method }) => method))).toStrictEqual(
-    new Set(["GetShareInfo", "GetOverview", "GetTop", "GetItem"]),
+    new Set([
+      "GetShareInfo",
+      "GetOverview",
+      "GetTop",
+      "GetItem",
+      "GetAlbumTracklist",
+    ]),
   );
   expect(
     calls.map(({ shareToken, cookie }) => ({ shareToken, cookie })),
@@ -665,4 +714,60 @@ test("the data table remains available when the chart code fails to load", async
   await expect(
     page.getByRole("table", { name: "Listening over time" }),
   ).toContainText("Oct 10, 2026");
+});
+
+test("album detail shows release order and opens owned playback history", async ({
+  page,
+}) => {
+  const calls = await installStatisticsFixture(page);
+  await page.goto("/album/album-fixture?period=all");
+  const tracklist = page.getByRole("region", { name: "Album tracklist" });
+  await expect(tracklist.getByRole("listitem")).toHaveCount(2);
+  await expect(tracklist.getByRole("link").nth(0)).toHaveAttribute(
+    "href",
+    "/song/song-fixture?period=all",
+  );
+  await expect(tracklist.getByRole("link").nth(1)).toHaveAttribute(
+    "href",
+    "https://open.spotify.com/track/unplayed",
+  );
+  expect(
+    calls.filter(({ method }) => method === "ListItemHistory"),
+  ).toHaveLength(0);
+  await page.getByRole("button", { name: "Show full history" }).click();
+  await expect(
+    page.getByRole("link", { name: "Playback fixture" }),
+  ).toBeVisible();
+  expect(
+    calls.filter(({ method }) => method === "ListItemHistory").at(-1),
+  ).toMatchObject({ kind: "CATALOG_KIND_ALBUM", id: "album-fixture" });
+});
+
+test("overview uses saved period and summary size unless the URL specifies a period", async ({
+  page,
+}) => {
+  const calls = await installStatisticsFixture(page, {
+    preferredPeriod: "week",
+    topItems: 7,
+  });
+  await page.goto("/overview");
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect
+    .poll(() => calls.find(({ method }) => method === "GetTop"))
+    .toMatchObject({
+      limit: 7,
+      period: { start: expect.any(String), end: expect.any(String) },
+    });
+  const start = calls.length;
+  await page.goto("/overview?period=all");
+  await expect
+    .poll(() =>
+      calls
+        .slice(start)
+        .some(
+          ({ method, limit, period }) =>
+            method === "GetTop" && limit === 7 && !period,
+        ),
+    )
+    .toBe(true);
 });

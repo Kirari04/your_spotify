@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http"
 	"time"
 
 	"github.com/Kirari04/your_spotify/internal/spotify"
@@ -16,6 +17,8 @@ const (
 	lookupQuickAttempts = 3
 	lookupItemRetry     = idleInterval
 	lookupItemLongRetry = 30 * 24 * time.Hour
+	lookupProviderRetry = 30 * time.Minute
+	maxProviderBackoff  = 4 // At most 16 times the base delay.
 	lookupImportWait    = 5 * time.Second
 	maxSlowdown         = 16 * spotify.DefaultMinDelay
 )
@@ -99,7 +102,9 @@ func (s *Service) runISRC(ctx context.Context) {
 		}
 		if err != nil {
 			s.logger.Warn("ISRC enrichment paused", "error", err)
-			delay = errorInterval
+			if delay <= 0 {
+				delay = errorInterval
+			}
 		}
 		if delay > 0 {
 			wait(ctx, delay, s.wakeISRC)
@@ -187,7 +192,7 @@ func (s *Service) lookupISRCBatch(ctx context.Context, job storedb.ISRCEnrichmen
 			result.RetryAtMS = optionalTime(now.Add(delay))
 			s.logger.Debug("ISRC lookup deferred", "track", track.SpotifyID, "error", err, "retry_in", delay)
 		case err != nil:
-			return s.lookupFailure(ctx, job, err)
+			return s.lookupFailure(ctx, job, result, track.Attempts, err)
 		default:
 			isrc = spotify.NormalizeISRC(isrc)
 			result.ISRC = sql.NullString{String: isrc, Valid: isrc != ""}
@@ -211,6 +216,13 @@ func (s *Service) recordLookupResult(ctx context.Context, job storedb.ISRCEnrich
 		}
 		if err := tx.RecordISRCEnrichmentLookup(ctx, result); err != nil {
 			return err
+		}
+		if current.ProviderFailureStreak != 0 {
+			if err := tx.SetISRCEnrichmentProviderRetry(ctx, storedb.SetISRCEnrichmentProviderRetryParams{
+				ExpectedRevision: job.LookupRevision,
+			}); err != nil {
+				return err
+			}
 		}
 		if current.LookupState == "running" {
 			return nil
@@ -252,9 +264,10 @@ func (s *Service) recordLookupState(ctx context.Context, job storedb.ISRCEnrichm
 	})
 }
 
-func (s *Service) lookupFailure(ctx context.Context, job storedb.ISRCEnrichmentJob, failure error) (time.Duration, error) {
+func (s *Service) lookupFailure(ctx context.Context, job storedb.ISRCEnrichmentJob, result storedb.RecordISRCEnrichmentLookupParams, itemAttempts int64, failure error) (time.Duration, error) {
 	var budget *spotify.BudgetExceededError
 	var limited *spotify.RateLimitedError
+	var response *spotify.HTTPError
 	switch {
 	case errors.As(failure, &budget):
 		delay := min(max(time.Until(budget.Until), time.Second), idleInterval)
@@ -265,8 +278,56 @@ func (s *Service) lookupFailure(ctx context.Context, job storedb.ISRCEnrichmentJ
 		return max(time.Until(retry), time.Second), s.recordLookupState(ctx, job, "rate-limited", retry, slowdown)
 	case errors.Is(failure, spotify.ErrReauthRequired):
 		return 0, s.recordLookupState(ctx, job, "reauth", time.Time{}, job.SlowdownMS)
+	case errors.As(failure, &response) && (response.StatusCode == http.StatusForbidden || response.StatusCode >= 500):
+		delay, err := s.recordProviderFailure(ctx, job, result, itemAttempts)
+		return delay, errors.Join(failure, err)
 	default:
 		err := s.recordLookupState(ctx, job, "retry", time.Now().Add(errorInterval), job.SlowdownMS)
 		return errorInterval, errors.Join(failure, err)
 	}
+}
+
+// Keep the job-wide cooldown for every provider failure. A repeated failure
+// at the same track eventually moves it out of the way, without recording a miss
+// or using up its retries for malformed track data.
+func (s *Service) recordProviderFailure(ctx context.Context, job storedb.ISRCEnrichmentJob, result storedb.RecordISRCEnrichmentLookupParams, itemAttempts int64) (time.Duration, error) {
+	now := time.UnixMilli(result.FetchedAtMS)
+	delay := errorInterval
+	err := s.db.Write(ctx, func(tx *storage.Tx) error {
+		current, err := tx.GetISRCEnrichmentJob(ctx)
+		if err != nil || current.LookupRevision != job.LookupRevision {
+			return err
+		}
+		retry := storedb.SetISRCEnrichmentProviderRetryParams{
+			TrackID:  sql.NullInt64{Int64: result.TrackID, Valid: true},
+			Attempts: 1, ExpectedRevision: job.LookupRevision,
+			FailureStreak: min(current.ProviderFailureStreak+1, lookupQuickAttempts+maxProviderBackoff),
+		}
+		delay <<= max(retry.FailureStreak-lookupQuickAttempts, 0)
+		unchecked, err := tx.IsISRCEnrichmentTrackUnchecked(ctx, result.TrackID)
+		if err != nil {
+			return err
+		}
+		if unchecked {
+			if current.ProviderRetryTrackID == retry.TrackID {
+				retry.Attempts = current.ProviderRetryAttempts + 1
+			}
+			if retry.Attempts >= lookupQuickAttempts {
+				result.Attempts = itemAttempts
+				result.RetryAtMS = optionalTime(now.Add(lookupProviderRetry))
+				if err := tx.RecordISRCEnrichmentLookup(ctx, result); err != nil {
+					return err
+				}
+				retry.TrackID, retry.Attempts = sql.NullInt64{}, 0
+			}
+			if err := tx.SetISRCEnrichmentProviderRetry(ctx, retry); err != nil {
+				return err
+			}
+		}
+		return tx.SetISRCEnrichmentLookupState(ctx, storedb.SetISRCEnrichmentLookupStateParams{
+			LookupState: "retry", RetryAtMS: optionalTime(now.Add(delay)),
+			SlowdownMS: current.SlowdownMS, ExpectedRevision: job.LookupRevision,
+		})
+	})
+	return delay, err
 }

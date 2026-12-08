@@ -12,7 +12,7 @@ import (
 )
 
 func (svc *Service) GetStory(ctx context.Context, req *v1.GetStoryRequest) (*v1.GetStoryResponse, error) {
-	return readInsight(ctx, svc, "story", func(s snapshot) (*v1.GetStoryResponse, error) {
+	return readInsight(ctx, svc, "story", req, func(s snapshot) (*v1.GetStoryResponse, error) {
 		days := req.GetForgottenDays()
 		if days == 0 {
 			days = 182
@@ -119,8 +119,8 @@ func (s snapshot) loyal(kind readstats.ItemKind, rows []listeningstory.LoyalItem
 	return out, nil
 }
 
-func (svc *Service) GetOnThisDay(ctx context.Context, _ *v1.GetOnThisDayRequest) (*v1.GetOnThisDayResponse, error) {
-	return readInsight(ctx, svc, "on this day", func(s snapshot) (*v1.GetOnThisDayResponse, error) {
+func (svc *Service) GetOnThisDay(ctx context.Context, req *v1.GetOnThisDayRequest) (*v1.GetOnThisDayResponse, error) {
+	return readInsight(ctx, svc, "on this day", req, func(s snapshot) (*v1.GetOnThisDayResponse, error) {
 		data, err := s.story.OnThisDay(s.ctx, s.opts)
 		if err != nil {
 			return nil, err
