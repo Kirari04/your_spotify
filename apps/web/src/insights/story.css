@@ -1,0 +1,121 @@
+.story-page .story-artist-hero .cover {
+  border-radius: 50%;
+}
+
+.story-page .story-lead .cover {
+  width: 150px;
+  height: 150px;
+}
+
+.story-rule {
+  border-block-start: 1px solid var(--line);
+}
+
+.story-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.story-controls a {
+  padding: 8px 0;
+  border-block-end: 2px solid transparent;
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.story-controls a[aria-current="true"] {
+  border-color: var(--tint);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.story-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.story-list > li + li {
+  border-block-start: 1px solid var(--line);
+}
+
+.story-artwork {
+  display: grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  overflow: hidden;
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.story-artwork-round {
+  border-radius: 50%;
+}
+
+.story-artwork img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.story-muted {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.story-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.story-link {
+  text-decoration: none;
+}
+
+.story-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.story-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) max-content;
+  gap: 12px;
+  align-items: center;
+  min-block-size: 54px;
+  padding-block: 6px;
+}
+
+.story-page .story-columns {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-block-start: 1px solid var(--line);
+}
+
+.story-back {
+  display: inline-block;
+  margin: 12px 28px 0;
+}
+
+@media (max-width: 1020px) {
+  .story-page .story-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .story-page .story-lead .cover {
+    width: 88px;
+    height: 88px;
+  }
+
+  .story-back {
+    margin-inline: 16px;
+  }
+}
