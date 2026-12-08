@@ -1,6 +1,6 @@
 -- +goose Up
 CREATE TABLE users (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     spotify_id TEXT NOT NULL UNIQUE CHECK (spotify_id <> ''),
     display_name TEXT NOT NULL,
     admin BOOLEAN NOT NULL DEFAULT FALSE CHECK (admin IN (0, 1)),
