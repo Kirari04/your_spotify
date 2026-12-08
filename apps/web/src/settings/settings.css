@@ -116,6 +116,69 @@
 .settings-segmented .button[aria-pressed="true"] {
   background: color-mix(in srgb, var(--text) 12%, transparent);
 }
+.settings-panel[aria-busy="true"] .settings-line {
+  opacity: 0.7;
+  cursor: progress;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings-control,
+  .settings-line {
+    transition:
+      border-color var(--motion-fast) ease,
+      opacity var(--motion-standard) ease;
+  }
+}
+
+/* Reserves the width of the longest label so pending text does not resize buttons. */
+.stable-label {
+  display: inline-grid;
+}
+.stable-label > * {
+  grid-area: 1 / 1;
+  text-align: center;
+}
+.stable-label > [aria-hidden="true"] {
+  visibility: hidden;
+}
+
+/* Loading placeholders that match the loaded panels. */
+.settings-skeleton-heading {
+  height: 23px;
+  width: min(60%, 11rem);
+  margin-bottom: 12px;
+}
+.settings-skeleton-note {
+  height: 14px;
+  width: min(100%, 26rem);
+  margin-block: 4px 16px;
+}
+.settings-skeleton-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  min-height: 52px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.settings-skeleton-line:last-child {
+  border-bottom: 0;
+}
+.settings-skeleton-label {
+  height: 14px;
+  width: min(45%, 10rem);
+}
+.settings-skeleton-control {
+  height: 36px;
+  width: min(100%, 16rem);
+  border-radius: var(--radius);
+}
+.settings-skeleton-button {
+  height: 36px;
+  width: 7.5rem;
+  border-radius: var(--radius);
+}
 @media (max-width: 1100px) {
   .settings-panels {
     grid-template-columns: minmax(0, 1fr);

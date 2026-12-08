@@ -2,6 +2,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { computed, ref } from "vue";
 
+import SkeletonBlock from "../components/SkeletonBlock.vue";
 import type { UpdatePreferencesRequest } from "../gen/yourspotify/v1/account_pb";
 import {
   settingsError,
@@ -64,6 +65,19 @@ function changeSelection(
       : { [field]: value },
   );
 }
+const sections = {
+  timezone: ["timezone"],
+  dates: ["dateFormat", "weekStartsOn"],
+  measurement: ["metric"],
+  display: ["statsPeriod", "topItems", "groupHistory"],
+} as const;
+function saving(section: keyof typeof sections) {
+  return (
+    save.isPending.value &&
+    (sections[section] as readonly string[]).includes(changed.value ?? "")
+  );
+}
+const skeletonLines = [1, 2, 1, 3, 0];
 const error = computed(
   () =>
     save.error.value &&
@@ -86,11 +100,27 @@ const invalidPreference = computed(
     </p>
     <button class="button" type="button" @click="refetch()">Try again</button>
   </div>
-  <p v-else-if="isPending" class="settings-panel settings-status" role="status">
-    Loading statistics preferences…
-  </p>
+  <div v-else-if="isPending" class="settings-panels">
+    <div
+      v-for="(lines, panel) in skeletonLines"
+      :key="panel"
+      class="settings-panel"
+      aria-hidden="true">
+      <SkeletonBlock class="settings-skeleton-heading" />
+      <SkeletonBlock v-if="lines < 2" class="settings-skeleton-note" />
+      <div v-for="line in lines" :key="line" class="settings-skeleton-line">
+        <SkeletonBlock class="settings-skeleton-label" />
+        <SkeletonBlock class="settings-skeleton-control" />
+      </div>
+      <SkeletonBlock v-if="!lines" class="settings-skeleton-button" />
+    </div>
+    <p class="sr-only" role="status">Loading statistics preferences…</p>
+  </div>
   <div v-else class="settings-panels">
-    <section class="settings-panel" aria-labelledby="timezone">
+    <section
+      class="settings-panel"
+      aria-labelledby="timezone"
+      :aria-busy="saving('timezone')">
       <h2 id="timezone">Time zone</h2>
       <p class="settings-note">
         Sets the local time used to display listens and calculate date ranges.
@@ -128,7 +158,10 @@ const invalidPreference = computed(
       </p>
     </section>
 
-    <section class="settings-panel" aria-labelledby="dates">
+    <section
+      class="settings-panel"
+      aria-labelledby="dates"
+      :aria-busy="saving('dates')">
       <h2 id="dates">Dates</h2>
       <label class="settings-line">
         Date format
@@ -187,7 +220,10 @@ const invalidPreference = computed(
       </p>
     </section>
 
-    <section class="settings-panel" aria-labelledby="measurement">
+    <section
+      class="settings-panel"
+      aria-labelledby="measurement"
+      :aria-busy="saving('measurement')">
       <h2 id="measurement">Stat measurement</h2>
       <p class="settings-note">
         Rank top tracks, artists, and albums by play count or total listening
@@ -226,7 +262,10 @@ const invalidPreference = computed(
       </p>
     </section>
 
-    <section class="settings-panel" aria-labelledby="statistics-display">
+    <section
+      class="settings-panel"
+      aria-labelledby="statistics-display"
+      :aria-busy="saving('display')">
       <h2 id="statistics-display">Statistics display</h2>
       <label class="settings-line">
         Default statistics period
@@ -267,7 +306,7 @@ const invalidPreference = computed(
       <div class="settings-line">
         <span>Group history by day</span>
         <button
-          class="button"
+          class="button group-switch"
           type="button"
           role="switch"
           aria-label="Group history by day"
@@ -307,3 +346,9 @@ const invalidPreference = computed(
     </section>
   </div>
 </template>
+
+<style scoped>
+.group-switch {
+  min-width: 4rem;
+}
+</style>

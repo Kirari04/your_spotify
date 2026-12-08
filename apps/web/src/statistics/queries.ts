@@ -34,7 +34,9 @@ import {
 import { useAccountPreferences } from "../settings/account";
 import {
   asListeningPeriod,
+  keepSubject,
   periodQuery,
+  subjectKey,
   previousBounds,
   type Catalog,
 } from "./model";
@@ -216,10 +218,14 @@ export function useOverview(
       const [start, end] = previous
         ? context.lastBounds.value
         : context.requestBounds.value;
+      // Changing the period keeps the last figures until the new ones arrive.
+      const subject = [...context.sessionScope.value, "overview", previous];
       return {
         queryKey: [...context.sessionScope.value, "overview", start, end],
         enabled: context.enabled.value && (!previous || start !== undefined),
         staleTime: 0,
+        meta: { subject: subjectKey(subject) },
+        placeholderData: keepSubject(subject),
         queryFn: ({ signal }: { signal: AbortSignal }) =>
           context.request(
             signal,
@@ -242,6 +248,8 @@ function topQuery(
   const metric = context.metric.value;
   return {
     key: [...context.sessionScope.value, start, end, kind, metric, limit],
+    // A new period or metric keeps the same ranking on screen until it loads.
+    subject: [...context.sessionScope.value, kind, limit],
     enabled: context.enabled.value && context.metricReady.value,
     fetch: (signal: AbortSignal, offset?: number) =>
       context.request(
@@ -272,6 +280,8 @@ export function useTop(
         queryKey: [...query.key, "top"],
         enabled: query.enabled,
         staleTime: 0,
+        meta: { subject: subjectKey([...query.subject, "top"]) },
+        placeholderData: keepSubject([...query.subject, "top"]),
         queryFn: ({ signal }: { signal: AbortSignal }) => query.fetch(signal),
       };
     }),
@@ -289,6 +299,8 @@ export function useTopPages(
       return {
         queryKey: [...query.key, "top-pages"],
         enabled: query.enabled,
+        meta: { subject: subjectKey([...query.subject, "top-pages"]) },
+        placeholderData: keepSubject([...query.subject, "top-pages"]),
         initialPageParam: 0,
         getNextPageParam: (last: Awaited<ReturnType<typeof query.fetch>>) =>
           last.nextOffset,

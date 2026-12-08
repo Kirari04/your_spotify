@@ -14,6 +14,7 @@ import RankRows from "./RankRows.vue";
 import { useStatisticsLinks } from "./share";
 import StatsPeriod from "./StatsPeriod.vue";
 import StatsSection from "./StatsSection.vue";
+import StatsSkeleton from "./StatsSkeleton.vue";
 
 const route = useRoute();
 const context = useStatistics("all", RankingMetric.LISTENS, true);
@@ -44,6 +45,8 @@ const trackActions = computed(
   () => playback.enabled.value && trackIds.value.length > 0,
 );
 const title = computed(() => `Top ${category.value.label.toLowerCase()}`);
+// Earlier figures stay on screen while a new period or metric loads.
+const refreshing = computed(() => top.isPlaceholderData.value);
 const tabQuery = computed(() => ({
   ...query.value,
   metric: route.query.metric,
@@ -53,7 +56,10 @@ const tabQuery = computed(() => ({
 <template>
   <div class="stats-page">
     <PageHero
-      :class="{ 'stats-artist-hero': category.detail === 'artist' }"
+      :class="{
+        'stats-artist-hero': category.detail === 'artist',
+        'stats-busy': refreshing,
+      }"
       :title="title"
       :name="lead?.name"
       :cover="lead?.imageUrl"
@@ -85,11 +91,15 @@ const tabQuery = computed(() => ({
         >{{ tab.label }}</RouterLink
       >
     </nav>
-    <StatsSection v-if="!top.isSuccess.value || lead" :title="category.label">
+    <StatsSection
+      v-if="!top.isSuccess.value || lead"
+      :title="category.label"
+      :busy="refreshing">
       <template v-if="trackActions" #controls>
         <button
           type="button"
           class="button"
+          :disabled="refreshing"
           @click="
             playback.run(
               'playlist',
@@ -102,7 +112,7 @@ const tabQuery = computed(() => ({
         </button>
       </template>
       <div
-        v-if="lead"
+        v-if="lead || top.isPending.value"
         class="stats-ranking-head"
         :class="{ 'ranking-with-actions': trackActions }"
         role="group"
@@ -132,6 +142,13 @@ const tabQuery = computed(() => ({
         :pending="top.isPending.value"
         :failed="top.isError.value && !lead"
         @retry="top.refetch()">
+        <template #loading>
+          <StatsSkeleton
+            kind="rows"
+            :count="10"
+            :round="category.detail === 'artist'"
+            full />
+        </template>
         <RankRows
           :query="tabQuery"
           :items="items"
@@ -150,6 +167,13 @@ const tabQuery = computed(() => ({
           </template>
         </RankRows>
       </QueryState>
+      <StatsSkeleton
+        v-if="top.isFetchingNextPage.value"
+        class="top-more"
+        kind="rows"
+        :count="3"
+        :round="category.detail === 'artist'"
+        full />
       <p
         v-if="top.isFetchNextPageError.value"
         class="stats-message"
@@ -161,6 +185,7 @@ const tabQuery = computed(() => ({
         type="button"
         class="button load-more"
         :aria-disabled="top.isFetching.value || !top.hasNextPage.value"
+        :aria-busy="top.isFetchingNextPage.value || undefined"
         @click="
           !top.isFetching.value && top.hasNextPage.value && top.fetchNextPage()
         ">
@@ -183,6 +208,9 @@ const tabQuery = computed(() => ({
 }
 .load-more {
   margin-block-start: 16px;
+}
+.top-more {
+  border-top: 1px solid var(--line);
 }
 .load-more[aria-disabled="true"] {
   cursor: default;

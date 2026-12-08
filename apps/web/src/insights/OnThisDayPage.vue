@@ -6,6 +6,7 @@ import type { ListeningAnniversary } from "../gen/yourspotify/v1/insights_pb";
 import { catalog, formatPlays, itemLocation } from "../statistics/model";
 import QueryState from "../statistics/QueryState.vue";
 import StatsSection from "../statistics/StatsSection.vue";
+import InsightSkeleton from "./InsightSkeleton.vue";
 import StoryArtwork from "./StoryArtwork.vue";
 import { calendarLabel, quantity, topLocation } from "./storyModel";
 import { useOnThisDay, useStorySession } from "./storyQueries";
@@ -62,6 +63,9 @@ function counts(year: ListeningAnniversary) {
         :failed="isError"
         subject="listening anniversaries"
         @retry="refetch()">
+        <template #loading>
+          <InsightSkeleton kind="anniversaries" :count="4" />
+        </template>
         <ol v-if="anniversaries.length" class="story-list anniversaries">
           <li
             v-for="year in anniversaries"

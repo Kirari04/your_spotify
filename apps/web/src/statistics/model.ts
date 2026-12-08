@@ -261,3 +261,24 @@ export function collaboratorIds(query: unknown, self?: string) {
     ),
   ];
 }
+
+/**
+ * Builds a `placeholderData` function that keeps the previous answer only
+ * while the query still describes the same subject. Queries tag their
+ * subject (viewer, share, item, ranking kind…) in `meta.subject`, so a new
+ * period or metric keeps the old figures on screen, but another item, user or
+ * share never shows the previous one's data.
+ */
+export function keepSubject(subject: readonly unknown[]) {
+  const key = subjectKey(subject);
+  return <T>(
+    previous: T | undefined,
+    query?: { meta?: Record<string, unknown> },
+  ) => (query?.meta?.subject === key ? previous : undefined);
+}
+
+export function subjectKey(subject: readonly unknown[]) {
+  return JSON.stringify(subject, (_, value: unknown) =>
+    typeof value === "bigint" ? value.toString() : value,
+  );
+}

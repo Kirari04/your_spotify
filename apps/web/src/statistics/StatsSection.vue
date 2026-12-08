@@ -4,7 +4,13 @@ import { useId } from "vue";
 import "./styles.css";
 import type { RouteLocationRaw } from "vue-router";
 
-defineProps<{ title: string; link?: RouteLocationRaw; linkLabel?: string }>();
+defineProps<{
+  title: string;
+  link?: RouteLocationRaw;
+  linkLabel?: string;
+  /** Showing earlier figures while newer ones load. */
+  busy?: boolean;
+}>();
 const id = useId();
 </script>
 
@@ -17,6 +23,8 @@ const id = useId();
       </RouterLink>
       <slot name="controls" />
     </header>
-    <slot />
+    <div class="stats-busy" :aria-busy="busy || undefined">
+      <slot />
+    </div>
   </section>
 </template>

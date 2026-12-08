@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { mdiClose, mdiMagnify, mdiMusicNote } from "@mdi/js";
+import {
+  mdiAlertCircleOutline,
+  mdiClose,
+  mdiMagnify,
+  mdiMusicNote,
+} from "@mdi/js";
 import {
   DialogClose,
   DialogContent,
@@ -11,6 +16,7 @@ import {
 import { computed, onUnmounted, ref, watch } from "vue";
 
 import Icon from "../components/Icon.vue";
+import SkeletonBlock from "../components/SkeletonBlock.vue";
 import type { CatalogEntry } from "../gen/yourspotify/v1/catalog_pb";
 import { useCatalogSearch, validSearch } from "./catalog";
 
@@ -68,6 +74,12 @@ const groups = computed(() => {
 const count = computed(() =>
   groups.value.reduce((sum, group) => sum + group.items.length, 0),
 );
+const state = computed(() => {
+  if (!queryValid.value) return "idle";
+  if (searching.value) return "searching";
+  if (isError.value) return "error";
+  return count.value ? "results" : "empty";
+});
 const status = computed(() => {
   if (!queryValid.value) return "Enter 3 to 64 characters to search.";
   if (searching.value) return "Searching…";
@@ -138,7 +150,7 @@ function choose(item: CatalogEntry) {
         <DialogTitle class="catalog-sr-only">{{
           artistsOnly ? "Search artists" : "Search catalog"
         }}</DialogTitle>
-        <div class="catalog-field">
+        <div class="catalog-field" :class="{ busy: state === 'searching' }">
           <Icon :path="mdiMagnify" :size="21" />
           <input
             ref="input"
@@ -157,9 +169,12 @@ function choose(item: CatalogEntry) {
                 ? 'Search for an artist…'
                 : 'Search tracks, artists, and albums…'
             " />
-          <span v-if="count" class="catalog-count" aria-hidden="true">{{
-            status
-          }}</span>
+          <span
+            class="catalog-count num"
+            :class="{ visible: state === 'results' }"
+            aria-hidden="true"
+            >{{ state === "results" ? status : "" }}</span
+          >
           <DialogClose as-child>
             <button
               type="button"
@@ -169,14 +184,56 @@ function choose(item: CatalogEntry) {
             </button>
           </DialogClose>
         </div>
-        <div ref="results" class="catalog-results">
-          <p
-            :class="count ? 'catalog-sr-only' : 'catalog-status'"
-            role="status">
-            {{ status }}
-          </p>
+        <div
+          ref="results"
+          class="catalog-results"
+          :aria-busy="state === 'searching'">
+          <p class="catalog-sr-only" role="status">{{ status }}</p>
+          <div
+            v-if="state === 'searching'"
+            class="catalog-skeleton"
+            aria-hidden="true">
+            <span v-for="row in 5" :key="row" class="catalog-skeleton-row">
+              <SkeletonBlock
+                class="catalog-skeleton-image"
+                :class="{ 'catalog-artist-image': artistsOnly }" />
+              <span class="catalog-skeleton-text">
+                <SkeletonBlock
+                  class="catalog-skeleton-line"
+                  :style="{ width: `${72 - ((row * 17) % 36)}%` }" />
+                <SkeletonBlock class="catalog-skeleton-line small" />
+              </span>
+            </span>
+          </div>
+          <div
+            v-else-if="state !== 'results'"
+            class="catalog-empty"
+            :class="{ error: state === 'error' }"
+            aria-hidden="true">
+            <Icon
+              :path="state === 'error' ? mdiAlertCircleOutline : mdiMagnify"
+              :size="28" />
+            <p>
+              <strong>{{
+                state === "error"
+                  ? "Search is unavailable"
+                  : state === "empty"
+                    ? "No matches"
+                    : artistsOnly
+                      ? "Find an artist"
+                      : "Search your catalog"
+              }}</strong>
+              <span>{{
+                state === "error"
+                  ? "Could not load search results."
+                  : state === "empty"
+                    ? `Nothing matched “${query}”. Check the spelling or try another name.`
+                    : "Enter 3 to 64 characters to search."
+              }}</span>
+            </p>
+          </div>
           <button
-            v-if="isError && queryValid && !searching"
+            v-if="state === 'error'"
             type="button"
             class="button catalog-retry"
             @click="refetch()">
@@ -184,7 +241,7 @@ function choose(item: CatalogEntry) {
           </button>
           <template v-for="group in groups" :key="group.kind">
             <section v-if="group.items.length" class="catalog-group">
-              <h3>{{ group.label }}</h3>
+              <h3 class="label">{{ group.label }}</h3>
               <component
                 :is="artistsOnly ? 'button' : 'RouterLink'"
                 v-for="item in group.items"
@@ -229,15 +286,17 @@ function choose(item: CatalogEntry) {
   background: rgb(0 0 0 / 45%);
 }
 .catalog-dialog {
+  --catalog-top: clamp(16px, 18dvh, 180px);
   position: fixed;
-  top: clamp(16px, 20dvh, 200px);
+  top: var(--catalog-top);
   left: 50%;
   z-index: 41;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   width: min(600px, calc(100% - 24px));
-  max-height: min(460px, calc(100dvh - clamp(16px, 20dvh, 200px) - 16px));
+  /* A fixed height keeps the field in place while results arrive. */
+  height: min(460px, calc(100dvh - var(--catalog-top) - 16px));
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -245,14 +304,67 @@ function choose(item: CatalogEntry) {
   color: var(--text);
   box-shadow: 0 14px 40px rgb(0 0 0 / 40%);
 }
+.catalog-backdrop[data-state="open"] {
+  animation: catalog-fade 160ms ease-out;
+}
+.catalog-backdrop[data-state="closed"] {
+  animation: catalog-fade 120ms ease-in reverse;
+}
+.catalog-dialog[data-state="open"] {
+  animation: catalog-enter 180ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.catalog-dialog[data-state="closed"] {
+  animation: catalog-enter 120ms ease-in reverse;
+}
+@keyframes catalog-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes catalog-enter {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-6px) scale(0.98);
+  }
+}
 .catalog-field {
+  position: relative;
   display: flex;
   align-items: center;
   flex: none;
   gap: 8px;
-  padding: 4px 10px 4px 16px;
+  min-height: 52px;
+  padding: 4px 8px 4px 16px;
   border-bottom: 1px solid var(--line);
   color: var(--muted);
+}
+.catalog-field::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--tint, var(--text)) 50%,
+    transparent
+  );
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.catalog-field.busy::after {
+  opacity: 1;
+  animation: catalog-progress 1.1s ease-in-out infinite;
+}
+@keyframes catalog-progress {
+  from {
+    background-position: -60% 0;
+  }
+  to {
+    background-position: 160% 0;
+  }
 }
 .catalog-field input {
   flex: 1;
@@ -269,26 +381,41 @@ function choose(item: CatalogEntry) {
   color: var(--muted);
 }
 .catalog-count {
+  font-size: 12px;
   white-space: nowrap;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.catalog-count.visible {
+  opacity: 1;
 }
 .catalog-close {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-s);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease;
 }
 .catalog-close:hover {
   color: var(--text);
   background: var(--line);
 }
 .catalog-results {
-  padding: 0 8px;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 8px 4px;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -296,15 +423,16 @@ function choose(item: CatalogEntry) {
   padding-bottom: 8px;
 }
 .catalog-group h3 {
-  margin: 11px 8px 4px;
-  color: var(--muted);
-  font-size: 13px;
+  margin: 12px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
 }
 .catalog-row {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
+  min-height: 50px;
   padding: 6px 8px;
   border: 0;
   border-radius: var(--radius-s);
@@ -314,15 +442,20 @@ function choose(item: CatalogEntry) {
   text-align: left;
   text-decoration: none;
   cursor: pointer;
+  transition: background-color 100ms ease;
 }
 .catalog-row:hover,
 .catalog-row:focus-visible {
   background: color-mix(in srgb, var(--text) 9%, transparent);
 }
+.catalog-row:active {
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
 .catalog-row:focus-visible {
   outline-offset: -2px;
 }
-.catalog-image {
+.catalog-image,
+.catalog-skeleton-image {
   display: grid;
   flex: none;
   place-items: center;
@@ -332,6 +465,9 @@ function choose(item: CatalogEntry) {
   border-radius: var(--radius-s);
   background: var(--line);
   color: var(--muted);
+}
+.catalog-skeleton-image {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
 }
 .catalog-artist-image {
   border-radius: 50%;
@@ -350,15 +486,66 @@ function choose(item: CatalogEntry) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.catalog-label small,
-.catalog-status {
-  color: var(--muted);
+.catalog-label strong {
+  font-weight: 600;
 }
-.catalog-status {
-  margin: 12px 8px;
+.catalog-label small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.catalog-skeleton {
+  display: grid;
+  padding-top: 36px;
+}
+.catalog-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 6px 8px;
+}
+.catalog-skeleton-text {
+  display: grid;
+  flex: 1;
+  gap: 7px;
+}
+.catalog-skeleton-line {
+  height: 11px;
+}
+.catalog-skeleton-line.small {
+  width: 32%;
+  height: 9px;
+}
+.catalog-empty {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px 16px 8px;
+  color: var(--muted);
+  text-align: center;
+}
+.catalog-empty p {
+  display: grid;
+  gap: 4px;
+  max-width: 34ch;
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.catalog-empty strong {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.catalog-empty.error :deep(svg) {
+  color: var(--down);
 }
 .catalog-retry {
-  margin: 0 8px 12px;
+  align-self: center;
+  min-height: 40px;
+  margin: 4px 8px 28px;
 }
 .catalog-sr-only {
   position: absolute;
@@ -370,14 +557,29 @@ function choose(item: CatalogEntry) {
 }
 @media (max-width: 560px) {
   .catalog-dialog {
-    top: max(12px, env(safe-area-inset-top));
-    max-height: calc(
-      100dvh - max(12px, env(safe-area-inset-top)) -
-        max(12px, env(safe-area-inset-bottom))
+    --catalog-top: max(12px, env(safe-area-inset-top));
+    height: calc(
+      100dvh - var(--catalog-top) - max(12px, env(safe-area-inset-bottom))
     );
   }
   .catalog-count {
     display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .catalog-backdrop[data-state],
+  .catalog-dialog[data-state] {
+    animation: none;
+  }
+  .catalog-field.busy::after {
+    animation: none;
+    background: var(--tint, var(--text));
+    opacity: 0.5;
+  }
+  .catalog-count,
+  .catalog-close,
+  .catalog-row {
+    transition: none;
   }
 }
 </style>

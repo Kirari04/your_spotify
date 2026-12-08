@@ -5,14 +5,22 @@ import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import PageHero from "../components/PageHero.vue";
+import SkeletonBlock from "../components/SkeletonBlock.vue";
 import { RankingMetric } from "../gen/yourspotify/v1/statistics_pb";
-import { asListeningPeriod, catalog, collaboratorIds } from "./model";
+import {
+  asListeningPeriod,
+  catalog,
+  collaboratorIds,
+  keepSubject,
+  subjectKey,
+} from "./model";
 import { statisticsClient, statisticsRequest, useStatistics } from "./queries";
 import QueryState from "./QueryState.vue";
 import RankRows from "./RankRows.vue";
 import { useStatisticsLinks } from "./share";
 import StatsPeriod from "./StatsPeriod.vue";
 import StatsSection from "./StatsSection.vue";
+import StatsSkeleton from "./StatsSkeleton.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -68,6 +76,14 @@ const rankings = useQuery(
     const userIds = [user.value?.id ?? "", ...ids.value];
     const catalogKind = kind.value.kind;
     const minimumMode = minimum.value;
+    // Only a new period keeps the current comparison on screen.
+    const subject = [
+      ...context.sessionScope.value,
+      "affinity",
+      catalogKind,
+      minimumMode,
+      userIds,
+    ];
     return {
       queryKey: [
         ...context.sessionScope.value,
@@ -80,6 +96,8 @@ const rankings = useQuery(
       ],
       enabled:
         Boolean(user.value) && showingResults.value && ids.value.length > 0,
+      meta: { subject: subjectKey(subject) },
+      placeholderData: keepSubject(subject),
       staleTime: 0,
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         statisticsRequest(
@@ -138,7 +156,10 @@ function compare() {
       title="Affinity"
       :name="lead?.name"
       :cover="lead?.imageUrl"
-      :class="{ 'stats-artist-hero': kind.detail === 'artist' }"
+      :class="{
+        'stats-artist-hero': kind.detail === 'artist',
+        'stats-busy': rankings.isPlaceholderData.value,
+      }"
       :loading="showingResults && ids.length > 0 && rankings.isPending.value"
       :empty="
         showingResults ? undefined : 'Compare your listening with other people.'
@@ -171,6 +192,15 @@ function compare() {
                 : 'No other listeners are available to compare.'
             "
             @retry="collaborators.refetch()">
+            <template #loading>
+              <div class="affinity-people">
+                <SkeletonBlock
+                  v-for="width in [96, 72, 112]"
+                  :key="width"
+                  class="affinity-person-skeleton"
+                  :style="{ inlineSize: `${width}px` }" />
+              </div>
+            </template>
             <div
               class="affinity-people"
               role="group"
@@ -226,7 +256,8 @@ function compare() {
     <StatsSection
       v-if="showingResults"
       :title="`Shared ${kind.label.toLowerCase()}`"
-      class="affinity-results">
+      class="affinity-results"
+      :busy="rankings.isPlaceholderData.value">
       <QueryState
         subject="shared rankings"
         :pending="ids.length > 0 && rankings.isPending.value"
@@ -240,6 +271,13 @@ function compare() {
               : 'Pick at least one other person to compare.'
         "
         @retry="rankings.refetch()">
+        <template #loading>
+          <StatsSkeleton
+            kind="rows"
+            :count="10"
+            :round="kind.detail === 'artist'"
+            affinity />
+        </template>
         <RankRows
           :query="query"
           :items="rankings.data.value?.items ?? []"
@@ -290,6 +328,10 @@ function compare() {
   display: flex;
   gap: 8px;
   align-items: center;
+}
+
+.affinity-person-skeleton {
+  block-size: 1lh;
 }
 
 .affinity-options button:disabled {

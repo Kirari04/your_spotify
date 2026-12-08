@@ -15,6 +15,7 @@ import {
 import type { useStatistics } from "./queries";
 import { useStatisticsLinks } from "./share";
 import StatsSection from "./StatsSection.vue";
+import StatsSkeleton from "./StatsSkeleton.vue";
 
 const props = defineProps<{
   id: string;
@@ -110,12 +111,15 @@ const dates = computed(
         </time>
       </li>
     </ul>
-    <p
-      v-if="expanded && history.isPending.value"
-      class="stats-message"
+    <div
+      v-if="
+        expanded &&
+        (history.isPending.value || history.isFetchingNextPage.value)
+      "
       role="status">
-      Loading listening history…
-    </p>
+      <span class="stats-sr-only">Loading listening history…</span>
+      <StatsSkeleton kind="list" :count="history.isPending.value ? 6 : 3" />
+    </div>
     <template v-else-if="expanded && history.isError.value">
       <p class="stats-message" role="alert">
         Could not load listening history.

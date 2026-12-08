@@ -8,6 +8,8 @@ import PlaylistAction from "../playback/PlaylistAction.vue";
 import { catalog, itemLocation } from "../statistics/model";
 import QueryState from "../statistics/QueryState.vue";
 import InsightSection from "./InsightSection.vue";
+import InsightSkeleton from "./InsightSkeleton.vue";
+import InsightSkeletonSection from "./InsightSkeletonSection.vue";
 import StoryEras from "./StoryEras.vue";
 import StoryFavorites from "./StoryFavorites.vue";
 import {
@@ -103,6 +105,9 @@ const longest = computed(() =>
     ).map(({ weeks }) => weeks),
   ),
 );
+// Never build a playlist from an answer that is about to be replaced.
+const skeletonCount = (rows: unknown[], limit: number) =>
+  Math.min(limit, Math.max(rows.length, 3));
 const noForgotten = computed(
   () =>
     `Nothing you played 10 times or more has been quiet for ${quiet.value.label}.`,
@@ -162,14 +167,57 @@ function yearLink(year: number) {
         </template>
       </template>
     </PageHero>
-    <div v-if="isPending || isError" class="story-state">
-      <QueryState
-        :pending="isPending"
-        :failed="isError"
-        subject="your story"
-        @retry="refetch()" />
+    <div v-if="isError" class="story-state">
+      <QueryState failed subject="your story" @retry="refetch()" />
     </div>
-    <template v-else>
+    <QueryState v-else-if="isPending" pending subject="your story">
+      <template #loading>
+        <div class="insight-skeleton story-skeleton">
+          <template v-if="!view">
+            <InsightSkeletonSection title="Eras" class="story-rule">
+              <InsightSkeleton kind="note" full />
+              <InsightSkeleton kind="eras" />
+            </InsightSkeletonSection>
+            <InsightSkeletonSection
+              title="Forgotten favorites"
+              :controls="1"
+              class="story-rule">
+              <InsightSkeleton kind="note" full />
+            </InsightSkeletonSection>
+            <div class="stats-columns story-columns">
+              <InsightSkeletonSection
+                v-for="group in groups"
+                :key="group.title"
+                :title="group.title"
+                :controls="1">
+                <InsightSkeleton
+                  kind="story"
+                  :count="previewLimit"
+                  :round="group.catalog === artists" />
+              </InsightSkeletonSection>
+            </div>
+            <InsightSkeletonSection
+              title="Your hooks over the years"
+              :controls="1"
+              class="story-rule">
+              <InsightSkeleton kind="note" full />
+              <InsightSkeleton kind="phases" :count="3" />
+            </InsightSkeletonSection>
+          </template>
+          <InsightSkeletonSection
+            v-else
+            :title="view === 'hooks' ? 'Strongest phases' : category.label"
+            :controls="1"
+            class="story-rule">
+            <InsightSkeleton
+              :kind="view === 'hooks' ? 'phases' : 'story'"
+              :count="previewLimit"
+              :round="view !== 'hooks' && category === artists" />
+          </InsightSkeletonSection>
+        </div>
+      </template>
+    </QueryState>
+    <div v-else class="story-body">
       <StoryEras v-if="!view && data" :story="data" :locale="locale" />
       <InsightSection
         v-if="!view || view === 'forgotten'"
@@ -196,13 +244,11 @@ function yearLink(year: number) {
           Your most played songs and artists that you have not played for
           {{ quiet.label }}.
         </p>
-        <QueryState
-          :pending="isPlaceholderData"
-          subject="forgotten favorites" />
+        <p class="stats-sr-only" role="status">
+          {{ isPlaceholderData ? "Loading forgotten favorites…" : "" }}
+        </p>
       </InsightSection>
-      <div
-        v-if="!view && !isPlaceholderData"
-        class="stats-columns story-columns">
+      <div v-if="!view" class="stats-columns story-columns">
         <InsightSection
           v-for="group in groups"
           :key="group.title"
@@ -216,6 +262,7 @@ function yearLink(year: number) {
           <template v-if="group.catalog === songs" #controls>
             <PlaylistAction
               :user="user"
+              :pending="isPlaceholderData"
               :track-ids="
                 group.forgotten
                   .slice(0, previewLimit)
@@ -223,8 +270,13 @@ function yearLink(year: number) {
               "
               label="Create playlist from forgotten songs" />
           </template>
+          <InsightSkeleton
+            v-if="isPlaceholderData"
+            kind="story"
+            :count="skeletonCount(group.forgotten, previewLimit)"
+            :round="group.catalog === artists" />
           <StoryFavorites
-            v-if="group.forgotten.length"
+            v-else-if="group.forgotten.length"
             :items="group.forgotten.slice(0, previewLimit)"
             :catalog="group.catalog"
             :locale="locale"
@@ -238,9 +290,10 @@ function yearLink(year: number) {
         class="story-rule"
         :link="!view && data?.hooks.length ? storyLocation('hooks') : undefined"
         link-label="See all hooks">
-        <template v-if="view === 'hooks' && !isPlaceholderData" #controls>
+        <template v-if="view === 'hooks'" #controls>
           <PlaylistAction
             :user="user"
+            :pending="isPlaceholderData"
             :track-ids="(data?.hooks ?? []).map(({ item }) => item?.id ?? '')"
             label="Create playlist from your hooks" />
         </template>
@@ -273,6 +326,11 @@ function yearLink(year: number) {
           :empty="!data?.hooks.length"
           subject="hooks"
           empty-text="No song has hooked you yet.">
+          <template #loading>
+            <InsightSkeleton
+              kind="phases"
+              :count="skeletonCount(data?.hooks ?? [], fullLimit)" />
+          </template>
           <StoryPhaseRows
             :phases="data?.hooks ?? []"
             :longest="longest"
@@ -302,6 +360,7 @@ function yearLink(year: number) {
           <template v-if="group.catalog === songs" #controls>
             <PlaylistAction
               :user="user"
+              :pending="isPlaceholderData"
               :track-ids="
                 group.loyal
                   .slice(0, previewLimit)
@@ -326,7 +385,8 @@ function yearLink(year: number) {
         class="story-rule">
         <template #controls>
           <PlaylistAction
-            v-if="category === songs && !isPlaceholderData"
+            v-if="category === songs"
+            :pending="isPlaceholderData"
             :user="user"
             :track-ids="
               (view === 'forgotten'
@@ -350,12 +410,19 @@ function yearLink(year: number) {
           </nav>
         </template>
         <QueryState
-          :pending="view === 'loyal' && isPlaceholderData"
-          :empty="!isPlaceholderData && !favorites[view].length"
-          subject="loyal favorites"
+          :pending="isPlaceholderData"
+          :empty="!favorites[view].length"
+          :subject="
+            view === 'forgotten' ? 'forgotten favorites' : 'loyal favorites'
+          "
           :empty-text="view === 'forgotten' ? noForgotten : 'No listens yet.'">
+          <template #loading>
+            <InsightSkeleton
+              kind="story"
+              :count="skeletonCount(favorites[view], fullLimit)"
+              :round="category === artists" />
+          </template>
           <StoryFavorites
-            v-if="!isPlaceholderData"
             :items="favorites[view]"
             :catalog="category"
             :locale="locale"
@@ -364,7 +431,7 @@ function yearLink(year: number) {
             :last-month="data?.lastMonth" />
         </QueryState>
       </InsightSection>
-    </template>
+    </div>
   </div>
 </template>
 
@@ -382,6 +449,17 @@ function yearLink(year: number) {
 }
 .story-state {
   margin-inline: 28px;
+}
+.story-skeleton > .stats-section {
+  border-block-end: 0;
+}
+.story-body {
+  animation: insight-fade 0.24s ease backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .story-body {
+    animation: none;
+  }
 }
 @media (max-width: 600px) {
   .story-year {

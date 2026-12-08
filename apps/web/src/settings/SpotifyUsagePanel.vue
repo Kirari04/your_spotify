@@ -2,6 +2,7 @@
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { computed, ref, watch } from "vue";
 
+import SkeletonBlock from "../components/SkeletonBlock.vue";
 import type {
   SpotifyUsageBucket,
   SpotifyUsageWindow,
@@ -105,9 +106,21 @@ const budgetPercent = computed(() => {
 </script>
 
 <template>
-  <div v-if="query.isPending.value" class="settings-panel">
-    <p class="settings-status" role="status">Loading Spotify API usage…</p>
-  </div>
+  <template v-if="query.isPending.value">
+    <div class="settings-panel usage-verdict">
+      <p class="sr-only" role="status">Loading Spotify API usage…</p>
+      <div aria-hidden="true">
+        <SkeletonBlock class="settings-skeleton-heading" />
+        <SkeletonBlock class="settings-skeleton-note usage-skeleton-note" />
+      </div>
+    </div>
+    <div class="stats-strip" aria-hidden="true">
+      <div v-for="cell in 4" :key="cell">
+        <SkeletonBlock class="usage-skeleton-label" />
+        <SkeletonBlock class="usage-skeleton-value" />
+      </div>
+    </div>
+  </template>
   <div v-if="query.isError.value" class="settings-panel">
     <p class="settings-error" role="alert">
       {{
@@ -188,6 +201,23 @@ const budgetPercent = computed(() => {
   </template>
   <slot />
   <div class="settings-panels">
+    <template v-if="query.isPending.value">
+      <div class="settings-panel" aria-hidden="true">
+        <div class="chart-head">
+          <SkeletonBlock class="settings-skeleton-heading" />
+          <SkeletonBlock class="usage-skeleton-range" />
+        </div>
+        <SkeletonBlock class="usage-skeleton-chart" />
+      </div>
+      <div class="settings-panel" aria-hidden="true">
+        <SkeletonBlock class="settings-skeleton-heading" />
+        <SkeletonBlock class="settings-skeleton-note" />
+        <div v-for="row in 3" :key="row" class="source-row">
+          <SkeletonBlock class="settings-skeleton-label" />
+          <SkeletonBlock class="usage-skeleton-bar" />
+        </div>
+      </div>
+    </template>
     <template v-if="usage">
       <section class="settings-panel" aria-labelledby="usage-requests">
         <div class="chart-head">
@@ -338,6 +368,35 @@ const budgetPercent = computed(() => {
 }
 .usage-verdict p {
   margin-bottom: 0;
+}
+.usage-skeleton-note {
+  margin-bottom: 0;
+}
+.usage-skeleton-label {
+  width: 7rem;
+  max-width: 100%;
+  height: 12px;
+  margin-block: 2px;
+}
+.usage-skeleton-value {
+  width: 4rem;
+  height: 24px;
+  margin-top: 6px;
+}
+.usage-skeleton-range {
+  width: min(100%, 15rem);
+  height: 38px;
+  border-radius: var(--radius);
+}
+.usage-skeleton-chart {
+  height: 155px;
+  margin-top: 20px;
+  border-radius: var(--radius-s) var(--radius-s) 0 0;
+}
+.usage-skeleton-bar {
+  height: 7px;
+  margin-block: 8px 8px;
+  border-radius: 999px;
 }
 .budget-numbers,
 .source-row div,

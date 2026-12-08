@@ -2,6 +2,7 @@
 import { SwitchRoot, SwitchThumb } from "reka-ui";
 import { computed, ref } from "vue";
 
+import SkeletonBlock from "../components/SkeletonBlock.vue";
 import type { ListedUser } from "../gen/yourspotify/v1/account_pb";
 import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import {
@@ -114,7 +115,8 @@ async function apply() {
         v-for="flag in flags"
         :key="flag.key"
         class="settings-panel"
-        :aria-labelledby="flag.key">
+        :aria-labelledby="flag.key"
+        :aria-busy="save.isPending.value && changed === flag.key">
         <h2 :id="flag.key">{{ flag.heading }}</h2>
         <p class="settings-note">{{ flag.note }}</p>
         <div class="settings-line">
@@ -147,25 +149,50 @@ async function apply() {
         </p>
       </section>
     </template>
+    <template v-else-if="settings.isPending.value">
+      <div
+        v-for="flag in flags"
+        :key="flag.key"
+        class="settings-panel"
+        aria-hidden="true">
+        <SkeletonBlock class="settings-skeleton-heading" />
+        <SkeletonBlock class="settings-skeleton-note" />
+        <div class="settings-skeleton-line">
+          <SkeletonBlock class="settings-skeleton-label" />
+          <SkeletonBlock class="admin-skeleton-switch" />
+        </div>
+      </div>
+      <p class="sr-only" role="status">Loading instance settings…</p>
+    </template>
     <div v-else class="settings-panel settings-wide">
-      <p v-if="settings.isPending.value" class="settings-status" role="status">
-        Loading instance settings…
+      <p class="settings-error" role="alert">
+        Could not load instance settings.
       </p>
-      <template v-else>
-        <p class="settings-error" role="alert">
-          Could not load instance settings.
-        </p>
-        <button type="button" class="button" @click="settings.refetch()">
-          Try again
-        </button>
-      </template>
+      <button type="button" class="button" @click="settings.refetch()">
+        Try again
+      </button>
     </div>
 
     <section class="settings-panel settings-wide" aria-labelledby="accounts">
       <h2 id="accounts" ref="accountHeading" tabindex="-1">Manage accounts</h2>
-      <p v-if="users.isPending.value" class="settings-status" role="status">
-        Loading accounts…
-      </p>
+      <template v-if="users.isPending.value">
+        <p class="sr-only" role="status">Loading accounts…</p>
+        <div aria-hidden="true">
+          <div
+            v-for="row in 3"
+            :key="row"
+            class="settings-skeleton-line account-skeleton">
+            <span>
+              <SkeletonBlock class="account-skeleton-name" />
+              <SkeletonBlock class="account-skeleton-status" />
+            </span>
+            <span class="settings-actions">
+              <SkeletonBlock class="settings-skeleton-button" />
+              <SkeletonBlock class="settings-skeleton-button" />
+            </span>
+          </div>
+        </div>
+      </template>
       <template v-else-if="!users.data.value">
         <p class="settings-error" role="alert">Could not load accounts.</p>
         <button type="button" class="button" @click="users.refetch()">
@@ -275,5 +302,31 @@ async function apply() {
 .settings-switch-thumb[data-state="checked"] {
   transform: translateX(16px);
   background: var(--up);
+}
+.admin-skeleton-switch {
+  width: 40px;
+  height: 24px;
+  border-radius: 12px;
+}
+.account-skeleton {
+  min-height: 61px;
+}
+.account-skeleton-name {
+  width: 9rem;
+  height: 15px;
+}
+.account-skeleton-status {
+  width: 6rem;
+  height: 12px;
+  margin-top: 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings-switch,
+  .settings-switch-thumb {
+    transition:
+      transform var(--motion-standard) var(--ease-out),
+      background-color var(--motion-fast) ease,
+      border-color var(--motion-fast) ease;
+  }
 }
 </style>

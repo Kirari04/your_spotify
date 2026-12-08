@@ -58,7 +58,10 @@ async function restoreFocus(event: Event) {
             :class="destructive ? 'settings-danger' : 'primary'"
             :aria-disabled="pending"
             @click="!pending && $emit('confirm')">
-            {{ pending ? "Saving…" : label }}
+            <span class="stable-label">
+              <span :aria-hidden="pending">{{ label }}</span>
+              <span :aria-hidden="!pending">Saving…</span>
+            </span>
           </button>
         </div>
       </DialogContent>
@@ -87,6 +90,25 @@ async function restoreFocus(event: Event) {
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: 0 14px 40px rgb(0 0 0 / 40%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .confirm-backdrop {
+    animation: confirm-fade var(--motion-standard) ease-out;
+  }
+  .confirm-panel {
+    animation: confirm-rise var(--motion-standard) var(--ease-out);
+  }
+}
+@keyframes confirm-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes confirm-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 6px));
+  }
 }
 .confirm-panel h2 {
   font-size: 20px;

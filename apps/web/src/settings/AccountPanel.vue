@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
+import SkeletonBlock from "../components/SkeletonBlock.vue";
 import { ManageShareLinkRequest_Action as ShareAction } from "../gen/yourspotify/v1/account_pb";
 import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import { rememberReturn } from "../router";
@@ -134,9 +135,30 @@ function prompt(action: ShareAction, event: MouseEvent) {
     </p>
     <button class="button" type="button" @click="refetch()">Try again</button>
   </div>
-  <p v-else-if="isPending" class="settings-panel settings-status" role="status">
-    Loading account settings…
-  </p>
+  <div v-else-if="isPending" class="settings-panels">
+    <div
+      v-for="panel in 4"
+      :key="panel"
+      class="settings-panel"
+      aria-hidden="true">
+      <SkeletonBlock class="settings-skeleton-heading" />
+      <SkeletonBlock v-if="panel > 2" class="settings-skeleton-note" />
+      <div v-if="panel !== 3" class="settings-skeleton-line">
+        <SkeletonBlock class="settings-skeleton-label" />
+        <SkeletonBlock
+          :class="
+            panel === 2
+              ? 'settings-skeleton-control'
+              : 'settings-skeleton-label'
+          " />
+      </div>
+      <SkeletonBlock
+        :class="
+          panel === 1 ? 'account-skeleton-field' : 'settings-skeleton-button'
+        " />
+    </div>
+    <p class="sr-only" role="status">Loading account settings…</p>
+  </div>
   <div v-else class="settings-panels">
     <section class="settings-panel" aria-labelledby="account-details">
       <h2 id="account-details">Account details</h2>
@@ -167,7 +189,10 @@ function prompt(action: ShareAction, event: MouseEvent) {
           class="button primary"
           type="submit"
           :aria-disabled="!canSaveName">
-          {{ rename.isPending.value ? "Saving…" : "Save name" }}
+          <span class="stable-label">
+            <span :aria-hidden="rename.isPending.value">Save name</span>
+            <span :aria-hidden="!rename.isPending.value">Saving…</span>
+          </span>
         </button>
       </form>
       <p v-if="invalidName" id="display-name-hint" class="settings-status">
@@ -278,7 +303,10 @@ function prompt(action: ShareAction, event: MouseEvent) {
           type="button"
           :disabled="share.isPending.value"
           @click="updateLink(ShareAction.ROTATE)">
-          {{ share.isPending.value ? "Creating…" : "Create share link" }}
+          <span class="stable-label">
+            <span :aria-hidden="share.isPending.value">Create share link</span>
+            <span :aria-hidden="!share.isPending.value">Creating…</span>
+          </span>
         </button>
       </div>
       <p
@@ -340,5 +368,11 @@ function prompt(action: ShareAction, event: MouseEvent) {
 <style scoped>
 .share-actions {
   margin-top: 12px;
+}
+.account-skeleton-field {
+  height: 36px;
+  width: 100%;
+  margin-top: 34px;
+  border-radius: var(--radius);
 }
 </style>

@@ -10,7 +10,9 @@ import {
   collaboratorIds,
   formatSpokenDuration,
   hourlyPoints,
+  keepSubject,
   previousBounds,
+  subjectKey,
   timeline,
   timelineScale,
 } from "./model";
@@ -126,5 +128,32 @@ describe("listening statistics", () => {
     expect(
       collaboratorIds("friend, ,self, friend, other", "self"),
     ).toStrictEqual(["friend", "other"]);
+  });
+});
+
+describe("keepSubject", () => {
+  const data = { items: [1, 2] };
+
+  it("keeps data from a query about the same subject", () => {
+    const keep = keepSubject(["user", "UTC", "artist"]);
+    expect(
+      keep(data, { meta: { subject: subjectKey(["user", "UTC", "artist"]) } }),
+    ).toStrictEqual(data);
+  });
+
+  it("drops data from another subject or an untagged query", () => {
+    const keep = keepSubject(["user", "UTC", "artist"]);
+    expect(
+      keep(data, { meta: { subject: subjectKey(["other", "UTC", "artist"]) } }),
+    ).toBeUndefined();
+    expect(
+      keep(data, { meta: { subject: subjectKey(["user", "UTC", "song"]) } }),
+    ).toBeUndefined();
+    expect(keep(data, {})).toBeUndefined();
+    expect(keep(data, undefined)).toBeUndefined();
+  });
+
+  it("encodes bigint parts", () => {
+    expect(subjectKey(["a", 3n])).toBe('["a","3"]');
   });
 });

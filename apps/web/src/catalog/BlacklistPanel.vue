@@ -3,6 +3,7 @@ import { mdiClose, mdiMagnify, mdiMusicNote } from "@mdi/js";
 import { computed, nextTick, ref, useId } from "vue";
 
 import Icon from "../components/Icon.vue";
+import SkeletonBlock from "../components/SkeletonBlock.vue";
 import type { CatalogEntry } from "../gen/yourspotify/v1/catalog_pb";
 import BlacklistConfirm from "./BlacklistConfirm.vue";
 import { useBlacklist } from "./catalog";
@@ -51,9 +52,20 @@ async function close(saved: boolean) {
       @click="refetch()">
       Try again
     </button>
-    <p v-else-if="isPending" class="settings-status" role="status">
-      Loading blacklisted artists…
-    </p>
+    <div v-else-if="isPending" class="blacklist-loading">
+      <p class="sr-only" role="status">Loading blacklisted artists…</p>
+      <SkeletonBlock class="blacklist-skeleton-button" />
+      <span
+        v-for="row in 2"
+        :key="row"
+        class="settings-line blacklist-row"
+        aria-hidden="true">
+        <SkeletonBlock class="blacklist-cover" />
+        <SkeletonBlock
+          class="blacklist-skeleton-name"
+          :style="{ width: row === 1 ? '9em' : '6.5em' }" />
+      </span>
+    </div>
     <template v-else>
       <button
         ref="searchButton"
@@ -63,7 +75,7 @@ async function close(saved: boolean) {
         @click="searchOpen = true">
         <Icon :path="mdiMagnify" :size="19" /> Search artists
       </button>
-      <p v-if="!artists.length" class="settings-status">
+      <p v-if="!artists.length" class="settings-status blacklist-empty">
         You have not blacklisted any artists.
       </p>
       <ul v-else class="blacklist-rows">
@@ -146,6 +158,41 @@ async function close(saved: boolean) {
   display: grid;
   flex: none;
   place-items: center;
-  padding: 4px 8px;
+  width: 40px;
+  padding: 0;
+  color: var(--muted);
+  transition:
+    color 120ms ease,
+    border-color 120ms ease;
+}
+.blacklist-remove:hover {
+  color: var(--down);
+  border-color: color-mix(in srgb, var(--down) 45%, var(--line));
+}
+.blacklist-loading {
+  display: grid;
+  margin-top: 0;
+}
+.blacklist-loading .blacklist-row {
+  min-height: 59px;
+}
+.blacklist-skeleton-button {
+  width: 9.5em;
+  height: 36px;
+  margin-bottom: 8px;
+  border-radius: var(--radius);
+}
+.blacklist-skeleton-name {
+  height: 12px;
+}
+.blacklist-empty {
+  padding: 14px 16px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+}
+@media (prefers-reduced-motion: reduce) {
+  .blacklist-remove {
+    transition: none;
+  }
 }
 </style>

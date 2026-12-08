@@ -163,4 +163,42 @@ async function restoreFocus(event: Event) {
   gap: 8px;
   margin-top: 20px;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .reconnect-overlay[data-state="open"] {
+    animation: reconnect-overlay-in var(--motion-standard) ease-out both;
+  }
+  .reconnect-overlay[data-state="closed"] {
+    animation: reconnect-overlay-out var(--motion-fast) ease-in both;
+  }
+  .reconnect-dialog[data-state="open"] {
+    animation: reconnect-in var(--motion-standard) var(--ease-out) both;
+  }
+  .reconnect-dialog[data-state="closed"] {
+    animation: reconnect-out var(--motion-fast) ease-in both;
+  }
+}
+
+@keyframes reconnect-overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes reconnect-overlay-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes reconnect-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 6px));
+  }
+}
+@keyframes reconnect-out {
+  to {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 4px));
+  }
+}
 </style>

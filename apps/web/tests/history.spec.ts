@@ -33,6 +33,8 @@ async function installFixture(
     spotifyAuthorizedAt?: string;
     spotifyOauthAvailable?: boolean;
     userID?: string;
+    waitForSession?: Promise<void>;
+    waitForHistory?: Promise<void>;
   } = {},
 ) {
   let authenticated = options.authenticated ?? true;
@@ -65,6 +67,7 @@ async function installFixture(
     const method = new URL(route.request().url()).pathname.split("/").at(-1);
     const request = route.request().postDataJSON();
     if (method === "GetSession") {
+      await options.waitForSession;
       return route.fulfill({
         json: authenticated
           ? {
@@ -103,6 +106,7 @@ async function installFixture(
       return route.fulfill({ json: { preferences: { theme } } });
     }
     if (method === "ListHistory") {
+      await options.waitForHistory;
       if (failList && request.pageSize !== 1) {
         failList = false;
         return route.fulfill({
@@ -148,6 +152,90 @@ async function installFixture(
       authenticated = true;
     },
   };
+}
+
+test("keeps the previous page visible while a route loads", async ({
+  page,
+}) => {
+  let releaseRoute!: () => void;
+  const waitForRoute = new Promise<void>((resolve) => {
+    releaseRoute = resolve;
+  });
+  await installFixture(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/src/statistics/OverviewPage.vue", async (route) => {
+    await waitForRoute;
+    await route.continue();
+  });
+  try {
+    await page.goto("/history");
+    const history = page.getByRole("heading", { name: "History" });
+    await expect(history).toBeVisible();
+    await page.getByRole("link", { name: "Overview" }).click();
+    await expect(page.getByText("Opening page…")).toBeAttached();
+    await expect(history).toBeVisible();
+  } finally {
+    releaseRoute();
+  }
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(page.getByText("Opening page…")).toHaveCount(0);
+});
+
+test("retries a failed route load in a fresh document", async ({ page }) => {
+  await installFixture(page);
+  await page.route(
+    "**/src/statistics/OverviewPage.vue",
+    (route) => route.abort(),
+    { times: 1 },
+  );
+  await page.goto("/history");
+  await page.getByRole("link", { name: "Overview" }).click();
+  const alert = page.getByRole("alert").filter({ hasText: "Could not open" });
+  await expect(alert).toBeVisible();
+  await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(page).toHaveURL(/\/overview$/);
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+});
+
+for (const colorScheme of ["dark", "light"] as const) {
+  test(`reserves history geometry on a slow ${colorScheme} first load`, async ({
+    page,
+  }) => {
+    let releaseSession!: () => void;
+    let releaseHistory!: () => void;
+    const waitForSession = new Promise<void>((resolve) => {
+      releaseSession = resolve;
+    });
+    const waitForHistory = new Promise<void>((resolve) => {
+      releaseHistory = resolve;
+    });
+    await installFixture(page, { waitForSession, waitForHistory });
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.setViewportSize(
+      colorScheme === "dark"
+        ? { width: 1440, height: 900 }
+        : { width: 390, height: 844 },
+    );
+    const grid = page.getByRole("grid", { name: "Listens" });
+    let pendingTop: number | undefined;
+    try {
+      await page.goto("/history");
+      await expect(page.getByText("Loading your session…")).toBeVisible();
+      releaseSession();
+      await expect(grid).toHaveAttribute("aria-busy", "true");
+      const skeleton = grid.locator(".skeleton").first();
+      await expect(skeleton).toBeVisible();
+      await expect(skeleton).toHaveCSS("animation-name", "none");
+      pendingTop = (await grid.boundingBox())?.y;
+    } finally {
+      releaseSession();
+      releaseHistory();
+    }
+    await expect(page.locator("[data-listen-id='42']")).toBeVisible();
+    await expect(grid).toHaveAttribute("aria-busy", "false");
+    expect((await grid.boundingBox())?.y).toBe(pendingTop);
+  });
 }
 
 test("loads the desktop list, fetches a second page, removes a keyboard selection and undoes it", async ({

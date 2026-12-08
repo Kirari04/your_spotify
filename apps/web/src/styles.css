@@ -24,6 +24,16 @@ h6 {
   --font-num: "Geist Mono", ui-monospace, monospace;
   --radius-s: 4px;
   --radius: 6px;
+  --motion-fast: 120ms;
+  --motion-standard: 180ms;
+  --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --overlay-shadow: 0 10px 32px rgb(0 0 0 / 25%);
+}
+
+@media (min-width: 901px) {
+  :root {
+    scrollbar-gutter: stable;
+  }
 }
 
 .dark-vars {
@@ -176,7 +186,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--tint);
+  outline: 2px solid color-mix(in srgb, var(--text) 55%, var(--tint));
   outline-offset: 2px;
 }
 
@@ -228,10 +238,6 @@ a {
   cursor: pointer;
 }
 
-.icon-button:hover:not(:disabled) {
-  background: color-mix(in srgb, currentColor 9%, transparent);
-}
-
 .button {
   display: inline-flex;
   align-items: center;
@@ -250,6 +256,39 @@ a {
   color: var(--bg);
 }
 
+.button:active:not(:disabled, [aria-disabled="true"]) {
+  border-color: color-mix(in srgb, currentColor 32%, var(--line));
+  background: color-mix(in srgb, var(--text) 7%, var(--surface));
+}
+
+.button.primary:active:not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--text) 88%, var(--tint));
+}
+
+.icon-button:active:not(:disabled) {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+@media (hover: hover) {
+  .button:hover:not(:disabled, [aria-disabled="true"]) {
+    border-color: color-mix(in srgb, currentColor 32%, var(--line));
+    background: color-mix(in srgb, var(--text) 7%, var(--surface));
+  }
+
+  .button.primary:hover:not(:disabled, [aria-disabled="true"]) {
+    background: color-mix(in srgb, var(--text) 88%, var(--tint));
+  }
+
+  .icon-button:hover:not(:disabled) {
+    background: color-mix(in srgb, currentColor 9%, transparent);
+  }
+}
+
+.button:disabled,
+.icon-button:disabled {
+  opacity: 0.55;
+}
+
 button:disabled,
 [aria-disabled="true"] {
   cursor: default;
@@ -265,7 +304,8 @@ button:disabled,
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  box-shadow: 0 8px 24px #0004;
+  box-shadow: var(--overlay-shadow);
+  transform-origin: var(--reka-dropdown-menu-content-transform-origin, center);
 }
 
 .menu-label {
@@ -322,6 +362,24 @@ button:disabled,
   text-align: center;
 }
 
+.auth-screen {
+  justify-content: flex-start;
+  padding-top: max(28px, calc(50dvh - 76px));
+}
+
+.wordmark {
+  font-size: clamp(30px, 5vw, 44px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+}
+
+.loading-message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .notice,
 .status-strip {
   background: var(--notice-bg);
@@ -358,20 +416,55 @@ button:disabled,
 
 .skeleton {
   display: block;
-  background: color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
   border-radius: var(--radius-s);
-  animation: pulse 1.5s ease-in-out infinite alternate;
 }
 
-@keyframes pulse {
+@keyframes skeleton-pulse {
   to {
-    opacity: 0.45;
+    opacity: 0.55;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: no-preference) {
   .skeleton {
-    animation: none;
+    animation: skeleton-pulse 1.2s ease-in-out infinite alternate;
+  }
+
+  .button,
+  .icon-button,
+  .menu-item {
+    transition:
+      background-color var(--motion-fast) ease,
+      border-color var(--motion-fast) ease,
+      color var(--motion-fast) ease,
+      scale var(--motion-fast) var(--ease-out);
+  }
+
+  :is(.button, .icon-button):active:not(:disabled, [aria-disabled="true"]) {
+    scale: 0.97;
+  }
+
+  .menu[data-state="open"] {
+    animation: menu-open var(--motion-standard) var(--ease-out) both;
+  }
+
+  .menu[data-state="closed"] {
+    animation: menu-close var(--motion-fast) ease-in both;
+  }
+}
+
+@keyframes menu-open {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+@keyframes menu-close {
+  to {
+    opacity: 0;
+    scale: 0.98;
   }
 }
 

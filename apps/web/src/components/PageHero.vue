@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch, watchEffect } from "vue";
+import { computed, onBeforeUnmount, ref, watch, watchEffect } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 
 import { sampleCover, tintFor, type Rgb } from "../coverColor";
 import { colorMode } from "../theme";
+import SkeletonBlock from "./SkeletonBlock.vue";
 
 const props = defineProps<{
   title: string;
@@ -16,6 +17,7 @@ const props = defineProps<{
 }>();
 
 const rgb = ref<Rgb | null>(null);
+const loadedCover = ref("");
 const failedCover = ref(false);
 const titleInitial = computed(() => props.name?.slice(0, 1).toUpperCase());
 
@@ -46,7 +48,7 @@ watchEffect(() => {
     style.setProperty(tintVars[index], value),
   );
 });
-onUnmounted(() => tintVars.forEach((name) => style.removeProperty(name)));
+onBeforeUnmount(() => tintVars.forEach((name) => style.removeProperty(name)));
 </script>
 
 <template>
@@ -58,22 +60,23 @@ onUnmounted(() => tintVars.forEach((name) => style.removeProperty(name)));
       </div>
     </div>
     <div v-if="loading" class="lead" aria-hidden="true">
-      <div class="cover skeleton"></div>
+      <SkeletonBlock class="cover" />
       <div class="skeleton-name">
-        <div class="skeleton"></div>
-        <div class="skeleton"></div>
+        <SkeletonBlock class="skeleton-title" />
+        <SkeletonBlock class="skeleton-meta" />
       </div>
     </div>
     <div v-else-if="name" class="lead">
-      <img
-        v-if="cover && !failedCover"
-        :key="cover"
-        class="cover"
-        :src="cover"
-        alt=""
-        @error="failedCover = true" />
-      <div v-else class="cover no-cover" aria-hidden="true">
-        {{ titleInitial }}
+      <div class="cover cover-frame" aria-hidden="true">
+        <span>{{ titleInitial }}</span>
+        <img
+          v-if="cover && !failedCover"
+          :key="cover"
+          :class="{ loaded: loadedCover === cover }"
+          :src="cover"
+          alt=""
+          @load="loadedCover = cover"
+          @error="failedCover = true" />
       </div>
       <div class="texts">
         <div class="name" :title="name">
@@ -120,29 +123,46 @@ h1 {
   margin-left: auto;
 }
 .lead {
-  display: flex;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
   gap: 20px;
 }
 .cover {
   width: 112px;
   height: 112px;
-  flex: none;
-  object-fit: cover;
   border-radius: var(--radius-s);
   box-shadow: 0 14px 34px rgb(0 0 0 / 45%);
 }
 .skeleton.cover {
   box-shadow: none;
 }
-.no-cover {
+.cover-frame {
+  position: relative;
   display: grid;
   place-items: center;
+  overflow: hidden;
   background: var(--line);
   box-shadow: none;
   font-size: 44px;
   font-weight: 800;
   color: var(--muted);
+}
+.cover-frame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+}
+.cover-frame img.loaded {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cover-frame img {
+    transition: opacity var(--motion-standard) var(--ease-out);
+  }
 }
 .texts {
   min-width: 0;
@@ -182,11 +202,11 @@ h1 {
 .skeleton-name {
   width: min(45vw, 260px);
 }
-.skeleton-name div:first-child {
+.skeleton-title {
   height: 34px;
   margin-bottom: 8px;
 }
-.skeleton-name div:last-child {
+.skeleton-meta {
   height: 14px;
   width: 75%;
 }
@@ -206,7 +226,10 @@ h1 {
     font-size: 30px;
   }
   .lead {
-    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .skeleton-title {
+    height: 26px;
   }
 }
 </style>
