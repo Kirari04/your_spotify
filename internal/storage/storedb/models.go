@@ -29,6 +29,31 @@ type Artist struct {
 	MetadataJSON string
 }
 
+type HistoryImportCatalog struct {
+	JobID   int64
+	TrackID string
+	Payload string
+}
+
+type HistoryImportPlanPart struct {
+	JobID   int64
+	Part    int64
+	Payload string
+}
+
+type HistoryImportResolution struct {
+	JobID     int64
+	TrackID   string
+	Title     string
+	Artist    string
+	TrackJSON string
+	Prepared  bool
+}
+
+type HistoryImportedListen struct {
+	ListenID int64
+}
+
 type ImportJob struct {
 	ID           int64
 	UserID       int64

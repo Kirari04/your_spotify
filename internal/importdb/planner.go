@@ -1,0 +1,289 @@
+package importdb
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+
+	"github.com/Kirari04/your_spotify/internal/historyimport"
+	"github.com/Kirari04/your_spotify/internal/storage"
+	"github.com/Kirari04/your_spotify/internal/storage/storedb"
+)
+
+func (s *Store) ReadPlanningState(ctx context.Context, job historyimport.Job, query historyimport.PlanningQuery) (historyimport.PlanningState, error) {
+	if job.Format != historyimport.Extended || query.FromMS > query.ToMS {
+		return historyimport.PlanningState{}, fmt.Errorf("%w: invalid Extended planning query", historyimport.ErrInvalidImport)
+	}
+	state := historyimport.PlanningState{
+		Tracks: make(map[string]historyimport.StoredTrack), NewestPolled: make(map[string]bool),
+	}
+	err := s.db.Read().WithHistoryImportSnapshot(ctx, func(queries *storedb.Queries) error {
+		row, err := historyJob(ctx, queries, job)
+		if err != nil {
+			return err
+		}
+		ids := make(map[string]bool)
+		var pending []string
+		add := func(id string) {
+			if id != "" && !ids[id] {
+				pending = append(pending, id)
+				ids[id] = true
+			}
+		}
+		for _, id := range query.TrackIDs {
+			add(id)
+		}
+		args := storedb.ListHistoryImportPlanningListensParams{
+			UserID: row.UserID, FirstMS: query.FromMS, LastMS: query.ToMS,
+			AfterMS: query.FromMS, AfterID: math.MinInt64, PageSize: pageSize,
+		}
+		for {
+			listens, err := queries.ListHistoryImportPlanningListens(ctx, args)
+			if err != nil {
+				return err
+			}
+			for _, listen := range listens {
+				state.Listens = append(state.Listens, historyimport.StoredListen{
+					ID: strconv.FormatInt(listen.ID, 10), TrackID: listen.SpotifyID, PlayedAtMS: listen.PlayedAtMS,
+				})
+				add(listen.SpotifyID)
+			}
+			if len(listens) < pageSize {
+				break
+			}
+			last := listens[len(listens)-1]
+			args.AfterMS, args.AfterID = last.PlayedAtMS, last.ID
+		}
+		for len(pending) > 0 {
+			n := min(len(pending), pageSize)
+			batch := pending[:n]
+			pending = pending[n:]
+			if err := loadTrackFacts(ctx, queries, row.ID, state.Tracks, batch, add); err != nil {
+				return err
+			}
+		}
+		return markNewestPolled(ctx, queries, row.UserID, query.ExportTimes, state.NewestPolled)
+	})
+	if err != nil {
+		return historyimport.PlanningState{}, err
+	}
+	return state, nil
+}
+
+func loadTrackFacts(ctx context.Context, queries *storedb.Queries, jobID int64, tracks map[string]historyimport.StoredTrack, ids []string, add func(string)) error {
+	facts, err := queries.ListHistoryImportTrackFacts(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, track := range facts {
+		info := tracks[track.SpotifyID]
+		if track.ISRC.Valid {
+			info.ISRC = track.ISRC.String
+		}
+		if track.MergedSpotifyID != "" {
+			info.MergedInto = track.MergedSpotifyID
+		}
+		tracks[track.SpotifyID] = info
+		add(info.MergedInto)
+	}
+	cached, err := queries.ListHistoryImportCachedTrackFacts(ctx, storedb.ListHistoryImportCachedTrackFactsParams{
+		JobID: jobID, TrackIds: ids,
+	})
+	if err != nil {
+		return err
+	}
+	for _, entry := range cached {
+		if entry.ReturnedID == "" {
+			continue
+		}
+		info := tracks[entry.TrackID]
+		if info.ISRC == "" {
+			info.ISRC = entry.ISRC
+		}
+		if info.MergedInto == "" && entry.TrackID != entry.ReturnedID {
+			info.MergedInto = entry.ReturnedID
+			// Include a relink target even while its catalog data is staged.
+			target := tracks[entry.ReturnedID]
+			if target.ISRC == "" {
+				target.ISRC = entry.ISRC
+			}
+			tracks[entry.ReturnedID] = target
+		}
+		tracks[entry.TrackID] = info
+		add(info.MergedInto)
+	}
+	return nil
+}
+
+func markNewestPolled(ctx context.Context, queries *storedb.Queries, userID int64, exportTimes []int64, protected map[string]bool) error {
+	args := storedb.ListHistoryImportPollCandidatesParams{
+		UserID: userID, BeforeMS: math.MaxInt64, BeforeID: math.MaxInt64, PageSize: pageSize,
+	}
+	for {
+		rows, err := queries.ListHistoryImportPollCandidates(ctx, args)
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			// The current poller and migrated data have no provenance markers.
+			if _, exact := slices.BinarySearch(exportTimes, row.PlayedAtMS); exact {
+				continue
+			}
+			protected[strconv.FormatInt(row.ID, 10)] = true
+			if len(protected) == 50 {
+				return nil
+			}
+		}
+		if len(rows) < pageSize {
+			return nil
+		}
+		last := rows[len(rows)-1]
+		args.BeforeMS, args.BeforeID = last.PlayedAtMS, last.ID
+	}
+}
+
+// A header and fixed-size parts keep each encode/decode and SQL value small.
+// The planner's public result holds the complete plan in memory.
+type planHeader struct {
+	TotalRows       int64
+	Matched         int
+	UnmatchedCount  int
+	OldestUnmatched []historyimport.StoredListen
+	Plays, Moves    int
+}
+
+func (s *Store) LoadPlan(ctx context.Context, job historyimport.Job) (plan *historyimport.Plan, err error) {
+	if job.Format != historyimport.Extended {
+		return nil, fmt.Errorf("%w: Extended job required for retained plan", historyimport.ErrInvalidImport)
+	}
+	err = s.db.Read().WithHistoryImportSnapshot(ctx, func(queries *storedb.Queries) error {
+		row, err := historyJob(ctx, queries, job)
+		if err != nil {
+			return err
+		}
+		headerJSON, err := queries.GetHistoryImportPlanPart(ctx, storedb.GetHistoryImportPlanPartParams{JobID: row.ID})
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var header planHeader
+		if err := decodeSaved(headerJSON, &header); err != nil {
+			return err
+		}
+		if header.Plays < 0 || header.Moves < 0 || int64(header.Plays) > header.TotalRows || int64(header.Moves) > header.TotalRows {
+			return fmt.Errorf("%w: invalid retained Extended plan sizes", historyimport.ErrInvalidImport)
+		}
+		part := int64(1)
+		plays, err := loadParts[historyimport.PlannedPlay](ctx, queries, row.ID, &part, header.Plays)
+		if err != nil {
+			return err
+		}
+		moves, err := loadParts[historyimport.ListenMove](ctx, queries, row.ID, &part, header.Moves)
+		if err != nil {
+			return err
+		}
+		plan = &historyimport.Plan{
+			TotalRows: header.TotalRows, Matched: header.Matched, UnmatchedCount: header.UnmatchedCount,
+			OldestUnmatched: header.OldestUnmatched, Plays: plays, Moves: moves,
+		}
+		return nil
+	})
+	return plan, err
+}
+
+func loadParts[T any](ctx context.Context, queries *storedb.Queries, jobID int64, part *int64, total int) ([]T, error) {
+	var result []T
+	for len(result) < total {
+		data, err := queries.GetHistoryImportPlanPart(ctx, storedb.GetHistoryImportPlanPartParams{JobID: jobID, Part: *part})
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("%w: incomplete retained Extended plan", historyimport.ErrInvalidImport)
+		}
+		if err != nil {
+			return nil, err
+		}
+		var values []T
+		if err := decodeSaved(data, &values); err != nil {
+			return nil, err
+		}
+		if len(values) != min(pageSize, total-len(result)) {
+			return nil, fmt.Errorf("%w: invalid retained Extended plan part size", historyimport.ErrInvalidImport)
+		}
+		result = append(result, values...)
+		(*part)++
+	}
+	return result, nil
+}
+
+func (s *Store) SavePlan(ctx context.Context, job historyimport.Job, plan historyimport.Plan) (historyimport.Plan, error) {
+	if job.Format != historyimport.Extended || plan.TotalRows < 0 || int64(len(plan.Plays)) > plan.TotalRows ||
+		int64(len(plan.Moves)) > plan.TotalRows || len(plan.OldestUnmatched) > 100 {
+		return historyimport.Plan{}, fmt.Errorf("%w: invalid Extended plan", historyimport.ErrInvalidImport)
+	}
+	var existing bool
+	err := s.db.Write(ctx, func(tx *storage.Tx) error {
+		row, err := historyJob(ctx, tx.Queries, job)
+		if err != nil {
+			return err
+		}
+		_, err = tx.GetHistoryImportPlanPart(ctx, storedb.GetHistoryImportPlanPartParams{JobID: row.ID})
+		if err == nil {
+			existing = true
+			return nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		header := planHeader{
+			TotalRows: plan.TotalRows, Matched: plan.Matched, UnmatchedCount: plan.UnmatchedCount,
+			OldestUnmatched: plan.OldestUnmatched, Plays: len(plan.Plays), Moves: len(plan.Moves),
+		}
+		part := int64(0)
+		if err := putPart(ctx, tx, row.ID, &part, header); err != nil {
+			return err
+		}
+		for plays := range slices.Chunk(plan.Plays, pageSize) {
+			if err := putPart(ctx, tx, row.ID, &part, plays); err != nil {
+				return err
+			}
+		}
+		for moves := range slices.Chunk(plan.Moves, pageSize) {
+			if err := putPart(ctx, tx, row.ID, &part, moves); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return historyimport.Plan{}, err
+	}
+	if existing {
+		winner, err := s.LoadPlan(ctx, job)
+		if err != nil {
+			return historyimport.Plan{}, err
+		}
+		if winner == nil {
+			return historyimport.Plan{}, fmt.Errorf("%w: retained Extended plan disappeared", historyimport.ErrInvalidImport)
+		}
+		return *winner, nil
+	}
+	return plan, nil
+}
+
+func putPart(ctx context.Context, tx *storage.Tx, jobID int64, part *int64, value any) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	err = tx.PutHistoryImportPlanPart(ctx, storedb.PutHistoryImportPlanPartParams{
+		JobID: jobID, Part: *part, Payload: string(data),
+	})
+	(*part)++
+	return err
+}
