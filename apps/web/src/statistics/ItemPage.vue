@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/vue-query";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 
+import ArtistBlacklistAction from "../catalog/ArtistBlacklistAction.vue";
 import PageHero from "../components/PageHero.vue";
 import { RankingMetric } from "../gen/yourspotify/v1/statistics_pb";
 import {
@@ -108,7 +109,15 @@ const strip = computed(() => {
       :cover="result?.imageUrl"
       :name="result?.name"
       :loading="isPending">
-      <template #controls><StatsPeriod :context="context" /></template>
+      <template #controls>
+        <div class="item-actions">
+          <StatsPeriod :context="context" />
+          <ArtistBlacklistAction
+            v-if="result && category.detail === 'artist' && context.user.value"
+            :id="result.id"
+            :name="result.name" />
+        </div>
+      </template>
       <template #meta>
         <span v-if="result?.subtitle">{{ result.subtitle }} · </span>
         <RouterLink
@@ -164,6 +173,13 @@ const strip = computed(() => {
 </template>
 
 <style scoped>
+.item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .item-metric {
   display: flex;
   gap: 4px;
