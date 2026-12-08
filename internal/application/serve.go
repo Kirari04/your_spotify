@@ -87,6 +87,7 @@ func Serve(ctx context.Context, config Config) error {
 		serverConfig.Metrics = metrics(db, databasePath)
 	}
 	var poller *spotify.Poller
+	var client *spotify.Client
 	if config.SpotifyID != "" {
 		provider, worker, err := spotifyRuntime(ctx, config, db)
 		if err != nil {
@@ -96,6 +97,7 @@ func Serve(ctx context.Context, config Config) error {
 		serverConfig.OAuthStart = http.HandlerFunc(flow.Start)
 		serverConfig.OAuthReturn = http.HandlerFunc(flow.Callback)
 		poller = worker
+		client = provider.Client
 	}
 	server, err := httpserver.New(serverConfig)
 	if err != nil {
@@ -106,6 +108,13 @@ func Serve(ctx context.Context, config Config) error {
 	defer func() {
 		cancel()
 		group.Wait()
+		if client != nil {
+			drain, cancelDrain := context.WithTimeout(context.Background(), 40*time.Second)
+			defer cancelDrain()
+			if err := client.Drain(drain); err != nil {
+				config.Logger.Error("could not finish draining Spotify work", "error", err)
+			}
+		}
 	}()
 	if poller != nil {
 		group.Go(func() {

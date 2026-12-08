@@ -30,6 +30,7 @@ jobs:
           git diff --exit-code
       - run: go vet ./...
       - run: go test -race ./...
+      - run: MONGOMIGRATE_TEST_MONGO44=1 go test -count=1 -run TestMongo44 ./internal/mongomigrate
       - run: corepack pnpm --dir apps/web lint
       - run: corepack pnpm --dir apps/web test
       - run: corepack pnpm --dir apps/web exec playwright install --with-deps chromium
