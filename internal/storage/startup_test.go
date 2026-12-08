@@ -70,7 +70,7 @@ func TestConcurrentOpenInitializesFreshDatabase(t *testing.T) {
 
 func TestOpenCancelsWhileWaitingForStartupLock(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "locked.sqlite")
-	lock, err := openStartupLock(path)
+	lock, err := openFileLock(path + ".startup")
 	must(t, err)
 	defer lock.Close()
 	tx, err := beginStartupLock(t.Context(), lock)
@@ -91,6 +91,32 @@ func TestOpenCancelsWhileWaitingForStartupLock(t *testing.T) {
 	must(t, tx.Rollback())
 	db = mustOpen(t, path)
 	must(t, db.Close())
+}
+
+func TestApplicationLockPreventsConcurrentWorkerOwners(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "listens.sqlite")
+	release, err := LockApplication(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
+	defer cancel()
+	if second, err := LockApplication(wait, path); !errors.Is(err, context.DeadlineExceeded) {
+		if second != nil {
+			_ = second()
+		}
+		t.Fatalf("second application lock returned %v", err)
+	}
+	if err := release(); err != nil {
+		t.Fatal(err)
+	}
+	second, err := LockApplication(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := second(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestWALSizeLimitAfterReset(t *testing.T) {

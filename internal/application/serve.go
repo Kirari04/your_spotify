@@ -70,6 +70,11 @@ func Serve(ctx context.Context, config Config) error {
 		return fmt.Errorf("prepare data directory: %w", err)
 	}
 	databasePath := filepath.Join(config.DataDirectory, DatabaseName)
+	release, err := storage.LockApplication(ctx, databasePath)
+	if err != nil {
+		return err
+	}
+	defer release()
 	db, err := storage.Open(ctx, databasePath)
 	if err != nil {
 		return err
