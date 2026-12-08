@@ -3,6 +3,7 @@ package enrichment
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	"github.com/Kirari04/your_spotify/internal/storage"
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
@@ -21,10 +22,11 @@ type TrackSummary struct {
 }
 
 type ISRCMergeGroup struct {
-	ISRC           string
-	Primary        TrackSummary
-	Secondaries    []TrackSummary
-	SecondaryCount int64
+	ISRC             string
+	Primary          TrackSummary
+	Secondaries      []TrackSummary
+	SecondaryCount   int64
+	ListensToRepoint int64
 }
 
 // ISRCPreview describes a page in ISRC order. Counts cover the page, including
@@ -66,13 +68,14 @@ func (s *Service) PreviewISRC(ctx context.Context, afterISRC string, limit int) 
 		group := ISRCMergeGroup{
 			ISRC: code, Primary: summarizeTrack(primary),
 			Secondaries: make([]TrackSummary, 0, len(tracks)-1), SecondaryCount: primary.GroupSize - 1,
+			ListensToRepoint: primary.GroupPlays - primary.Plays,
 		}
 		for _, track := range tracks[1:] {
 			group.Secondaries = append(group.Secondaries, summarizeTrack(track))
 		}
 		plan.Groups = append(plan.Groups, group)
 		plan.TracksToMerge += group.SecondaryCount
-		plan.ListensToRepoint += primary.GroupPlays - primary.Plays
+		plan.ListensToRepoint += group.ListensToRepoint
 	}
 	return plan, nil
 }
@@ -113,7 +116,7 @@ func (s *Service) applyStep(ctx context.Context, afterISRC string) error {
 			return err
 		}
 		if len(codes) == 0 {
-			return tx.FinishISRCEnrichmentApply(ctx)
+			return tx.FinishISRCEnrichmentApply(ctx, optionalTime(time.Now()))
 		}
 		return mergeISRC(ctx, tx, afterISRC, codes[0])
 	})

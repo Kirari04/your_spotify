@@ -21,8 +21,13 @@ type ISRCStatus struct {
 	RetryAt                                     time.Time
 	Slowdown                                    time.Duration
 	Checked, Found, None, Remaining             int64
+	ApplyCompletedAt                            time.Time
 	Applying                                    bool
 	TracksMerged, ListensRepointed, ISRCsStored int64
+}
+
+func (s *Service) ISRCLookupAvailable() bool {
+	return s.spotify != nil
 }
 
 func (s *Service) ISRCStatus(ctx context.Context) (ISRCStatus, error) {
@@ -40,7 +45,8 @@ func (s *Service) ISRCStatus(ctx context.Context) (ISRCStatus, error) {
 		Slowdown: time.Duration(job.SlowdownMS) * time.Millisecond,
 		Checked:  progress.Found + progress.Missing, Found: progress.Found,
 		None: progress.Missing, Remaining: progress.Remaining,
-		Applying: job.Applying, TracksMerged: job.TracksMerged,
+		ApplyCompletedAt: savedTime(job.ApplyCompletedAtMS),
+		Applying:         job.Applying, TracksMerged: job.TracksMerged,
 		ListensRepointed: job.ListensRepointed, ISRCsStored: job.IsrcsStored,
 	}, nil
 }

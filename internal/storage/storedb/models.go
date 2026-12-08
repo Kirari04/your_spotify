@@ -69,17 +69,18 @@ type ISRCEnrichmentCandidate struct {
 }
 
 type ISRCEnrichmentJob struct {
-	ID               int64
-	OwnerID          sql.NullInt64
-	LookupState      string
-	RetryAtMS        sql.NullInt64
-	SlowdownMS       int64
-	LookupRevision   int64
-	Applying         bool
-	ApplyAfterISRC   string
-	TracksMerged     int64
-	ListensRepointed int64
-	IsrcsStored      int64
+	ID                 int64
+	OwnerID            sql.NullInt64
+	LookupState        string
+	RetryAtMS          sql.NullInt64
+	SlowdownMS         int64
+	LookupRevision     int64
+	Applying           bool
+	ApplyAfterISRC     string
+	TracksMerged       int64
+	ListensRepointed   int64
+	IsrcsStored        int64
+	ApplyCompletedAtMS sql.NullInt64
 }
 
 type ISRCEnrichmentLookup struct {

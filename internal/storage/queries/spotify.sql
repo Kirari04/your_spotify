@@ -45,3 +45,12 @@ SELECT * FROM spotify_limit_events ORDER BY started_at_ms DESC, id DESC LIMIT sq
 
 -- name: DeleteSpotifyLimitEventsBefore :execrows
 DELETE FROM spotify_limit_events WHERE started_at_ms < sqlc.arg(before_ms);
+
+-- name: ListSpotifyLimitEventsInRange :many
+SELECT id, started_at_ms, last_at_ms, kind, source, until_ms, count, gave_up,
+       CAST(substr(endpoint, 1, 200) AS TEXT) AS endpoint,
+       CAST(COALESCE(substr(retry_after, 1, 100), '') AS TEXT) AS retry_after,
+       CAST(CASE WHEN source = 'auth' THEN '' ELSE substr(body, 1, 500) END AS TEXT) AS body
+FROM spotify_limit_events
+WHERE started_at_ms >= sqlc.arg(from_ms) AND started_at_ms <= sqlc.arg(through_ms)
+ORDER BY started_at_ms DESC, id DESC LIMIT 50;

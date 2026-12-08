@@ -93,7 +93,7 @@ UPDATE tracks SET isrc = sqlc.arg(isrc) WHERE id = sqlc.arg(track_id) AND isrc I
 
 -- name: StartISRCEnrichmentApply :execrows
 UPDATE isrc_enrichment_job
-SET applying = TRUE, apply_after_isrc = '', tracks_merged = 0, listens_repointed = 0, isrcs_stored = 0
+SET applying = TRUE, apply_completed_at_ms = NULL, apply_after_isrc = '', tracks_merged = 0, listens_repointed = 0, isrcs_stored = 0
 WHERE id = 1 AND applying = FALSE;
 
 -- name: AdvanceISRCEnrichmentApply :exec
@@ -103,7 +103,7 @@ SET apply_after_isrc = sqlc.arg(after_isrc), tracks_merged = tracks_merged + sql
 WHERE id = 1;
 
 -- name: FinishISRCEnrichmentApply :exec
-UPDATE isrc_enrichment_job SET applying = FALSE WHERE id = 1;
+UPDATE isrc_enrichment_job SET applying = FALSE, apply_completed_at_ms = sqlc.arg(completed_at_ms) WHERE id = 1;
 
 -- name: ListMusicBrainzEnrichmentArtists :many
 SELECT artists.id, artists.spotify_id FROM artists

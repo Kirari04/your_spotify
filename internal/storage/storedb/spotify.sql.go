@@ -190,6 +190,70 @@ func (q *Queries) ListRecentSpotifyLimitEvents(ctx context.Context, limitCount i
 	return items, nil
 }
 
+const listSpotifyLimitEventsInRange = `-- name: ListSpotifyLimitEventsInRange :many
+SELECT id, started_at_ms, last_at_ms, kind, source, until_ms, count, gave_up,
+       CAST(substr(endpoint, 1, 200) AS TEXT) AS endpoint,
+       CAST(COALESCE(substr(retry_after, 1, 100), '') AS TEXT) AS retry_after,
+       CAST(CASE WHEN source = 'auth' THEN '' ELSE substr(body, 1, 500) END AS TEXT) AS body
+FROM spotify_limit_events
+WHERE started_at_ms >= ?1 AND started_at_ms <= ?2
+ORDER BY started_at_ms DESC, id DESC LIMIT 50
+`
+
+type ListSpotifyLimitEventsInRangeParams struct {
+	FromMS    int64
+	ThroughMS int64
+}
+
+type ListSpotifyLimitEventsInRangeRow struct {
+	ID          int64
+	StartedAtMS int64
+	LastAtMS    int64
+	Kind        string
+	Source      string
+	UntilMS     sql.NullInt64
+	Count       int64
+	GaveUp      int64
+	Endpoint    string
+	RetryAfter  string
+	Body        string
+}
+
+func (q *Queries) ListSpotifyLimitEventsInRange(ctx context.Context, arg ListSpotifyLimitEventsInRangeParams) ([]ListSpotifyLimitEventsInRangeRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSpotifyLimitEventsInRange, arg.FromMS, arg.ThroughMS)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSpotifyLimitEventsInRangeRow{}
+	for rows.Next() {
+		var i ListSpotifyLimitEventsInRangeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.StartedAtMS,
+			&i.LastAtMS,
+			&i.Kind,
+			&i.Source,
+			&i.UntilMS,
+			&i.Count,
+			&i.GaveUp,
+			&i.Endpoint,
+			&i.RetryAfter,
+			&i.Body,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSpotifyUsage = `-- name: ListSpotifyUsage :many
 SELECT hour_ms, dimension, label, count FROM spotify_usage WHERE hour_ms >= ?1 AND hour_ms < ?2
 ORDER BY hour_ms, dimension, label

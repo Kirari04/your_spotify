@@ -35,11 +35,11 @@ func (q *Queries) AdvanceISRCEnrichmentApply(ctx context.Context, arg AdvanceISR
 }
 
 const finishISRCEnrichmentApply = `-- name: FinishISRCEnrichmentApply :exec
-UPDATE isrc_enrichment_job SET applying = FALSE WHERE id = 1
+UPDATE isrc_enrichment_job SET applying = FALSE, apply_completed_at_ms = ?1 WHERE id = 1
 `
 
-func (q *Queries) FinishISRCEnrichmentApply(ctx context.Context) error {
-	_, err := q.db.ExecContext(ctx, finishISRCEnrichmentApply)
+func (q *Queries) FinishISRCEnrichmentApply(ctx context.Context, completedAtMs sql.NullInt64) error {
+	_, err := q.db.ExecContext(ctx, finishISRCEnrichmentApply, completedAtMs)
 	return err
 }
 
@@ -60,7 +60,7 @@ func (q *Queries) GetEnrichmentArtistGenres(ctx context.Context, spotifyID strin
 }
 
 const getISRCEnrichmentJob = `-- name: GetISRCEnrichmentJob :one
-SELECT id, owner_id, lookup_state, retry_at_ms, slowdown_ms, lookup_revision, applying, apply_after_isrc, tracks_merged, listens_repointed, isrcs_stored FROM isrc_enrichment_job WHERE id = 1
+SELECT id, owner_id, lookup_state, retry_at_ms, slowdown_ms, lookup_revision, applying, apply_after_isrc, tracks_merged, listens_repointed, isrcs_stored, apply_completed_at_ms FROM isrc_enrichment_job WHERE id = 1
 `
 
 func (q *Queries) GetISRCEnrichmentJob(ctx context.Context) (ISRCEnrichmentJob, error) {
@@ -78,6 +78,7 @@ func (q *Queries) GetISRCEnrichmentJob(ctx context.Context) (ISRCEnrichmentJob, 
 		&i.TracksMerged,
 		&i.ListensRepointed,
 		&i.IsrcsStored,
+		&i.ApplyCompletedAtMS,
 	)
 	return i, err
 }
@@ -399,7 +400,7 @@ func (q *Queries) SetISRCEnrichmentLookupState(ctx context.Context, arg SetISRCE
 
 const startISRCEnrichmentApply = `-- name: StartISRCEnrichmentApply :execrows
 UPDATE isrc_enrichment_job
-SET applying = TRUE, apply_after_isrc = '', tracks_merged = 0, listens_repointed = 0, isrcs_stored = 0
+SET applying = TRUE, apply_completed_at_ms = NULL, apply_after_isrc = '', tracks_merged = 0, listens_repointed = 0, isrcs_stored = 0
 WHERE id = 1 AND applying = FALSE
 `
 
