@@ -11,6 +11,35 @@ import (
 	"strings"
 )
 
+const findHistoryImportISRCDuplicate = `-- name: FindHistoryImportISRCDuplicate :one
+SELECT id FROM listens
+WHERE user_id = ?1
+  AND played_at_ms >= ?2 AND played_at_ms <= ?3
+  AND track_id IN (
+    SELECT COALESCE(merged_into, id) FROM tracks WHERE isrc = ?4
+  )
+LIMIT 1
+`
+
+type FindHistoryImportISRCDuplicateParams struct {
+	UserID  int64
+	FirstMS int64
+	LastMS  int64
+	ISRC    sql.NullString
+}
+
+func (q *Queries) FindHistoryImportISRCDuplicate(ctx context.Context, arg FindHistoryImportISRCDuplicateParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, findHistoryImportISRCDuplicate,
+		arg.UserID,
+		arg.FirstMS,
+		arg.LastMS,
+		arg.ISRC,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const findHistoryImportRawDuplicate = `-- name: FindHistoryImportRawDuplicate :one
 SELECT id FROM listens
 WHERE user_id = ?1 AND original_track_id = ?2
@@ -312,6 +341,56 @@ func (q *Queries) ListHistoryImportPollCandidates(ctx context.Context, arg ListH
 	for rows.Next() {
 		var i ListHistoryImportPollCandidatesRow
 		if err := rows.Scan(&i.ID, &i.PlayedAtMS); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listHistoryImportStagedTrackFacts = `-- name: ListHistoryImportStagedTrackFacts :many
+SELECT track_id, CAST(COALESCE(json_extract(payload, '$.ISRC'), '') AS TEXT) AS isrc
+FROM history_import_catalog
+WHERE job_id = ?1 AND track_id IN (/*SLICE:track_ids*/?)
+`
+
+type ListHistoryImportStagedTrackFactsParams struct {
+	JobID    int64
+	TrackIds []string
+}
+
+type ListHistoryImportStagedTrackFactsRow struct {
+	TrackID string
+	ISRC    string
+}
+
+func (q *Queries) ListHistoryImportStagedTrackFacts(ctx context.Context, arg ListHistoryImportStagedTrackFactsParams) ([]ListHistoryImportStagedTrackFactsRow, error) {
+	query := listHistoryImportStagedTrackFacts
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.JobID)
+	if len(arg.TrackIds) > 0 {
+		for _, v := range arg.TrackIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:track_ids*/?", strings.Repeat(",?", len(arg.TrackIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:track_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListHistoryImportStagedTrackFactsRow{}
+	for rows.Next() {
+		var i ListHistoryImportStagedTrackFactsRow
+		if err := rows.Scan(&i.TrackID, &i.ISRC); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

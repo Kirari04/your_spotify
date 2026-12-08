@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
@@ -309,6 +310,40 @@ func TestCommitFailureAndLostAcknowledgment(t *testing.T) {
 	}
 }
 
+func TestPauseRetainsDeadlineWhenPrefixCommitFails(t *testing.T) {
+	job := Job{ID: "test", Format: Privacy}
+	uploads := files(`[
+		{"endTime":"2024-01-03 04:20","artistName":"Fake","trackName":"A","msPlayed":30000},
+		{"endTime":"2024-01-03 04:30","artistName":"Fake","trackName":"B","msPlayed":30000}
+	]`, "")
+	retryAt := time.Date(2024, 1, 4, 0, 0, 0, 0, time.UTC)
+	pause := &Pause{Reason: RateLimited, Until: retryAt}
+	failure := errors.New("prefix commit failed")
+	store := memoryStore{failCommit: func(batch Batch, after bool) error {
+		if !after && len(batch.Candidates) != 0 {
+			return failure
+		}
+		return nil
+	}}
+	spotify := fakeSpotify{
+		tracks: map[Lookup]*Track{{Title: "A", Artist: "Fake"}: track("a")},
+		onResolve: func(key Lookup) error {
+			if key.Title == "B" {
+				return pause
+			}
+			return nil
+		},
+	}
+	engine := Engine{Sink: &store, Cache: &store, Resolver: &spotify}
+	err := engine.Run(t.Context(), job, uploads, []string{"first"})
+	if got, ok := errors.AsType[*Pause](err); !ok || got.Reason != RateLimited || !got.Until.Equal(retryAt) || !errors.Is(err, failure) {
+		t.Fatalf("expected the pause deadline and the prefix write error, got %v", err)
+	}
+	if store.progress != (Checkpoint{Validated: true, TotalRows: 2}) || len(store.listens) != 0 {
+		t.Fatalf("failed prefix commit advanced progress: %+v", store.progress)
+	}
+}
+
 func TestReauthorizationAndCancellationInMetadata(t *testing.T) {
 	job := Job{ID: "test", Format: Privacy}
 	uploads := files(`[{"endTime":"2024-01-03 04:20","artistName":"Fake","trackName":"A","msPlayed":30000}]`, "")
@@ -366,9 +401,22 @@ func TestInvalidInputNeverStartsIngestion(t *testing.T) {
 		var spotify fakeSpotify
 		engine := Engine{Sink: &store, Planner: &store, Cache: &store, Resolver: &spotify}
 		err := engine.Run(t.Context(), Job{Format: test.format}, files(test.first, test.bad), []string{"first", "second"})
-		if err == nil || !strings.Contains(err.Error(), "second") || len(spotify.calls) != 0 || len(store.commits) != 0 {
+		if !errors.Is(err, ErrInvalidImport) || !strings.Contains(err.Error(), "second") || len(spotify.calls) != 0 || len(store.commits) != 0 {
 			t.Fatalf("bad upload progressed for %s: %v, %+v, %+v", test.format, err, spotify, store)
 		}
+	}
+}
+
+func TestMissingUploadIsPermanent(t *testing.T) {
+	var store memoryStore
+	var spotify fakeSpotify
+	engine := Engine{Sink: &store, Cache: &store, Resolver: &spotify}
+	err := engine.Run(t.Context(), Job{Format: Privacy}, fstest.MapFS{}, []string{"missing"})
+	if !errors.Is(err, ErrInvalidImport) || !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("expected permanent missing upload, got %v", err)
+	}
+	if len(store.commits) != 0 || len(spotify.calls) != 0 {
+		t.Fatalf("missing upload progressed: %+v, %+v", store, spotify)
 	}
 }
 

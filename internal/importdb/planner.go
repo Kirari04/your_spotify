@@ -67,6 +67,18 @@ func (s *Store) ReadPlanningState(ctx context.Context, job historyimport.Job, qu
 				return err
 			}
 		}
+		// Keep merge targets so recording keys can still follow the link.
+		// Leave incomplete standalone export tracks eligible for the engine's
+		// budgeted lookup when there is a nearby stored listen to match.
+		targets := make(map[string]bool)
+		for _, track := range state.Tracks {
+			targets[track.MergedInto] = true
+		}
+		for _, id := range query.TrackIDs {
+			if track := state.Tracks[id]; track.ISRC == "" && track.MergedInto == "" && !targets[id] {
+				delete(state.Tracks, id)
+			}
+		}
 		return markNewestPolled(ctx, queries, row.UserID, query.ExportTimes, state.NewestPolled)
 	})
 	if err != nil {
@@ -116,6 +128,26 @@ func loadTrackFacts(ctx context.Context, queries *storedb.Queries, jobID int64, 
 		}
 		tracks[entry.TrackID] = info
 		add(info.MergedInto)
+	}
+	var missingISRC []string
+	for _, id := range ids {
+		if tracks[id].ISRC == "" {
+			missingISRC = append(missingISRC, id)
+		}
+	}
+	if len(missingISRC) == 0 {
+		return nil
+	}
+	staged, err := queries.ListHistoryImportStagedTrackFacts(ctx, storedb.ListHistoryImportStagedTrackFactsParams{
+		JobID: jobID, TrackIds: missingISRC,
+	})
+	if err != nil {
+		return err
+	}
+	for _, entry := range staged {
+		info := tracks[entry.TrackID]
+		info.ISRC = entry.ISRC
+		tracks[entry.TrackID] = info
 	}
 	return nil
 }

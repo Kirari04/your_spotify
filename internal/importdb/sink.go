@@ -48,6 +48,9 @@ func (s *Store) Checkpoint(ctx context.Context, job historyimport.Job) (historyi
 	return readCheckpoint(row)
 }
 
+// Commit compares engine progress, while the scheduler owns worker claims.
+// The scheduler must cancel and drain a worker before publishing a pause or
+// reassigning its job. A status-only update does not invalidate a checkpoint.
 func (s *Store) Commit(ctx context.Context, job historyimport.Job, batch historyimport.Batch) error {
 	if err := validateBatch(job.Format, batch); err != nil {
 		return err
@@ -161,7 +164,7 @@ func insertCandidate(ctx context.Context, tx *storage.Tx, job storedb.ImportJob,
 	if err != nil {
 		return err
 	}
-	duplicate, err := candidateDuplicate(ctx, tx, job.UserID, format, c, track.ID, canonical)
+	duplicate, err := candidateDuplicate(ctx, tx, job.UserID, format, c, track.ID, canonical, isrc)
 	if err != nil || duplicate {
 		return err
 	}
@@ -204,7 +207,7 @@ func canonicalMatch(ctx context.Context, tx *storage.Tx, track storedb.Track, is
 	return id, err
 }
 
-func candidateDuplicate(ctx context.Context, tx *storage.Tx, userID int64, format historyimport.Format, c historyimport.Candidate, actual, canonical int64) (bool, error) {
+func candidateDuplicate(ctx context.Context, tx *storage.Tx, userID int64, format historyimport.Format, c historyimport.Candidate, actual, canonical int64, isrc string) (bool, error) {
 	var requested int64
 	if c.RequestedID != "" && c.RequestedID != c.Track.ID {
 		track, err := tx.GetTrackBySpotifyID(ctx, c.RequestedID)
@@ -231,5 +234,23 @@ func candidateDuplicate(ctx context.Context, tx *storage.Tx, userID int64, forma
 			return err == nil, err
 		}
 	}
-	return false, nil
+	if isrc == "" && canonical != 0 && canonical != actual {
+		root, err := tx.GetTrack(ctx, canonical)
+		if err != nil {
+			return false, err
+		}
+		isrc = root.ISRC.String
+	}
+	if isrc == "" {
+		return false, nil
+	}
+	// Older roots may have gained an ISRC without joining an existing family.
+	// Check every family with the code while leaving their catalog links alone.
+	_, err := tx.FindHistoryImportISRCDuplicate(ctx, storedb.FindHistoryImportISRCDuplicateParams{
+		UserID: userID, FirstMS: args.FirstMS, LastMS: args.LastMS, ISRC: nullableText(isrc),
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
 }

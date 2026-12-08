@@ -45,6 +45,15 @@ WHERE user_id = sqlc.arg(user_id) AND original_track_id = sqlc.arg(track_id)
   AND played_at_ms >= sqlc.arg(first_ms) AND played_at_ms <= sqlc.arg(last_ms)
 LIMIT 1;
 
+-- name: FindHistoryImportISRCDuplicate :one
+SELECT id FROM listens
+WHERE user_id = sqlc.arg(user_id)
+  AND played_at_ms >= sqlc.arg(first_ms) AND played_at_ms <= sqlc.arg(last_ms)
+  AND track_id IN (
+    SELECT COALESCE(merged_into, id) FROM tracks WHERE isrc = sqlc.arg(isrc)
+  )
+LIMIT 1;
+
 -- name: MoveHistoryImportListen :execrows
 UPDATE listens SET played_at_ms = sqlc.arg(to_ms)
 WHERE listens.id = sqlc.arg(listen_id) AND listens.user_id = sqlc.arg(user_id)
@@ -89,3 +98,8 @@ SELECT track_id,
 FROM history_import_resolutions
 WHERE job_id = sqlc.arg(job_id) AND title = '' AND artist = ''
   AND track_id IN (sqlc.slice('track_ids'));
+
+-- name: ListHistoryImportStagedTrackFacts :many
+SELECT track_id, CAST(COALESCE(json_extract(payload, '$.ISRC'), '') AS TEXT) AS isrc
+FROM history_import_catalog
+WHERE job_id = sqlc.arg(job_id) AND track_id IN (sqlc.slice('track_ids'));

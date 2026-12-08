@@ -13,7 +13,7 @@ import (
 )
 
 // LookupCatalogTrack returns a locally reusable release with ordered credits.
-// A nil result means Spotify lookup is needed.
+// A nil result means Spotify lookup is needed for release metadata or ISRC.
 func (s *Store) LookupCatalogTrack(ctx context.Context, id string) (result *historyimport.Track, err error) {
 	err = s.db.Read().WithHistoryImportSnapshot(ctx, func(queries *storedb.Queries) error {
 		track, err := queries.GetHistoryImportCatalogTrack(ctx, id)
@@ -23,7 +23,7 @@ func (s *Store) LookupCatalogTrack(ctx context.Context, id string) (result *hist
 		if err != nil {
 			return err
 		}
-		if track.AlbumSpotifyID == "" {
+		if track.AlbumSpotifyID == "" || track.ISRC.String == "" {
 			return nil
 		}
 		artists, err := queries.ListTrackArtists(ctx, track.ID)

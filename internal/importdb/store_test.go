@@ -296,6 +296,40 @@ func TestOwnedJobsCacheAndCheckpointCAS(t *testing.T) {
 	}
 }
 
+func TestCanceledWorkerCannotAdvanceMatchingCheckpointAfterPause(t *testing.T) {
+	ctx := t.Context()
+	db := openStore(t, filepath.Join(t.TempDir(), "history.sqlite"))
+	owner := createUser(t, db, "owner")
+	job := createJob(t, db, owner, "owner", string(historyimport.Privacy))
+	store := New(db)
+	before := historyimport.Checkpoint{Validated: true, TotalRows: 1}
+	check(t, store.Commit(ctx, job, historyimport.Batch{After: before}))
+	worker, cancel := context.WithCancel(ctx)
+	cancel()
+
+	row, err := store.GetJob(ctx, job.UserID, parseJobID(t, job))
+	check(t, err)
+	check(t, db.Write(ctx, func(tx *storage.Tx) error {
+		_, err := tx.UpdateImportJob(ctx, storedb.UpdateImportJobParams{
+			ID: row.ID, ExpectedRevision: row.Revision, Status: "paused",
+			Total: row.Total, Position: row.Position, Checkpoint: row.Checkpoint,
+			RetryAtMS: row.RetryAtMS, MetadataJSON: row.MetadataJSON,
+		})
+		return err
+	}))
+	after := before
+	after.NextRow, after.Done = 1, true
+	err = store.Commit(worker, job, historyimport.Batch{Before: before, After: after})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled worker commit returned %v", err)
+	}
+	actual, err := store.Checkpoint(ctx, job)
+	check(t, err)
+	if actual != before {
+		t.Fatalf("canceled worker advanced checkpoint to %+v", actual)
+	}
+}
+
 func TestExtendedPlanningAndRawMoves(t *testing.T) {
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "history.sqlite")
