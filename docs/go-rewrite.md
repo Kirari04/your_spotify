@@ -27,6 +27,8 @@ For cutover, stop the legacy app from writing before taking the final backup. Us
 
 The migration stores the legacy import checkpoint for review. Pending jobs with all their original files replay from the beginning with the rewrite's duplicate checks. The command reports jobs with missing or unusable upload files.
 
+Hanuta's ISRC lookup results, lookup wait state, completed merge totals, and MusicBrainz genre cache carry over. If a legacy merge was interrupted, use the merge preview and Apply in Settings to recompute the remaining changes from the migrated catalog.
+
 ## Backup and rollback
 
 Use `yourspotify backup DESTINATION` for an online SQLite snapshot, with a new filename on a mounted backup filesystem. To back up retained uploads alongside the same database state, stop the container and copy the complete data volume. Test restoration on a separate volume. Protect backups with the same access controls as the running volume because they contain Spotify account grants and listening history.
