@@ -105,7 +105,7 @@ func (r *Repository) Detail(ctx context.Context, query DetailQuery) (Detail, err
 	}
 
 	var out Detail
-	err = r.store.ReadStats(ctx, func(q *storedb.Queries) error {
+	err = r.readStats(ctx, func(q *storedb.Queries) error {
 		d, err := query.selection(ctx, q, b)
 		if err != nil {
 			return err
@@ -183,7 +183,7 @@ func (d detailSelection) days(ctx context.Context, q *storedb.Queries, instanceT
 	if err != nil {
 		return nil, err
 	}
-	loc, err := listeningTimezone(settings.Timezone.String, instanceTimezone)
+	loc, err := ListeningTimezone(settings.Timezone.String, instanceTimezone)
 	if err != nil {
 		return nil, err
 	}
@@ -359,7 +359,7 @@ func (r *Repository) DetailRank(ctx context.Context, query DetailQuery) (*Detail
 		return nil, err
 	}
 	var out *DetailRank
-	err = r.store.ReadStats(ctx, func(q *storedb.Queries) error {
+	err = r.readStats(ctx, func(q *storedb.Queries) error {
 		d, err := query.selection(ctx, q, b)
 		if err != nil {
 			return err

@@ -107,7 +107,7 @@ message GenreEra {
 }
 
 message GetStoryRequest {
-  uint32 forgotten_days = 1; // Defaults to 91.
+  uint32 forgotten_days = 1; // Defaults to 182.
   uint32 limit = 2; // Per ranked list. Defaults to 10, maximum 100.
 }
 
@@ -163,6 +163,7 @@ message VarietyStep {
   string date = 1;
   uint64 distinct_tracks = 2;
   uint64 distinct_artists = 3;
+  uint64 listens = 4;
 }
 
 message GetHabitsRequest {
@@ -173,12 +174,23 @@ message GetHabitsRequest {
 
 message GetHabitsResponse {
   GetOverviewResponse overview = 1;
-  GetOverviewResponse usual = 2; // History preceding the selected period.
+  GetOverviewResponse usual = 2; // Whole visible history through today.
   repeated HabitSession sessions = 3;
   repeated DayPartRanking day_parts = 4;
   repeated VarietyStep variety = 5;
   HookSummary hooks = 6;
   uint32 week_starts_on = 7; // ISO weekday from Monday (1) through Sunday (7).
+  double plays_per_listened_hour = 8; // Play-weighted.
+  double usual_plays_per_listened_hour = 9;
+  InsightStreak longest_streak = 10;
+  uint64 new_tracks = 11;
+  uint64 new_artists = 12;
+}
+
+message InsightStreak {
+  string start_date = 1;
+  string end_date = 2;
+  uint32 days = 3;
 }
 
 message ReleaseYearListening {
@@ -190,6 +202,7 @@ message ReleaseYearListening {
 message GenreListening {
   string genre = 1;
   ListeningTotal total = 2;
+  repeated RankedItem artists = 3;
 }
 
 message ReleaseTypeListening {
@@ -216,6 +229,8 @@ message TasteSummary {
   optional int32 median_release_year = 9;
   optional int32 musical_age = 10;
   repeated TasteStep steps = 11;
+  uint64 genre_covered_listens = 12;
+  repeated RankedItem top_artists = 13;
 }
 
 message GetTasteRequest {
@@ -291,6 +306,7 @@ message RecapRhythm {
 
 message GetRecapRequest {
   int32 year = 1; // Zero selects the default year for the owner.
+  uint32 limit = 2; // Per ranked list. Defaults to 30, maximum 100.
 }
 
 message GetRecapResponse {
@@ -315,4 +331,5 @@ message GetRecapResponse {
   repeated ListeningPhase track_phases = 19;
   repeated ListeningPhase artist_phases = 20;
   TasteSummary taste = 21;
+  InsightStreak longest_streak = 22;
 }

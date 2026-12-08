@@ -8,8 +8,8 @@ import (
 	"errors"
 	"strings"
 	"time"
-	_ "time/tzdata"
 
+	"github.com/Kirari04/your_spotify/internal/readstats"
 	"github.com/Kirari04/your_spotify/internal/storage"
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
 )
@@ -17,11 +17,18 @@ import (
 var ErrInvalidQuery = errors.New("invalid listening story query")
 
 type Repository struct {
-	store *storage.Store
+	readStats func(context.Context, func(*storedb.Queries) error) error
 }
 
 func New(store *storage.Store) *Repository {
-	return &Repository{store: store}
+	return &Repository{readStats: store.ReadStats}
+}
+
+// OnSnapshot reuses the caller's read transaction across related results.
+func OnSnapshot(q *storedb.Queries) *Repository {
+	return &Repository{readStats: func(_ context.Context, run func(*storedb.Queries) error) error {
+		return run(q)
+	}}
 }
 
 type Options struct {
@@ -41,22 +48,14 @@ func (r *Repository) read(ctx context.Context, opts Options, run func(*storedb.Q
 	if opts.UserID <= 0 {
 		return ErrInvalidQuery
 	}
-	return r.store.ReadStats(ctx, func(q *storedb.Queries) error {
+	return r.readStats(ctx, func(q *storedb.Queries) error {
 		settings, err := q.GetUserSettings(ctx, opts.UserID)
 		if err != nil {
 			return err
 		}
-		loc := opts.InstanceTimezone
-		if tz := settings.Timezone.String; settings.Timezone.Valid && tz != "" && tz != "Local" {
-			if preferred, err := time.LoadLocation(tz); err == nil {
-				loc = preferred
-			}
-		}
-		if loc == nil {
-			loc, err = time.LoadLocation("Europe/Paris")
-			if err != nil {
-				return err
-			}
+		loc, err := readstats.ListeningTimezone(settings.Timezone.String, opts.InstanceTimezone)
+		if err != nil {
+			return err
 		}
 		now := opts.Now
 		if now.IsZero() {

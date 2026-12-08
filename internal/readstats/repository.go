@@ -16,11 +16,18 @@ import (
 var ErrInvalidQuery = errors.New("invalid stats query")
 
 type Repository struct {
-	store *storage.Store
+	readStats func(context.Context, func(*storedb.Queries) error) error
 }
 
 func New(store *storage.Store) *Repository {
-	return &Repository{store: store}
+	return &Repository{readStats: store.ReadStats}
+}
+
+// OnSnapshot reuses the caller's read transaction across related results.
+func OnSnapshot(q *storedb.Queries) *Repository {
+	return &Repository{readStats: func(_ context.Context, run func(*storedb.Queries) error) error {
+		return run(q)
+	}}
 }
 
 // Period filters timestamps strictly after Start and strictly before End.
@@ -105,8 +112,12 @@ func (r *Repository) VisibleDateRange(ctx context.Context, scope Scope) (*DateRa
 	if err != nil {
 		return nil, err
 	}
-	row, err := r.store.Read().GetVisibleStatsDateRange(ctx, storedb.GetVisibleStatsDateRangeParams{
-		UserID: scope.UserID, FirstMS: b.firstMS, LastMS: b.lastMS,
+	var row storedb.GetVisibleStatsDateRangeRow
+	err = r.readStats(ctx, func(q *storedb.Queries) error {
+		row, err = q.GetVisibleStatsDateRange(ctx, storedb.GetVisibleStatsDateRangeParams{
+			UserID: scope.UserID, FirstMS: b.firstMS, LastMS: b.lastMS,
+		})
+		return err
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

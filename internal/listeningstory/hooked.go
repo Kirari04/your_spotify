@@ -131,6 +131,10 @@ func (r *Repository) HooksPerYear(ctx context.Context, opts Options, limit int) 
 	if err != nil {
 		return nil, err
 	}
+	return hooksPerYear(phases, limit), nil
+}
+
+func hooksPerYear(phases []ListedPhase, limit int) []YearHooks {
 	years := make(map[int][]ListedPhase)
 	for _, phase := range phases {
 		year, _, _ := phase.Start.Date()
@@ -142,7 +146,7 @@ func (r *Repository) HooksPerYear(ctx context.Context, opts Options, limit int) 
 	for _, year := range slices.SortedFunc(maps.Keys(years), func(a, b int) int { return cmp.Compare(b, a) }) {
 		out = append(out, YearHooks{year, years[year]})
 	}
-	return out, nil
+	return out
 }
 
 func (r *Repository) listPhases(ctx context.Context, opts Options, start, end time.Time, artist, hooksOnly bool) ([]ListedPhase, error) {
@@ -302,4 +306,28 @@ func phaseItemID(ctx context.Context, q *storedb.Queries, spotifyID string, arti
 		return item.MergedInto.Int64, err
 	}
 	return item.ID, err
+}
+
+// StoryHooks computes the strongest original hooks overall and per year.
+func (r *Repository) StoryHooks(ctx context.Context, opts Options, limit int) ([]ListedPhase, []YearHooks, error) {
+	if limit <= 0 {
+		return nil, nil, ErrInvalidQuery
+	}
+	phases, err := r.listPhases(ctx, opts, time.Time{}, time.Time{}, false, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	return phases[:min(limit, len(phases))], hooksPerYear(phases, 3), nil
+}
+
+// HooksAndSummary reuses a single song-phase pass for the ranked and aggregate views.
+func (r *Repository) HooksAndSummary(ctx context.Context, opts Options, start, end time.Time, step SummaryStep, limit int) ([]ListedPhase, HookSummary, error) {
+	if limit <= 0 || (step != ByMonth && step != ByYear) {
+		return nil, HookSummary{}, ErrInvalidQuery
+	}
+	phases, err := r.listPhases(ctx, opts, start, end, false, false)
+	if err != nil {
+		return nil, HookSummary{}, err
+	}
+	return phases[:min(limit, len(phases))], summarizeHooks(phases, step), nil
 }

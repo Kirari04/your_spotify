@@ -119,3 +119,36 @@ func catalogID(ctx context.Context, q *storedb.Queries, kind ItemKind, id string
 		return 0, ErrInvalidQuery
 	}
 }
+
+// SnapshotCatalog caches hydration for IDs already selected from an authorized
+// listening query in q. It must not be used to hydrate request-supplied IDs.
+type SnapshotCatalog struct {
+	reader *catalogReader
+	ids    map[ItemKind]map[string]int64
+}
+
+func NewSnapshotCatalog(ctx context.Context, q *storedb.Queries) *SnapshotCatalog {
+	return &SnapshotCatalog{reader: newCatalogReader(ctx, q), ids: make(map[ItemKind]map[string]int64)}
+}
+
+func (c *SnapshotCatalog) ItemBySpotifyID(kind ItemKind, id string) (CatalogItem, error) {
+	ids := c.ids[kind]
+	if ids == nil {
+		ids = make(map[string]int64)
+		c.ids[kind] = ids
+	}
+	key, ok := ids[id]
+	if !ok {
+		var err error
+		key, err = catalogID(c.reader.ctx, c.reader.q, kind, id)
+		if err != nil {
+			return CatalogItem{}, err
+		}
+		ids[id] = key
+	}
+	return c.reader.item(kind, key)
+}
+
+func (c *SnapshotCatalog) ItemByKey(kind ItemKind, id int64) (CatalogItem, error) {
+	return c.reader.item(kind, id)
+}

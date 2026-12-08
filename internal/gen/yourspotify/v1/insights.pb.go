@@ -832,7 +832,7 @@ func (x *GenreEra) GetArtists() []*RankedItem {
 
 type GetStoryRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	ForgottenDays uint32                 `protobuf:"varint,1,opt,name=forgotten_days,json=forgottenDays,proto3" json:"forgotten_days,omitempty"` // Defaults to 91.
+	ForgottenDays uint32                 `protobuf:"varint,1,opt,name=forgotten_days,json=forgottenDays,proto3" json:"forgotten_days,omitempty"` // Defaults to 182.
 	Limit         uint32                 `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`                                      // Per ranked list. Defaults to 10, maximum 100.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1363,6 +1363,7 @@ type VarietyStep struct {
 	Date            string                 `protobuf:"bytes,1,opt,name=date,proto3" json:"date,omitempty"`
 	DistinctTracks  uint64                 `protobuf:"varint,2,opt,name=distinct_tracks,json=distinctTracks,proto3" json:"distinct_tracks,omitempty"`
 	DistinctArtists uint64                 `protobuf:"varint,3,opt,name=distinct_artists,json=distinctArtists,proto3" json:"distinct_artists,omitempty"`
+	Listens         uint64                 `protobuf:"varint,4,opt,name=listens,proto3" json:"listens,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1414,6 +1415,13 @@ func (x *VarietyStep) GetDistinctTracks() uint64 {
 func (x *VarietyStep) GetDistinctArtists() uint64 {
 	if x != nil {
 		return x.DistinctArtists
+	}
+	return 0
+}
+
+func (x *VarietyStep) GetListens() uint64 {
+	if x != nil {
+		return x.Listens
 	}
 	return 0
 }
@@ -1479,16 +1487,21 @@ func (x *GetHabitsRequest) GetStep() InsightStep {
 }
 
 type GetHabitsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Overview      *GetOverviewResponse   `protobuf:"bytes,1,opt,name=overview,proto3" json:"overview,omitempty"`
-	Usual         *GetOverviewResponse   `protobuf:"bytes,2,opt,name=usual,proto3" json:"usual,omitempty"` // History preceding the selected period.
-	Sessions      []*HabitSession        `protobuf:"bytes,3,rep,name=sessions,proto3" json:"sessions,omitempty"`
-	DayParts      []*DayPartRanking      `protobuf:"bytes,4,rep,name=day_parts,json=dayParts,proto3" json:"day_parts,omitempty"`
-	Variety       []*VarietyStep         `protobuf:"bytes,5,rep,name=variety,proto3" json:"variety,omitempty"`
-	Hooks         *HookSummary           `protobuf:"bytes,6,opt,name=hooks,proto3" json:"hooks,omitempty"`
-	WeekStartsOn  uint32                 `protobuf:"varint,7,opt,name=week_starts_on,json=weekStartsOn,proto3" json:"week_starts_on,omitempty"` // ISO weekday from Monday (1) through Sunday (7).
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"open.v1"`
+	Overview                  *GetOverviewResponse   `protobuf:"bytes,1,opt,name=overview,proto3" json:"overview,omitempty"`
+	Usual                     *GetOverviewResponse   `protobuf:"bytes,2,opt,name=usual,proto3" json:"usual,omitempty"` // Whole visible history through today.
+	Sessions                  []*HabitSession        `protobuf:"bytes,3,rep,name=sessions,proto3" json:"sessions,omitempty"`
+	DayParts                  []*DayPartRanking      `protobuf:"bytes,4,rep,name=day_parts,json=dayParts,proto3" json:"day_parts,omitempty"`
+	Variety                   []*VarietyStep         `protobuf:"bytes,5,rep,name=variety,proto3" json:"variety,omitempty"`
+	Hooks                     *HookSummary           `protobuf:"bytes,6,opt,name=hooks,proto3" json:"hooks,omitempty"`
+	WeekStartsOn              uint32                 `protobuf:"varint,7,opt,name=week_starts_on,json=weekStartsOn,proto3" json:"week_starts_on,omitempty"`                            // ISO weekday from Monday (1) through Sunday (7).
+	PlaysPerListenedHour      float64                `protobuf:"fixed64,8,opt,name=plays_per_listened_hour,json=playsPerListenedHour,proto3" json:"plays_per_listened_hour,omitempty"` // Play-weighted.
+	UsualPlaysPerListenedHour float64                `protobuf:"fixed64,9,opt,name=usual_plays_per_listened_hour,json=usualPlaysPerListenedHour,proto3" json:"usual_plays_per_listened_hour,omitempty"`
+	LongestStreak             *InsightStreak         `protobuf:"bytes,10,opt,name=longest_streak,json=longestStreak,proto3" json:"longest_streak,omitempty"`
+	NewTracks                 uint64                 `protobuf:"varint,11,opt,name=new_tracks,json=newTracks,proto3" json:"new_tracks,omitempty"`
+	NewArtists                uint64                 `protobuf:"varint,12,opt,name=new_artists,json=newArtists,proto3" json:"new_artists,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *GetHabitsResponse) Reset() {
@@ -1570,6 +1583,101 @@ func (x *GetHabitsResponse) GetWeekStartsOn() uint32 {
 	return 0
 }
 
+func (x *GetHabitsResponse) GetPlaysPerListenedHour() float64 {
+	if x != nil {
+		return x.PlaysPerListenedHour
+	}
+	return 0
+}
+
+func (x *GetHabitsResponse) GetUsualPlaysPerListenedHour() float64 {
+	if x != nil {
+		return x.UsualPlaysPerListenedHour
+	}
+	return 0
+}
+
+func (x *GetHabitsResponse) GetLongestStreak() *InsightStreak {
+	if x != nil {
+		return x.LongestStreak
+	}
+	return nil
+}
+
+func (x *GetHabitsResponse) GetNewTracks() uint64 {
+	if x != nil {
+		return x.NewTracks
+	}
+	return 0
+}
+
+func (x *GetHabitsResponse) GetNewArtists() uint64 {
+	if x != nil {
+		return x.NewArtists
+	}
+	return 0
+}
+
+type InsightStreak struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StartDate     string                 `protobuf:"bytes,1,opt,name=start_date,json=startDate,proto3" json:"start_date,omitempty"`
+	EndDate       string                 `protobuf:"bytes,2,opt,name=end_date,json=endDate,proto3" json:"end_date,omitempty"`
+	Days          uint32                 `protobuf:"varint,3,opt,name=days,proto3" json:"days,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InsightStreak) Reset() {
+	*x = InsightStreak{}
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InsightStreak) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InsightStreak) ProtoMessage() {}
+
+func (x *InsightStreak) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InsightStreak.ProtoReflect.Descriptor instead.
+func (*InsightStreak) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *InsightStreak) GetStartDate() string {
+	if x != nil {
+		return x.StartDate
+	}
+	return ""
+}
+
+func (x *InsightStreak) GetEndDate() string {
+	if x != nil {
+		return x.EndDate
+	}
+	return ""
+}
+
+func (x *InsightStreak) GetDays() uint32 {
+	if x != nil {
+		return x.Days
+	}
+	return 0
+}
+
 type ReleaseYearListening struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Year          int32                  `protobuf:"varint,1,opt,name=year,proto3" json:"year,omitempty"`
@@ -1581,7 +1689,7 @@ type ReleaseYearListening struct {
 
 func (x *ReleaseYearListening) Reset() {
 	*x = ReleaseYearListening{}
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[20]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1593,7 +1701,7 @@ func (x *ReleaseYearListening) String() string {
 func (*ReleaseYearListening) ProtoMessage() {}
 
 func (x *ReleaseYearListening) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[20]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1606,7 +1714,7 @@ func (x *ReleaseYearListening) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseYearListening.ProtoReflect.Descriptor instead.
 func (*ReleaseYearListening) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{20}
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ReleaseYearListening) GetYear() int32 {
@@ -1634,13 +1742,14 @@ type GenreListening struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Genre         string                 `protobuf:"bytes,1,opt,name=genre,proto3" json:"genre,omitempty"`
 	Total         *ListeningTotal        `protobuf:"bytes,2,opt,name=total,proto3" json:"total,omitempty"`
+	Artists       []*RankedItem          `protobuf:"bytes,3,rep,name=artists,proto3" json:"artists,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GenreListening) Reset() {
 	*x = GenreListening{}
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[21]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1652,7 +1761,7 @@ func (x *GenreListening) String() string {
 func (*GenreListening) ProtoMessage() {}
 
 func (x *GenreListening) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[21]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1665,7 +1774,7 @@ func (x *GenreListening) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GenreListening.ProtoReflect.Descriptor instead.
 func (*GenreListening) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{21}
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GenreListening) GetGenre() string {
@@ -1682,6 +1791,13 @@ func (x *GenreListening) GetTotal() *ListeningTotal {
 	return nil
 }
 
+func (x *GenreListening) GetArtists() []*RankedItem {
+	if x != nil {
+		return x.Artists
+	}
+	return nil
+}
+
 type ReleaseTypeListening struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ReleaseType   string                 `protobuf:"bytes,1,opt,name=release_type,json=releaseType,proto3" json:"release_type,omitempty"`
@@ -1692,7 +1808,7 @@ type ReleaseTypeListening struct {
 
 func (x *ReleaseTypeListening) Reset() {
 	*x = ReleaseTypeListening{}
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[22]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1704,7 +1820,7 @@ func (x *ReleaseTypeListening) String() string {
 func (*ReleaseTypeListening) ProtoMessage() {}
 
 func (x *ReleaseTypeListening) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[22]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1717,7 +1833,7 @@ func (x *ReleaseTypeListening) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseTypeListening.ProtoReflect.Descriptor instead.
 func (*ReleaseTypeListening) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{22}
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ReleaseTypeListening) GetReleaseType() string {
@@ -1746,7 +1862,7 @@ type TasteStep struct {
 
 func (x *TasteStep) Reset() {
 	*x = TasteStep{}
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[23]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1758,7 +1874,7 @@ func (x *TasteStep) String() string {
 func (*TasteStep) ProtoMessage() {}
 
 func (x *TasteStep) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[23]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1771,7 +1887,7 @@ func (x *TasteStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TasteStep.ProtoReflect.Descriptor instead.
 func (*TasteStep) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{23}
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *TasteStep) GetDate() string {
@@ -1815,13 +1931,15 @@ type TasteSummary struct {
 	MedianReleaseYear   *int32                  `protobuf:"varint,9,opt,name=median_release_year,json=medianReleaseYear,proto3,oneof" json:"median_release_year,omitempty"`
 	MusicalAge          *int32                  `protobuf:"varint,10,opt,name=musical_age,json=musicalAge,proto3,oneof" json:"musical_age,omitempty"`
 	Steps               []*TasteStep            `protobuf:"bytes,11,rep,name=steps,proto3" json:"steps,omitempty"`
+	GenreCoveredListens uint64                  `protobuf:"varint,12,opt,name=genre_covered_listens,json=genreCoveredListens,proto3" json:"genre_covered_listens,omitempty"`
+	TopArtists          []*RankedItem           `protobuf:"bytes,13,rep,name=top_artists,json=topArtists,proto3" json:"top_artists,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
 
 func (x *TasteSummary) Reset() {
 	*x = TasteSummary{}
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[24]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1833,7 +1951,7 @@ func (x *TasteSummary) String() string {
 func (*TasteSummary) ProtoMessage() {}
 
 func (x *TasteSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[24]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1846,7 +1964,7 @@ func (x *TasteSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TasteSummary.ProtoReflect.Descriptor instead.
 func (*TasteSummary) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{24}
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *TasteSummary) GetReleaseYears() []*ReleaseYearListening {
@@ -1926,6 +2044,20 @@ func (x *TasteSummary) GetSteps() []*TasteStep {
 	return nil
 }
 
+func (x *TasteSummary) GetGenreCoveredListens() uint64 {
+	if x != nil {
+		return x.GenreCoveredListens
+	}
+	return 0
+}
+
+func (x *TasteSummary) GetTopArtists() []*RankedItem {
+	if x != nil {
+		return x.TopArtists
+	}
+	return nil
+}
+
 type GetTasteRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Period        *ListeningPeriod       `protobuf:"bytes,1,opt,name=period,proto3" json:"period,omitempty"`
@@ -1937,7 +2069,7 @@ type GetTasteRequest struct {
 
 func (x *GetTasteRequest) Reset() {
 	*x = GetTasteRequest{}
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[25]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1949,7 +2081,7 @@ func (x *GetTasteRequest) String() string {
 func (*GetTasteRequest) ProtoMessage() {}
 
 func (x *GetTasteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[25]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1962,7 +2094,7 @@ func (x *GetTasteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTasteRequest.ProtoReflect.Descriptor instead.
 func (*GetTasteRequest) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{25}
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GetTasteRequest) GetPeriod() *ListeningPeriod {
@@ -1996,7 +2128,7 @@ type GetTasteResponse struct {
 
 func (x *GetTasteResponse) Reset() {
 	*x = GetTasteResponse{}
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[26]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2008,7 +2140,7 @@ func (x *GetTasteResponse) String() string {
 func (*GetTasteResponse) ProtoMessage() {}
 
 func (x *GetTasteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[26]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2021,7 +2153,7 @@ func (x *GetTasteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTasteResponse.ProtoReflect.Descriptor instead.
 func (*GetTasteResponse) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{26}
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *GetTasteResponse) GetTaste() *TasteSummary {
@@ -2051,7 +2183,7 @@ type DiscoveryItem struct {
 
 func (x *DiscoveryItem) Reset() {
 	*x = DiscoveryItem{}
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[27]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2063,7 +2195,7 @@ func (x *DiscoveryItem) String() string {
 func (*DiscoveryItem) ProtoMessage() {}
 
 func (x *DiscoveryItem) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[27]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2076,7 +2208,7 @@ func (x *DiscoveryItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiscoveryItem.ProtoReflect.Descriptor instead.
 func (*DiscoveryItem) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{27}
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *DiscoveryItem) GetItem() *RankedItem {
@@ -2125,7 +2257,7 @@ type DiscoveryStep struct {
 
 func (x *DiscoveryStep) Reset() {
 	*x = DiscoveryStep{}
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[28]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2137,7 +2269,7 @@ func (x *DiscoveryStep) String() string {
 func (*DiscoveryStep) ProtoMessage() {}
 
 func (x *DiscoveryStep) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[28]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2150,7 +2282,7 @@ func (x *DiscoveryStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiscoveryStep.ProtoReflect.Descriptor instead.
 func (*DiscoveryStep) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{28}
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *DiscoveryStep) GetDate() string {
@@ -2198,7 +2330,7 @@ type DiscoverySummary struct {
 
 func (x *DiscoverySummary) Reset() {
 	*x = DiscoverySummary{}
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[29]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2210,7 +2342,7 @@ func (x *DiscoverySummary) String() string {
 func (*DiscoverySummary) ProtoMessage() {}
 
 func (x *DiscoverySummary) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[29]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2223,7 +2355,7 @@ func (x *DiscoverySummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiscoverySummary.ProtoReflect.Descriptor instead.
 func (*DiscoverySummary) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{29}
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *DiscoverySummary) GetListens() uint64 {
@@ -2349,7 +2481,7 @@ type GetDiscoveriesRequest struct {
 
 func (x *GetDiscoveriesRequest) Reset() {
 	*x = GetDiscoveriesRequest{}
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[30]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2361,7 +2493,7 @@ func (x *GetDiscoveriesRequest) String() string {
 func (*GetDiscoveriesRequest) ProtoMessage() {}
 
 func (x *GetDiscoveriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[30]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2374,7 +2506,7 @@ func (x *GetDiscoveriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDiscoveriesRequest.ProtoReflect.Descriptor instead.
 func (*GetDiscoveriesRequest) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{30}
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *GetDiscoveriesRequest) GetPeriod() *ListeningPeriod {
@@ -2411,7 +2543,7 @@ type GetDiscoveriesResponse struct {
 
 func (x *GetDiscoveriesResponse) Reset() {
 	*x = GetDiscoveriesResponse{}
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[31]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2423,7 +2555,7 @@ func (x *GetDiscoveriesResponse) String() string {
 func (*GetDiscoveriesResponse) ProtoMessage() {}
 
 func (x *GetDiscoveriesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[31]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2436,7 +2568,7 @@ func (x *GetDiscoveriesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDiscoveriesResponse.ProtoReflect.Descriptor instead.
 func (*GetDiscoveriesResponse) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{31}
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *GetDiscoveriesResponse) GetDiscoveries() *DiscoverySummary {
@@ -2485,7 +2617,7 @@ type RecapRank struct {
 
 func (x *RecapRank) Reset() {
 	*x = RecapRank{}
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[32]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2497,7 +2629,7 @@ func (x *RecapRank) String() string {
 func (*RecapRank) ProtoMessage() {}
 
 func (x *RecapRank) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[32]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2510,7 +2642,7 @@ func (x *RecapRank) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecapRank.ProtoReflect.Descriptor instead.
 func (*RecapRank) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{32}
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *RecapRank) GetItem() *RankedItem {
@@ -2546,7 +2678,7 @@ type RecapRhythm struct {
 
 func (x *RecapRhythm) Reset() {
 	*x = RecapRhythm{}
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[33]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2558,7 +2690,7 @@ func (x *RecapRhythm) String() string {
 func (*RecapRhythm) ProtoMessage() {}
 
 func (x *RecapRhythm) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[33]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2571,7 +2703,7 @@ func (x *RecapRhythm) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecapRhythm.ProtoReflect.Descriptor instead.
 func (*RecapRhythm) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{33}
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *RecapRhythm) GetPart() DayPart {
@@ -2604,14 +2736,15 @@ func (x *RecapRhythm) GetCompared() bool {
 
 type GetRecapRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Year          int32                  `protobuf:"varint,1,opt,name=year,proto3" json:"year,omitempty"` // Zero selects the default year for the owner.
+	Year          int32                  `protobuf:"varint,1,opt,name=year,proto3" json:"year,omitempty"`   // Zero selects the default year for the owner.
+	Limit         uint32                 `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"` // Per ranked list. Defaults to 30, maximum 100.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetRecapRequest) Reset() {
 	*x = GetRecapRequest{}
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[34]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2623,7 +2756,7 @@ func (x *GetRecapRequest) String() string {
 func (*GetRecapRequest) ProtoMessage() {}
 
 func (x *GetRecapRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[34]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2636,12 +2769,19 @@ func (x *GetRecapRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRecapRequest.ProtoReflect.Descriptor instead.
 func (*GetRecapRequest) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{34}
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *GetRecapRequest) GetYear() int32 {
 	if x != nil {
 		return x.Year
+	}
+	return 0
+}
+
+func (x *GetRecapRequest) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
 	}
 	return 0
 }
@@ -2669,13 +2809,14 @@ type GetRecapResponse struct {
 	TrackPhases           []*ListeningPhase      `protobuf:"bytes,19,rep,name=track_phases,json=trackPhases,proto3" json:"track_phases,omitempty"`
 	ArtistPhases          []*ListeningPhase      `protobuf:"bytes,20,rep,name=artist_phases,json=artistPhases,proto3" json:"artist_phases,omitempty"`
 	Taste                 *TasteSummary          `protobuf:"bytes,21,opt,name=taste,proto3" json:"taste,omitempty"`
+	LongestStreak         *InsightStreak         `protobuf:"bytes,22,opt,name=longest_streak,json=longestStreak,proto3" json:"longest_streak,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
 
 func (x *GetRecapResponse) Reset() {
 	*x = GetRecapResponse{}
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[35]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2687,7 +2828,7 @@ func (x *GetRecapResponse) String() string {
 func (*GetRecapResponse) ProtoMessage() {}
 
 func (x *GetRecapResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_insights_proto_msgTypes[35]
+	mi := &file_yourspotify_v1_insights_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2700,7 +2841,7 @@ func (x *GetRecapResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRecapResponse.ProtoReflect.Descriptor instead.
 func (*GetRecapResponse) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{35}
+	return file_yourspotify_v1_insights_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GetRecapResponse) GetYear() int32 {
@@ -2850,6 +2991,13 @@ func (x *GetRecapResponse) GetTaste() *TasteSummary {
 	return nil
 }
 
+func (x *GetRecapResponse) GetLongestStreak() *InsightStreak {
+	if x != nil {
+		return x.LongestStreak
+	}
+	return nil
+}
+
 var File_yourspotify_v1_insights_proto protoreflect.FileDescriptor
 
 const file_yourspotify_v1_insights_proto_rawDesc = "" +
@@ -2960,15 +3108,16 @@ const file_yourspotify_v1_insights_proto_rawDesc = "" +
 	"\x04part\x18\x01 \x01(\x0e2\x17.yourspotify.v1.DayPartR\x04part\x124\n" +
 	"\x05total\x18\x02 \x01(\v2\x1e.yourspotify.v1.ListeningTotalR\x05total\x124\n" +
 	"\aartists\x18\x03 \x03(\v2\x1a.yourspotify.v1.RankedItemR\aartists\x122\n" +
-	"\x06tracks\x18\x04 \x03(\v2\x1a.yourspotify.v1.RankedItemR\x06tracks\"u\n" +
+	"\x06tracks\x18\x04 \x03(\v2\x1a.yourspotify.v1.RankedItemR\x06tracks\"\x8f\x01\n" +
 	"\vVarietyStep\x12\x12\n" +
 	"\x04date\x18\x01 \x01(\tR\x04date\x12'\n" +
 	"\x0fdistinct_tracks\x18\x02 \x01(\x04R\x0edistinctTracks\x12)\n" +
-	"\x10distinct_artists\x18\x03 \x01(\x04R\x0fdistinctArtists\"\x92\x01\n" +
+	"\x10distinct_artists\x18\x03 \x01(\x04R\x0fdistinctArtists\x12\x18\n" +
+	"\alistens\x18\x04 \x01(\x04R\alistens\"\x92\x01\n" +
 	"\x10GetHabitsRequest\x127\n" +
 	"\x06period\x18\x01 \x01(\v2\x1f.yourspotify.v1.ListeningPeriodR\x06period\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\rR\x05limit\x12/\n" +
-	"\x04step\x18\x03 \x01(\x0e2\x1b.yourspotify.v1.InsightStepR\x04step\"\x96\x03\n" +
+	"\x04step\x18\x03 \x01(\x0e2\x1b.yourspotify.v1.InsightStepR\x04step\"\x95\x05\n" +
 	"\x11GetHabitsResponse\x12?\n" +
 	"\boverview\x18\x01 \x01(\v2#.yourspotify.v1.GetOverviewResponseR\boverview\x129\n" +
 	"\x05usual\x18\x02 \x01(\v2#.yourspotify.v1.GetOverviewResponseR\x05usual\x128\n" +
@@ -2976,14 +3125,28 @@ const file_yourspotify_v1_insights_proto_rawDesc = "" +
 	"\tday_parts\x18\x04 \x03(\v2\x1e.yourspotify.v1.DayPartRankingR\bdayParts\x125\n" +
 	"\avariety\x18\x05 \x03(\v2\x1b.yourspotify.v1.VarietyStepR\avariety\x121\n" +
 	"\x05hooks\x18\x06 \x01(\v2\x1b.yourspotify.v1.HookSummaryR\x05hooks\x12$\n" +
-	"\x0eweek_starts_on\x18\a \x01(\rR\fweekStartsOn\"\x99\x01\n" +
+	"\x0eweek_starts_on\x18\a \x01(\rR\fweekStartsOn\x125\n" +
+	"\x17plays_per_listened_hour\x18\b \x01(\x01R\x14playsPerListenedHour\x12@\n" +
+	"\x1dusual_plays_per_listened_hour\x18\t \x01(\x01R\x19usualPlaysPerListenedHour\x12D\n" +
+	"\x0elongest_streak\x18\n" +
+	" \x01(\v2\x1d.yourspotify.v1.InsightStreakR\rlongestStreak\x12\x1d\n" +
+	"\n" +
+	"new_tracks\x18\v \x01(\x04R\tnewTracks\x12\x1f\n" +
+	"\vnew_artists\x18\f \x01(\x04R\n" +
+	"newArtists\"]\n" +
+	"\rInsightStreak\x12\x1d\n" +
+	"\n" +
+	"start_date\x18\x01 \x01(\tR\tstartDate\x12\x19\n" +
+	"\bend_date\x18\x02 \x01(\tR\aendDate\x12\x12\n" +
+	"\x04days\x18\x03 \x01(\rR\x04days\"\x99\x01\n" +
 	"\x14ReleaseYearListening\x12\x12\n" +
 	"\x04year\x18\x01 \x01(\x05R\x04year\x124\n" +
 	"\x05total\x18\x02 \x01(\v2\x1e.yourspotify.v1.ListeningTotalR\x05total\x127\n" +
-	"\ttop_track\x18\x03 \x01(\v2\x1a.yourspotify.v1.RankedItemR\btopTrack\"\\\n" +
+	"\ttop_track\x18\x03 \x01(\v2\x1a.yourspotify.v1.RankedItemR\btopTrack\"\x92\x01\n" +
 	"\x0eGenreListening\x12\x14\n" +
 	"\x05genre\x18\x01 \x01(\tR\x05genre\x124\n" +
-	"\x05total\x18\x02 \x01(\v2\x1e.yourspotify.v1.ListeningTotalR\x05total\"S\n" +
+	"\x05total\x18\x02 \x01(\v2\x1e.yourspotify.v1.ListeningTotalR\x05total\x124\n" +
+	"\aartists\x18\x03 \x03(\v2\x1a.yourspotify.v1.RankedItemR\aartists\"S\n" +
 	"\x14ReleaseTypeListening\x12!\n" +
 	"\frelease_type\x18\x01 \x01(\tR\vreleaseType\x12\x18\n" +
 	"\alistens\x18\x02 \x01(\x04R\alistens\"\xd6\x01\n" +
@@ -2993,7 +3156,7 @@ const file_yourspotify_v1_insights_proto_rawDesc = "" +
 	"\vmusical_age\x18\x03 \x01(\x05H\x00R\n" +
 	"musicalAge\x88\x01\x01\x124\n" +
 	"\aartists\x18\x04 \x03(\v2\x1a.yourspotify.v1.RankedItemR\aartistsB\x0e\n" +
-	"\f_musical_age\"\xe6\x04\n" +
+	"\f_musical_age\"\xd7\x05\n" +
 	"\fTasteSummary\x12I\n" +
 	"\rrelease_years\x18\x01 \x03(\v2$.yourspotify.v1.ReleaseYearListeningR\freleaseYears\x126\n" +
 	"\x06genres\x18\x02 \x03(\v2\x1e.yourspotify.v1.GenreListeningR\x06genres\x12I\n" +
@@ -3007,7 +3170,10 @@ const file_yourspotify_v1_insights_proto_rawDesc = "" +
 	"\vmusical_age\x18\n" +
 	" \x01(\x05H\x01R\n" +
 	"musicalAge\x88\x01\x01\x12/\n" +
-	"\x05steps\x18\v \x03(\v2\x19.yourspotify.v1.TasteStepR\x05stepsB\x16\n" +
+	"\x05steps\x18\v \x03(\v2\x19.yourspotify.v1.TasteStepR\x05steps\x122\n" +
+	"\x15genre_covered_listens\x18\f \x01(\x04R\x13genreCoveredListens\x12;\n" +
+	"\vtop_artists\x18\r \x03(\v2\x1a.yourspotify.v1.RankedItemR\n" +
+	"topArtistsB\x16\n" +
 	"\x14_median_release_yearB\x0e\n" +
 	"\f_musical_age\"\x91\x01\n" +
 	"\x0fGetTasteRequest\x127\n" +
@@ -3066,9 +3232,10 @@ const file_yourspotify_v1_insights_proto_rawDesc = "" +
 	"\x04part\x18\x01 \x01(\x0e2\x17.yourspotify.v1.DayPartR\x04part\x12#\n" +
 	"\rshare_percent\x18\x02 \x01(\rR\fsharePercent\x124\n" +
 	"\x16previous_share_percent\x18\x03 \x01(\rR\x14previousSharePercent\x12\x1a\n" +
-	"\bcompared\x18\x04 \x01(\bR\bcompared\"%\n" +
+	"\bcompared\x18\x04 \x01(\bR\bcompared\";\n" +
 	"\x0fGetRecapRequest\x12\x12\n" +
-	"\x04year\x18\x01 \x01(\x05R\x04year\"\x9e\t\n" +
+	"\x04year\x18\x01 \x01(\x05R\x04year\x12\x14\n" +
+	"\x05limit\x18\x02 \x01(\rR\x05limit\"\xe4\t\n" +
 	"\x10GetRecapResponse\x12\x12\n" +
 	"\x04year\x18\x01 \x01(\x05R\x04year\x12\x1d\n" +
 	"\n" +
@@ -3093,7 +3260,8 @@ const file_yourspotify_v1_insights_proto_rawDesc = "" +
 	"\vdiscoveries\x18\x12 \x01(\v2 .yourspotify.v1.DiscoverySummaryR\vdiscoveries\x12A\n" +
 	"\ftrack_phases\x18\x13 \x03(\v2\x1e.yourspotify.v1.ListeningPhaseR\vtrackPhases\x12C\n" +
 	"\rartist_phases\x18\x14 \x03(\v2\x1e.yourspotify.v1.ListeningPhaseR\fartistPhases\x122\n" +
-	"\x05taste\x18\x15 \x01(\v2\x1c.yourspotify.v1.TasteSummaryR\x05tasteB\x1a\n" +
+	"\x05taste\x18\x15 \x01(\v2\x1c.yourspotify.v1.TasteSummaryR\x05taste\x12D\n" +
+	"\x0elongest_streak\x18\x16 \x01(\v2\x1d.yourspotify.v1.InsightStreakR\rlongestStreakB\x1a\n" +
 	"\x18_duration_change_percentB\x0e\n" +
 	"\f_golden_hour*\x9c\x01\n" +
 	"\x12ListeningPhaseKind\x12$\n" +
@@ -3132,7 +3300,7 @@ func file_yourspotify_v1_insights_proto_rawDescGZIP() []byte {
 }
 
 var file_yourspotify_v1_insights_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_yourspotify_v1_insights_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
+var file_yourspotify_v1_insights_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
 var file_yourspotify_v1_insights_proto_goTypes = []any{
 	(ListeningPhaseKind)(0),        // 0: yourspotify.v1.ListeningPhaseKind
 	(DayPart)(0),                   // 1: yourspotify.v1.DayPart
@@ -3157,44 +3325,45 @@ var file_yourspotify_v1_insights_proto_goTypes = []any{
 	(*VarietyStep)(nil),            // 20: yourspotify.v1.VarietyStep
 	(*GetHabitsRequest)(nil),       // 21: yourspotify.v1.GetHabitsRequest
 	(*GetHabitsResponse)(nil),      // 22: yourspotify.v1.GetHabitsResponse
-	(*ReleaseYearListening)(nil),   // 23: yourspotify.v1.ReleaseYearListening
-	(*GenreListening)(nil),         // 24: yourspotify.v1.GenreListening
-	(*ReleaseTypeListening)(nil),   // 25: yourspotify.v1.ReleaseTypeListening
-	(*TasteStep)(nil),              // 26: yourspotify.v1.TasteStep
-	(*TasteSummary)(nil),           // 27: yourspotify.v1.TasteSummary
-	(*GetTasteRequest)(nil),        // 28: yourspotify.v1.GetTasteRequest
-	(*GetTasteResponse)(nil),       // 29: yourspotify.v1.GetTasteResponse
-	(*DiscoveryItem)(nil),          // 30: yourspotify.v1.DiscoveryItem
-	(*DiscoveryStep)(nil),          // 31: yourspotify.v1.DiscoveryStep
-	(*DiscoverySummary)(nil),       // 32: yourspotify.v1.DiscoverySummary
-	(*GetDiscoveriesRequest)(nil),  // 33: yourspotify.v1.GetDiscoveriesRequest
-	(*GetDiscoveriesResponse)(nil), // 34: yourspotify.v1.GetDiscoveriesResponse
-	(*RecapRank)(nil),              // 35: yourspotify.v1.RecapRank
-	(*RecapRhythm)(nil),            // 36: yourspotify.v1.RecapRhythm
-	(*GetRecapRequest)(nil),        // 37: yourspotify.v1.GetRecapRequest
-	(*GetRecapResponse)(nil),       // 38: yourspotify.v1.GetRecapResponse
-	(*RankedItem)(nil),             // 39: yourspotify.v1.RankedItem
-	(*timestamppb.Timestamp)(nil),  // 40: google.protobuf.Timestamp
-	(*ListeningDay)(nil),           // 41: yourspotify.v1.ListeningDay
-	(*ListeningSession)(nil),       // 42: yourspotify.v1.ListeningSession
-	(*ListeningTotal)(nil),         // 43: yourspotify.v1.ListeningTotal
-	(*ListeningPeriod)(nil),        // 44: yourspotify.v1.ListeningPeriod
-	(*GetOverviewResponse)(nil),    // 45: yourspotify.v1.GetOverviewResponse
+	(*InsightStreak)(nil),          // 23: yourspotify.v1.InsightStreak
+	(*ReleaseYearListening)(nil),   // 24: yourspotify.v1.ReleaseYearListening
+	(*GenreListening)(nil),         // 25: yourspotify.v1.GenreListening
+	(*ReleaseTypeListening)(nil),   // 26: yourspotify.v1.ReleaseTypeListening
+	(*TasteStep)(nil),              // 27: yourspotify.v1.TasteStep
+	(*TasteSummary)(nil),           // 28: yourspotify.v1.TasteSummary
+	(*GetTasteRequest)(nil),        // 29: yourspotify.v1.GetTasteRequest
+	(*GetTasteResponse)(nil),       // 30: yourspotify.v1.GetTasteResponse
+	(*DiscoveryItem)(nil),          // 31: yourspotify.v1.DiscoveryItem
+	(*DiscoveryStep)(nil),          // 32: yourspotify.v1.DiscoveryStep
+	(*DiscoverySummary)(nil),       // 33: yourspotify.v1.DiscoverySummary
+	(*GetDiscoveriesRequest)(nil),  // 34: yourspotify.v1.GetDiscoveriesRequest
+	(*GetDiscoveriesResponse)(nil), // 35: yourspotify.v1.GetDiscoveriesResponse
+	(*RecapRank)(nil),              // 36: yourspotify.v1.RecapRank
+	(*RecapRhythm)(nil),            // 37: yourspotify.v1.RecapRhythm
+	(*GetRecapRequest)(nil),        // 38: yourspotify.v1.GetRecapRequest
+	(*GetRecapResponse)(nil),       // 39: yourspotify.v1.GetRecapResponse
+	(*RankedItem)(nil),             // 40: yourspotify.v1.RankedItem
+	(*timestamppb.Timestamp)(nil),  // 41: google.protobuf.Timestamp
+	(*ListeningDay)(nil),           // 42: yourspotify.v1.ListeningDay
+	(*ListeningSession)(nil),       // 43: yourspotify.v1.ListeningSession
+	(*ListeningTotal)(nil),         // 44: yourspotify.v1.ListeningTotal
+	(*ListeningPeriod)(nil),        // 45: yourspotify.v1.ListeningPeriod
+	(*GetOverviewResponse)(nil),    // 46: yourspotify.v1.GetOverviewResponse
 }
 var file_yourspotify_v1_insights_proto_depIdxs = []int32{
-	39, // 0: yourspotify.v1.ListeningPhase.item:type_name -> yourspotify.v1.RankedItem
+	40, // 0: yourspotify.v1.ListeningPhase.item:type_name -> yourspotify.v1.RankedItem
 	0,  // 1: yourspotify.v1.ListeningPhase.kind:type_name -> yourspotify.v1.ListeningPhaseKind
 	3,  // 2: yourspotify.v1.HookYear.hooks:type_name -> yourspotify.v1.ListeningPhase
 	5,  // 3: yourspotify.v1.HookSummary.steps:type_name -> yourspotify.v1.HookStep
-	39, // 4: yourspotify.v1.ForgottenFavorite.item:type_name -> yourspotify.v1.RankedItem
-	40, // 5: yourspotify.v1.ForgottenFavorite.last_played_at:type_name -> google.protobuf.Timestamp
-	39, // 6: yourspotify.v1.LoyalFavorite.item:type_name -> yourspotify.v1.RankedItem
-	41, // 7: yourspotify.v1.LoyalFavorite.years:type_name -> yourspotify.v1.ListeningDay
+	40, // 4: yourspotify.v1.ForgottenFavorite.item:type_name -> yourspotify.v1.RankedItem
+	41, // 5: yourspotify.v1.ForgottenFavorite.last_played_at:type_name -> google.protobuf.Timestamp
+	40, // 6: yourspotify.v1.LoyalFavorite.item:type_name -> yourspotify.v1.RankedItem
+	42, // 7: yourspotify.v1.LoyalFavorite.years:type_name -> yourspotify.v1.ListeningDay
 	9,  // 8: yourspotify.v1.ArtistEra.era:type_name -> yourspotify.v1.ListeningEra
-	39, // 9: yourspotify.v1.ArtistEra.artist:type_name -> yourspotify.v1.RankedItem
-	39, // 10: yourspotify.v1.ArtistEra.top_track:type_name -> yourspotify.v1.RankedItem
+	40, // 9: yourspotify.v1.ArtistEra.artist:type_name -> yourspotify.v1.RankedItem
+	40, // 10: yourspotify.v1.ArtistEra.top_track:type_name -> yourspotify.v1.RankedItem
 	9,  // 11: yourspotify.v1.GenreEra.era:type_name -> yourspotify.v1.ListeningEra
-	39, // 12: yourspotify.v1.GenreEra.artists:type_name -> yourspotify.v1.RankedItem
+	40, // 12: yourspotify.v1.GenreEra.artists:type_name -> yourspotify.v1.RankedItem
 	10, // 13: yourspotify.v1.GetStoryResponse.artist_eras:type_name -> yourspotify.v1.ArtistEra
 	11, // 14: yourspotify.v1.GetStoryResponse.genre_eras:type_name -> yourspotify.v1.GenreEra
 	7,  // 15: yourspotify.v1.GetStoryResponse.forgotten_tracks:type_name -> yourspotify.v1.ForgottenFavorite
@@ -3203,87 +3372,91 @@ var file_yourspotify_v1_insights_proto_depIdxs = []int32{
 	8,  // 18: yourspotify.v1.GetStoryResponse.loyal_artists:type_name -> yourspotify.v1.LoyalFavorite
 	4,  // 19: yourspotify.v1.GetStoryResponse.hook_years:type_name -> yourspotify.v1.HookYear
 	3,  // 20: yourspotify.v1.GetStoryResponse.hooks:type_name -> yourspotify.v1.ListeningPhase
-	39, // 21: yourspotify.v1.ListeningAnniversary.favorite_track:type_name -> yourspotify.v1.RankedItem
+	40, // 21: yourspotify.v1.ListeningAnniversary.favorite_track:type_name -> yourspotify.v1.RankedItem
 	14, // 22: yourspotify.v1.GetOnThisDayResponse.anniversaries:type_name -> yourspotify.v1.ListeningAnniversary
-	40, // 23: yourspotify.v1.SessionPlay.played_at:type_name -> google.protobuf.Timestamp
-	39, // 24: yourspotify.v1.SessionPlay.track:type_name -> yourspotify.v1.RankedItem
-	42, // 25: yourspotify.v1.HabitSession.summary:type_name -> yourspotify.v1.ListeningSession
+	41, // 23: yourspotify.v1.SessionPlay.played_at:type_name -> google.protobuf.Timestamp
+	40, // 24: yourspotify.v1.SessionPlay.track:type_name -> yourspotify.v1.RankedItem
+	43, // 25: yourspotify.v1.HabitSession.summary:type_name -> yourspotify.v1.ListeningSession
 	17, // 26: yourspotify.v1.HabitSession.plays:type_name -> yourspotify.v1.SessionPlay
 	1,  // 27: yourspotify.v1.DayPartRanking.part:type_name -> yourspotify.v1.DayPart
-	43, // 28: yourspotify.v1.DayPartRanking.total:type_name -> yourspotify.v1.ListeningTotal
-	39, // 29: yourspotify.v1.DayPartRanking.artists:type_name -> yourspotify.v1.RankedItem
-	39, // 30: yourspotify.v1.DayPartRanking.tracks:type_name -> yourspotify.v1.RankedItem
-	44, // 31: yourspotify.v1.GetHabitsRequest.period:type_name -> yourspotify.v1.ListeningPeriod
+	44, // 28: yourspotify.v1.DayPartRanking.total:type_name -> yourspotify.v1.ListeningTotal
+	40, // 29: yourspotify.v1.DayPartRanking.artists:type_name -> yourspotify.v1.RankedItem
+	40, // 30: yourspotify.v1.DayPartRanking.tracks:type_name -> yourspotify.v1.RankedItem
+	45, // 31: yourspotify.v1.GetHabitsRequest.period:type_name -> yourspotify.v1.ListeningPeriod
 	2,  // 32: yourspotify.v1.GetHabitsRequest.step:type_name -> yourspotify.v1.InsightStep
-	45, // 33: yourspotify.v1.GetHabitsResponse.overview:type_name -> yourspotify.v1.GetOverviewResponse
-	45, // 34: yourspotify.v1.GetHabitsResponse.usual:type_name -> yourspotify.v1.GetOverviewResponse
+	46, // 33: yourspotify.v1.GetHabitsResponse.overview:type_name -> yourspotify.v1.GetOverviewResponse
+	46, // 34: yourspotify.v1.GetHabitsResponse.usual:type_name -> yourspotify.v1.GetOverviewResponse
 	18, // 35: yourspotify.v1.GetHabitsResponse.sessions:type_name -> yourspotify.v1.HabitSession
 	19, // 36: yourspotify.v1.GetHabitsResponse.day_parts:type_name -> yourspotify.v1.DayPartRanking
 	20, // 37: yourspotify.v1.GetHabitsResponse.variety:type_name -> yourspotify.v1.VarietyStep
 	6,  // 38: yourspotify.v1.GetHabitsResponse.hooks:type_name -> yourspotify.v1.HookSummary
-	43, // 39: yourspotify.v1.ReleaseYearListening.total:type_name -> yourspotify.v1.ListeningTotal
-	39, // 40: yourspotify.v1.ReleaseYearListening.top_track:type_name -> yourspotify.v1.RankedItem
-	43, // 41: yourspotify.v1.GenreListening.total:type_name -> yourspotify.v1.ListeningTotal
-	23, // 42: yourspotify.v1.TasteStep.release_years:type_name -> yourspotify.v1.ReleaseYearListening
-	39, // 43: yourspotify.v1.TasteStep.artists:type_name -> yourspotify.v1.RankedItem
-	23, // 44: yourspotify.v1.TasteSummary.release_years:type_name -> yourspotify.v1.ReleaseYearListening
-	24, // 45: yourspotify.v1.TasteSummary.genres:type_name -> yourspotify.v1.GenreListening
-	25, // 46: yourspotify.v1.TasteSummary.release_types:type_name -> yourspotify.v1.ReleaseTypeListening
-	26, // 47: yourspotify.v1.TasteSummary.steps:type_name -> yourspotify.v1.TasteStep
-	44, // 48: yourspotify.v1.GetTasteRequest.period:type_name -> yourspotify.v1.ListeningPeriod
-	2,  // 49: yourspotify.v1.GetTasteRequest.step:type_name -> yourspotify.v1.InsightStep
-	27, // 50: yourspotify.v1.GetTasteResponse.taste:type_name -> yourspotify.v1.TasteSummary
-	39, // 51: yourspotify.v1.DiscoveryItem.item:type_name -> yourspotify.v1.RankedItem
-	40, // 52: yourspotify.v1.DiscoveryItem.first_played_at:type_name -> google.protobuf.Timestamp
-	40, // 53: yourspotify.v1.DiscoveryItem.last_played_before_period:type_name -> google.protobuf.Timestamp
-	30, // 54: yourspotify.v1.DiscoverySummary.new_artist_tracks:type_name -> yourspotify.v1.DiscoveryItem
-	30, // 55: yourspotify.v1.DiscoverySummary.known_artist_tracks:type_name -> yourspotify.v1.DiscoveryItem
-	30, // 56: yourspotify.v1.DiscoverySummary.new_artists_ranked:type_name -> yourspotify.v1.DiscoveryItem
-	30, // 57: yourspotify.v1.DiscoverySummary.artist_comebacks:type_name -> yourspotify.v1.DiscoveryItem
-	30, // 58: yourspotify.v1.DiscoverySummary.kept_tracks:type_name -> yourspotify.v1.DiscoveryItem
-	30, // 59: yourspotify.v1.DiscoverySummary.kept_artists:type_name -> yourspotify.v1.DiscoveryItem
-	30, // 60: yourspotify.v1.DiscoverySummary.sticking_artists:type_name -> yourspotify.v1.DiscoveryItem
-	31, // 61: yourspotify.v1.DiscoverySummary.steps:type_name -> yourspotify.v1.DiscoveryStep
-	44, // 62: yourspotify.v1.GetDiscoveriesRequest.period:type_name -> yourspotify.v1.ListeningPeriod
-	2,  // 63: yourspotify.v1.GetDiscoveriesRequest.step:type_name -> yourspotify.v1.InsightStep
-	32, // 64: yourspotify.v1.GetDiscoveriesResponse.discoveries:type_name -> yourspotify.v1.DiscoverySummary
-	3,  // 65: yourspotify.v1.GetDiscoveriesResponse.track_phases:type_name -> yourspotify.v1.ListeningPhase
-	3,  // 66: yourspotify.v1.GetDiscoveriesResponse.artist_phases:type_name -> yourspotify.v1.ListeningPhase
-	6,  // 67: yourspotify.v1.GetDiscoveriesResponse.hooks:type_name -> yourspotify.v1.HookSummary
-	39, // 68: yourspotify.v1.RecapRank.item:type_name -> yourspotify.v1.RankedItem
-	1,  // 69: yourspotify.v1.RecapRhythm.part:type_name -> yourspotify.v1.DayPart
-	44, // 70: yourspotify.v1.GetRecapResponse.period:type_name -> yourspotify.v1.ListeningPeriod
-	44, // 71: yourspotify.v1.GetRecapResponse.previous_period:type_name -> yourspotify.v1.ListeningPeriod
-	45, // 72: yourspotify.v1.GetRecapResponse.current:type_name -> yourspotify.v1.GetOverviewResponse
-	45, // 73: yourspotify.v1.GetRecapResponse.previous:type_name -> yourspotify.v1.GetOverviewResponse
-	36, // 74: yourspotify.v1.GetRecapResponse.rhythm:type_name -> yourspotify.v1.RecapRhythm
-	35, // 75: yourspotify.v1.GetRecapResponse.tracks:type_name -> yourspotify.v1.RecapRank
-	35, // 76: yourspotify.v1.GetRecapResponse.artists:type_name -> yourspotify.v1.RecapRank
-	35, // 77: yourspotify.v1.GetRecapResponse.dropped_tracks:type_name -> yourspotify.v1.RecapRank
-	35, // 78: yourspotify.v1.GetRecapResponse.dropped_artists:type_name -> yourspotify.v1.RecapRank
-	39, // 79: yourspotify.v1.GetRecapResponse.albums:type_name -> yourspotify.v1.RankedItem
-	41, // 80: yourspotify.v1.GetRecapResponse.months:type_name -> yourspotify.v1.ListeningDay
-	32, // 81: yourspotify.v1.GetRecapResponse.discoveries:type_name -> yourspotify.v1.DiscoverySummary
-	3,  // 82: yourspotify.v1.GetRecapResponse.track_phases:type_name -> yourspotify.v1.ListeningPhase
-	3,  // 83: yourspotify.v1.GetRecapResponse.artist_phases:type_name -> yourspotify.v1.ListeningPhase
-	27, // 84: yourspotify.v1.GetRecapResponse.taste:type_name -> yourspotify.v1.TasteSummary
-	12, // 85: yourspotify.v1.InsightsService.GetStory:input_type -> yourspotify.v1.GetStoryRequest
-	15, // 86: yourspotify.v1.InsightsService.GetOnThisDay:input_type -> yourspotify.v1.GetOnThisDayRequest
-	21, // 87: yourspotify.v1.InsightsService.GetHabits:input_type -> yourspotify.v1.GetHabitsRequest
-	28, // 88: yourspotify.v1.InsightsService.GetTaste:input_type -> yourspotify.v1.GetTasteRequest
-	33, // 89: yourspotify.v1.InsightsService.GetDiscoveries:input_type -> yourspotify.v1.GetDiscoveriesRequest
-	37, // 90: yourspotify.v1.InsightsService.GetRecap:input_type -> yourspotify.v1.GetRecapRequest
-	13, // 91: yourspotify.v1.InsightsService.GetStory:output_type -> yourspotify.v1.GetStoryResponse
-	16, // 92: yourspotify.v1.InsightsService.GetOnThisDay:output_type -> yourspotify.v1.GetOnThisDayResponse
-	22, // 93: yourspotify.v1.InsightsService.GetHabits:output_type -> yourspotify.v1.GetHabitsResponse
-	29, // 94: yourspotify.v1.InsightsService.GetTaste:output_type -> yourspotify.v1.GetTasteResponse
-	34, // 95: yourspotify.v1.InsightsService.GetDiscoveries:output_type -> yourspotify.v1.GetDiscoveriesResponse
-	38, // 96: yourspotify.v1.InsightsService.GetRecap:output_type -> yourspotify.v1.GetRecapResponse
-	91, // [91:97] is the sub-list for method output_type
-	85, // [85:91] is the sub-list for method input_type
-	85, // [85:85] is the sub-list for extension type_name
-	85, // [85:85] is the sub-list for extension extendee
-	0,  // [0:85] is the sub-list for field type_name
+	23, // 39: yourspotify.v1.GetHabitsResponse.longest_streak:type_name -> yourspotify.v1.InsightStreak
+	44, // 40: yourspotify.v1.ReleaseYearListening.total:type_name -> yourspotify.v1.ListeningTotal
+	40, // 41: yourspotify.v1.ReleaseYearListening.top_track:type_name -> yourspotify.v1.RankedItem
+	44, // 42: yourspotify.v1.GenreListening.total:type_name -> yourspotify.v1.ListeningTotal
+	40, // 43: yourspotify.v1.GenreListening.artists:type_name -> yourspotify.v1.RankedItem
+	24, // 44: yourspotify.v1.TasteStep.release_years:type_name -> yourspotify.v1.ReleaseYearListening
+	40, // 45: yourspotify.v1.TasteStep.artists:type_name -> yourspotify.v1.RankedItem
+	24, // 46: yourspotify.v1.TasteSummary.release_years:type_name -> yourspotify.v1.ReleaseYearListening
+	25, // 47: yourspotify.v1.TasteSummary.genres:type_name -> yourspotify.v1.GenreListening
+	26, // 48: yourspotify.v1.TasteSummary.release_types:type_name -> yourspotify.v1.ReleaseTypeListening
+	27, // 49: yourspotify.v1.TasteSummary.steps:type_name -> yourspotify.v1.TasteStep
+	40, // 50: yourspotify.v1.TasteSummary.top_artists:type_name -> yourspotify.v1.RankedItem
+	45, // 51: yourspotify.v1.GetTasteRequest.period:type_name -> yourspotify.v1.ListeningPeriod
+	2,  // 52: yourspotify.v1.GetTasteRequest.step:type_name -> yourspotify.v1.InsightStep
+	28, // 53: yourspotify.v1.GetTasteResponse.taste:type_name -> yourspotify.v1.TasteSummary
+	40, // 54: yourspotify.v1.DiscoveryItem.item:type_name -> yourspotify.v1.RankedItem
+	41, // 55: yourspotify.v1.DiscoveryItem.first_played_at:type_name -> google.protobuf.Timestamp
+	41, // 56: yourspotify.v1.DiscoveryItem.last_played_before_period:type_name -> google.protobuf.Timestamp
+	31, // 57: yourspotify.v1.DiscoverySummary.new_artist_tracks:type_name -> yourspotify.v1.DiscoveryItem
+	31, // 58: yourspotify.v1.DiscoverySummary.known_artist_tracks:type_name -> yourspotify.v1.DiscoveryItem
+	31, // 59: yourspotify.v1.DiscoverySummary.new_artists_ranked:type_name -> yourspotify.v1.DiscoveryItem
+	31, // 60: yourspotify.v1.DiscoverySummary.artist_comebacks:type_name -> yourspotify.v1.DiscoveryItem
+	31, // 61: yourspotify.v1.DiscoverySummary.kept_tracks:type_name -> yourspotify.v1.DiscoveryItem
+	31, // 62: yourspotify.v1.DiscoverySummary.kept_artists:type_name -> yourspotify.v1.DiscoveryItem
+	31, // 63: yourspotify.v1.DiscoverySummary.sticking_artists:type_name -> yourspotify.v1.DiscoveryItem
+	32, // 64: yourspotify.v1.DiscoverySummary.steps:type_name -> yourspotify.v1.DiscoveryStep
+	45, // 65: yourspotify.v1.GetDiscoveriesRequest.period:type_name -> yourspotify.v1.ListeningPeriod
+	2,  // 66: yourspotify.v1.GetDiscoveriesRequest.step:type_name -> yourspotify.v1.InsightStep
+	33, // 67: yourspotify.v1.GetDiscoveriesResponse.discoveries:type_name -> yourspotify.v1.DiscoverySummary
+	3,  // 68: yourspotify.v1.GetDiscoveriesResponse.track_phases:type_name -> yourspotify.v1.ListeningPhase
+	3,  // 69: yourspotify.v1.GetDiscoveriesResponse.artist_phases:type_name -> yourspotify.v1.ListeningPhase
+	6,  // 70: yourspotify.v1.GetDiscoveriesResponse.hooks:type_name -> yourspotify.v1.HookSummary
+	40, // 71: yourspotify.v1.RecapRank.item:type_name -> yourspotify.v1.RankedItem
+	1,  // 72: yourspotify.v1.RecapRhythm.part:type_name -> yourspotify.v1.DayPart
+	45, // 73: yourspotify.v1.GetRecapResponse.period:type_name -> yourspotify.v1.ListeningPeriod
+	45, // 74: yourspotify.v1.GetRecapResponse.previous_period:type_name -> yourspotify.v1.ListeningPeriod
+	46, // 75: yourspotify.v1.GetRecapResponse.current:type_name -> yourspotify.v1.GetOverviewResponse
+	46, // 76: yourspotify.v1.GetRecapResponse.previous:type_name -> yourspotify.v1.GetOverviewResponse
+	37, // 77: yourspotify.v1.GetRecapResponse.rhythm:type_name -> yourspotify.v1.RecapRhythm
+	36, // 78: yourspotify.v1.GetRecapResponse.tracks:type_name -> yourspotify.v1.RecapRank
+	36, // 79: yourspotify.v1.GetRecapResponse.artists:type_name -> yourspotify.v1.RecapRank
+	36, // 80: yourspotify.v1.GetRecapResponse.dropped_tracks:type_name -> yourspotify.v1.RecapRank
+	36, // 81: yourspotify.v1.GetRecapResponse.dropped_artists:type_name -> yourspotify.v1.RecapRank
+	40, // 82: yourspotify.v1.GetRecapResponse.albums:type_name -> yourspotify.v1.RankedItem
+	42, // 83: yourspotify.v1.GetRecapResponse.months:type_name -> yourspotify.v1.ListeningDay
+	33, // 84: yourspotify.v1.GetRecapResponse.discoveries:type_name -> yourspotify.v1.DiscoverySummary
+	3,  // 85: yourspotify.v1.GetRecapResponse.track_phases:type_name -> yourspotify.v1.ListeningPhase
+	3,  // 86: yourspotify.v1.GetRecapResponse.artist_phases:type_name -> yourspotify.v1.ListeningPhase
+	28, // 87: yourspotify.v1.GetRecapResponse.taste:type_name -> yourspotify.v1.TasteSummary
+	23, // 88: yourspotify.v1.GetRecapResponse.longest_streak:type_name -> yourspotify.v1.InsightStreak
+	12, // 89: yourspotify.v1.InsightsService.GetStory:input_type -> yourspotify.v1.GetStoryRequest
+	15, // 90: yourspotify.v1.InsightsService.GetOnThisDay:input_type -> yourspotify.v1.GetOnThisDayRequest
+	21, // 91: yourspotify.v1.InsightsService.GetHabits:input_type -> yourspotify.v1.GetHabitsRequest
+	29, // 92: yourspotify.v1.InsightsService.GetTaste:input_type -> yourspotify.v1.GetTasteRequest
+	34, // 93: yourspotify.v1.InsightsService.GetDiscoveries:input_type -> yourspotify.v1.GetDiscoveriesRequest
+	38, // 94: yourspotify.v1.InsightsService.GetRecap:input_type -> yourspotify.v1.GetRecapRequest
+	13, // 95: yourspotify.v1.InsightsService.GetStory:output_type -> yourspotify.v1.GetStoryResponse
+	16, // 96: yourspotify.v1.InsightsService.GetOnThisDay:output_type -> yourspotify.v1.GetOnThisDayResponse
+	22, // 97: yourspotify.v1.InsightsService.GetHabits:output_type -> yourspotify.v1.GetHabitsResponse
+	30, // 98: yourspotify.v1.InsightsService.GetTaste:output_type -> yourspotify.v1.GetTasteResponse
+	35, // 99: yourspotify.v1.InsightsService.GetDiscoveries:output_type -> yourspotify.v1.GetDiscoveriesResponse
+	39, // 100: yourspotify.v1.InsightsService.GetRecap:output_type -> yourspotify.v1.GetRecapResponse
+	95, // [95:101] is the sub-list for method output_type
+	89, // [89:95] is the sub-list for method input_type
+	89, // [89:89] is the sub-list for extension type_name
+	89, // [89:89] is the sub-list for extension extendee
+	0,  // [0:89] is the sub-list for field type_name
 }
 
 func init() { file_yourspotify_v1_insights_proto_init() }
@@ -3294,16 +3467,16 @@ func file_yourspotify_v1_insights_proto_init() {
 	file_yourspotify_v1_statistics_proto_init()
 	file_yourspotify_v1_insights_proto_msgTypes[0].OneofWrappers = []any{}
 	file_yourspotify_v1_insights_proto_msgTypes[3].OneofWrappers = []any{}
-	file_yourspotify_v1_insights_proto_msgTypes[23].OneofWrappers = []any{}
 	file_yourspotify_v1_insights_proto_msgTypes[24].OneofWrappers = []any{}
-	file_yourspotify_v1_insights_proto_msgTypes[35].OneofWrappers = []any{}
+	file_yourspotify_v1_insights_proto_msgTypes[25].OneofWrappers = []any{}
+	file_yourspotify_v1_insights_proto_msgTypes[36].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_yourspotify_v1_insights_proto_rawDesc), len(file_yourspotify_v1_insights_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   36,
+			NumMessages:   37,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

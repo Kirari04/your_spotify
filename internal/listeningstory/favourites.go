@@ -3,6 +3,8 @@ package listeningstory
 import (
 	"cmp"
 	"context"
+	"database/sql"
+	"errors"
 	"maps"
 	"math"
 	"slices"
@@ -40,25 +42,39 @@ func (r *Repository) OnThisDay(ctx context.Context, opts Options) (OnThisDayResu
 		out.Today = stats.LocalDay(c.now, c.loc)
 		year, month, day := c.now.Date()
 		dates := make(map[int]*dateCounts)
-		err := q.StreamStoryListens(ctx, opts.UserID, math.MinInt64, c.now.UnixMilli(), func(row storedb.StoryListenRow) {
-			y, m, d := time.UnixMilli(row.PlayedAtMS).In(c.loc).Date()
-			if y >= year || m != month || d != day {
-				return
-			}
-			if dates[y] == nil {
-				dates[y] = &dateCounts{songs: make(map[string]song)}
-			}
-			date := dates[y]
-			date.total++
-			entry := date.songs[row.TrackID]
-			if entry.plays == 0 {
-				entry.first = row.PlayedAtMS
-			}
-			entry.plays++
-			date.songs[row.TrackID] = entry
+		first, err := q.GetVisibleStatsDateRange(ctx, storedb.GetVisibleStatsDateRangeParams{
+			UserID: opts.UserID, FirstMS: math.MinInt64, LastMS: c.now.UnixMilli(),
 		})
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
 		if err != nil {
 			return err
+		}
+		firstYear := time.UnixMilli(first.FirstPlayedAtMS).In(c.loc).Year()
+		for y := year - 1; y >= firstYear; y-- {
+			wall := time.Date(y, month, day, 0, 0, 0, 0, time.UTC)
+			if wall.Month() != month {
+				continue // February 29 in a non-leap year.
+			}
+			start := recapLocalTime(wall, c.loc)
+			end := recapLocalTime(wall.AddDate(0, 0, 1), c.loc)
+			err := q.StreamStoryListens(ctx, opts.UserID, start.UnixMilli(), end.UnixMilli()-1, func(row storedb.StoryListenRow) {
+				if dates[y] == nil {
+					dates[y] = &dateCounts{songs: make(map[string]song)}
+				}
+				date := dates[y]
+				date.total++
+				entry := date.songs[row.TrackID]
+				if entry.plays == 0 {
+					entry.first = row.PlayedAtMS
+				}
+				entry.plays++
+				date.songs[row.TrackID] = entry
+			})
+			if err != nil {
+				return err
+			}
 		}
 		for _, y := range slices.SortedFunc(maps.Keys(dates), func(a, b int) int { return cmp.Compare(b, a) }) {
 			date := dates[y]
@@ -235,4 +251,24 @@ func loyal(items map[string]*monthlyItem, limit int) []LoyalItem {
 		out = append(out, row)
 	}
 	return out
+}
+
+// Favorites computes both all-time favorite lists from the same monthly counts.
+func (r *Repository) Favorites(ctx context.Context, opts Options, days, limit int) (ForgottenResult, LoyalResult, error) {
+	if days <= 0 || int64(days) > math.MaxInt64/int64(24*time.Hour) || limit <= 0 {
+		return ForgottenResult{}, LoyalResult{}, ErrInvalidQuery
+	}
+	var forgotten ForgottenResult
+	var loyalty LoyalResult
+	err := r.read(ctx, opts, func(q *storedb.Queries, c calendar) error {
+		tracks, artists, err := monthlyItems(ctx, q, opts.UserID, c.loc)
+		if err != nil {
+			return err
+		}
+		cutoff := c.now.Add(-time.Duration(days) * 24 * time.Hour)
+		forgotten = ForgottenResult{forgot(tracks, cutoff, limit), forgot(artists, cutoff, limit)}
+		loyalty = LoyalResult{loyal(tracks, limit), loyal(artists, limit)}
+		return nil
+	})
+	return forgotten, loyalty, err
 }

@@ -1,0 +1,163 @@
+// Package insightsrpc serves the signed-in owner's listening insights.
+package insightsrpc
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"math"
+	"time"
+
+	"connectrpc.com/connect/v2"
+	v1 "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1"
+	"github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1/yourspotifyv1connect"
+	"github.com/Kirari04/your_spotify/internal/listeningstory"
+	"github.com/Kirari04/your_spotify/internal/readstats"
+	"github.com/Kirari04/your_spotify/internal/storage"
+	"github.com/Kirari04/your_spotify/internal/storage/storedb"
+)
+
+const (
+	queryTimeout = 15 * time.Second
+	defaultLimit = 10
+	maxLimit     = 100
+)
+
+type Service struct {
+	db               *storage.Store
+	requireUser      func(context.Context) (int64, error)
+	instanceTimezone *time.Location
+	logger           *slog.Logger
+	now              func() time.Time
+}
+
+var _ yourspotifyv1connect.InsightsServiceHandler = (*Service)(nil)
+
+func New(db *storage.Store, requireUser func(context.Context) (int64, error), timezone *time.Location, logger *slog.Logger) *Service {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Service{db: db, requireUser: requireUser, instanceTimezone: timezone, logger: logger, now: time.Now}
+}
+
+type snapshot struct {
+	ctx      context.Context
+	q        *storedb.Queries
+	settings storedb.UserSetting
+	opts     listeningstory.Options
+	story    *listeningstory.Repository
+	stats    *readstats.Repository
+	catalog  *readstats.SnapshotCatalog
+}
+
+func readInsight[T any](ctx context.Context, svc *Service, name string, build func(snapshot) (*T, error)) (*T, error) {
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	userID, err := svc.requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if userID <= 0 {
+		return nil, connect.NewError(connect.CodeUnauthenticated, "sign in to continue")
+	}
+	var out *T
+	err = svc.db.ReadStats(ctx, func(q *storedb.Queries) error {
+		settings, err := q.GetUserSettings(ctx, userID)
+		if err != nil {
+			return err
+		}
+		loc, err := readstats.ListeningTimezone(settings.Timezone.String, svc.instanceTimezone)
+		if err != nil {
+			return err
+		}
+		out, err = build(snapshot{
+			ctx: ctx, q: q, settings: settings,
+			opts:  listeningstory.Options{UserID: userID, Now: svc.now().In(loc), InstanceTimezone: loc},
+			story: listeningstory.OnSnapshot(q), stats: readstats.OnSnapshot(q),
+			catalog: readstats.NewSnapshotCatalog(ctx, q),
+		})
+		return err
+	})
+	if err == nil {
+		return out, nil
+	}
+	var connectErr *connect.Error
+	switch {
+	case errors.As(err, &connectErr):
+		return nil, connectErr
+	case errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled):
+		return nil, connect.NewError(connect.CodeCanceled, context.Canceled.Error())
+	case errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return nil, connect.NewError(connect.CodeDeadlineExceeded, context.DeadlineExceeded.Error())
+	case errors.Is(err, listeningstory.ErrInvalidQuery) || errors.Is(err, readstats.ErrInvalidQuery):
+		return nil, invalid("invalid insight query")
+	}
+	svc.logger.ErrorContext(ctx, "read listening insight", "view", name, "error", err)
+	return nil, connect.NewError(connect.CodeInternal, "the server could not complete the request")
+}
+
+func invalid(message string) error {
+	return connect.NewError(connect.CodeInvalidArgument, message)
+}
+
+func limitFor(limit uint32) int {
+	if limit == 0 {
+		return defaultLimit
+	}
+	return int(min(limit, maxLimit))
+}
+
+type period struct {
+	readstats.Period
+	firstMS, lastMS int64
+}
+
+func periodFor(input *v1.ListeningPeriod) (period, error) {
+	out := period{firstMS: math.MinInt64, lastMS: math.MaxInt64}
+	if start := input.GetStart(); start != nil {
+		if start.CheckValid() != nil {
+			return period{}, invalid("invalid period start")
+		}
+		at := start.AsTime()
+		out.Start, out.firstMS = &at, at.UnixMilli()+1
+	}
+	if end := input.GetEnd(); end != nil {
+		if end.CheckValid() != nil {
+			return period{}, invalid("invalid period end")
+		}
+		at := end.AsTime()
+		out.End, out.lastMS = &at, at.UnixMilli()
+		if at.Nanosecond()%int(time.Millisecond) == 0 {
+			out.lastMS--
+		}
+	}
+	if out.Start != nil && out.End != nil && !out.Start.Before(*out.End) {
+		return period{}, invalid("period start must precede end")
+	}
+	return out, nil
+}
+
+func timeOrZero(at *time.Time) time.Time {
+	if at == nil {
+		return time.Time{}
+	}
+	return *at
+}
+
+func hookStep(input, fallback v1.InsightStep) (listeningstory.SummaryStep, error) {
+	if input == v1.InsightStep_INSIGHT_STEP_UNSPECIFIED {
+		input = fallback
+	}
+	switch input {
+	case v1.InsightStep_INSIGHT_STEP_MONTH:
+		return listeningstory.ByMonth, nil
+	case v1.InsightStep_INSIGHT_STEP_YEAR:
+		return listeningstory.ByYear, nil
+	default:
+		return "", invalid("step must be month or year")
+	}
+}
+
+func (s snapshot) scope(p period) readstats.Scope {
+	return readstats.Scope{UserID: s.opts.UserID, Period: p.Period}
+}

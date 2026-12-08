@@ -88,12 +88,12 @@ func (r *Repository) Overview(ctx context.Context, scope Scope, options Overview
 	}
 
 	var out Overview
-	err = r.store.ReadStats(ctx, func(q *storedb.Queries) error {
+	err = r.readStats(ctx, func(q *storedb.Queries) error {
 		settings, err := q.GetUserSettings(ctx, scope.UserID)
 		if err != nil {
 			return err
 		}
-		loc, err := listeningTimezone(settings.Timezone.String, options.InstanceTimezone)
+		loc, err := ListeningTimezone(settings.Timezone.String, options.InstanceTimezone)
 		if err != nil {
 			return err
 		}
@@ -147,7 +147,7 @@ func (r *Repository) Overview(ctx context.Context, scope Scope, options Overview
 	return out, nil
 }
 
-func listeningTimezone(preference string, instance *time.Location) (*time.Location, error) {
+func ListeningTimezone(preference string, instance *time.Location) (*time.Location, error) {
 	if preference != "" && preference != "Local" {
 		if loc, err := time.LoadLocation(preference); err == nil {
 			return loc, nil
@@ -213,7 +213,7 @@ func (r *Repository) Sessions(ctx context.Context, scope Scope, maxGap time.Dura
 	}
 
 	var out []Session
-	err = r.store.ReadStats(ctx, func(q *storedb.Queries) error {
+	err = r.readStats(ctx, func(q *storedb.Queries) error {
 		var scanErr error
 		ranked := stats.LongestSessionsSeq(streamListens(ctx, q, scope.UserID, b, false, &scanErr), maxGap, limit)
 		if scanErr != nil {

@@ -107,6 +107,15 @@ type RecapResult struct {
 // applies to rankings. Current and previous windows use strict bounds like
 // the legacy stats queries.
 func (r *Repository) Recap(ctx context.Context, opts Options, year int) (RecapResult, error) {
+	return r.RecapWithLimit(ctx, opts, year, recapTop)
+}
+
+// RecapWithLimit also serves the full change lists, whose dropped ranks
+// compare against the larger current ranking.
+func (r *Repository) RecapWithLimit(ctx context.Context, opts Options, year, limit int) (RecapResult, error) {
+	if limit <= 0 || limit > recapRanked {
+		return RecapResult{}, ErrInvalidQuery
+	}
 	var out RecapResult
 	err := r.read(ctx, opts, func(q *storedb.Queries, c calendar) error {
 		window, err := RecapWindow(year, c.now)
@@ -132,7 +141,7 @@ func (r *Repository) Recap(ctx context.Context, opts Options, year int) (RecapRe
 		}
 		out.Rhythm = listeningRhythm(out.Current, out.Previous)
 		changes := func(kind string) (RankChanges, error) {
-			current, err := recapTopItems(ctx, q, opts.UserID, window.Current, kind, c.metric, recapTop)
+			current, err := recapTopItems(ctx, q, opts.UserID, window.Current, kind, c.metric, int64(limit))
 			if err != nil {
 				return RankChanges{}, err
 			}
@@ -140,7 +149,7 @@ func (r *Repository) Recap(ctx context.Context, opts Options, year int) (RecapRe
 			if err != nil {
 				return RankChanges{}, err
 			}
-			return rankChanges(current, previous), nil
+			return rankChangesLimit(current, previous, limit), nil
 		}
 		out.Tracks, err = changes("song")
 		if err != nil {
@@ -210,13 +219,17 @@ func recapTopItems(ctx context.Context, q *storedb.Queries, userID int64, period
 }
 
 func rankChanges(current, previous []RecapItem) RankChanges {
+	return rankChangesLimit(current, previous, recapTop)
+}
+
+func rankChangesLimit(current, previous []RecapItem, limit int) RankChanges {
 	before := make(map[string]int, len(previous))
 	for i, item := range previous[:min(recapRanked, len(previous))] {
 		before[item.ID] = i + 1
 	}
 	now := make(map[string]bool, len(current))
 	var out RankChanges
-	for i, item := range current[:min(recapTop, len(current))] {
+	for i, item := range current[:min(limit, len(current))] {
 		out.Current = append(out.Current, RankMove{item, i + 1, before[item.ID]})
 		now[item.ID] = true
 	}

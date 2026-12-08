@@ -47,7 +47,7 @@ func (r *Repository) Top(ctx context.Context, query TopQuery) (TopPage, error) {
 	}
 
 	var out TopPage
-	err = r.store.ReadStats(ctx, func(q *storedb.Queries) error {
+	err = r.readStats(ctx, func(q *storedb.Queries) error {
 		rows, err := q.ListStatsTopItems(ctx, storedb.ListStatsTopItemsParams{
 			UserID: query.UserID, FirstMS: b.firstMS, LastMS: b.lastMS,
 			Kind: string(query.Kind), Metric: string(query.Metric), PageSize: int64(query.Limit), PageOffset: int64(query.Offset),
@@ -128,7 +128,7 @@ func (r *Repository) Collaborative(ctx context.Context, query CollaborativeQuery
 	}
 
 	var out []CollaborativeItem
-	err = r.store.ReadStats(ctx, func(q *storedb.Queries) error {
+	err = r.readStats(ctx, func(q *storedb.Queries) error {
 		totals := make(map[string]int64, len(users))
 		itemTotals := make(map[string]stats.Counts)
 		var grouped []stats.UserItemPlays
