@@ -9,6 +9,7 @@ import (
 
 	"github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1"
 	"github.com/Kirari04/your_spotify/internal/spotify"
+	"github.com/Kirari04/your_spotify/internal/spotifydb"
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
 )
 
@@ -42,10 +43,6 @@ func (s *Service) GetSpotifyUsage(ctx context.Context, _ *yourspotifyv1.GetSpoti
 }
 
 func readUsage(ctx context.Context, q *storedb.Queries, now time.Time, res *yourspotifyv1.GetSpotifyUsageResponse) error {
-	prefs, err := q.GetInstanceSettings(ctx)
-	if err != nil {
-		return err
-	}
 	block, err := q.GetSpotifyBlock(ctx)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
@@ -84,21 +81,17 @@ func readUsage(ctx context.Context, q *storedb.Queries, now time.Time, res *your
 		res.Sources = append(res.Sources, &yourspotifyv1.SpotifySourceUsage{Source: string(source), Requests: totals[i]})
 	}
 
-	budgetHours := make([]spotify.UsageHour, 0, 25)
-	for _, hour := range hours[len(hours)-25:] {
-		entry := spotify.UsageHour{Hour: hour.at, Total: int(hour.requests)}
-		for i, source := range usageSources {
-			if source.IsBackground() {
-				entry.Background += int(hour.sources[i])
-			}
-		}
-		budgetHours = append(budgetHours, entry)
+	records, err := spotifydb.ReadBudgetRecords(ctx, q, now)
+	if err != nil {
+		return err
 	}
-	budget := spotify.CalculateBudget(budgetHours, now, int(prefs.SpotifyDailyBudget))
+	budget := spotify.CalculateBudget(records, now)
 	res.Budget = &yourspotifyv1.SpotifyUsageBudget{
 		DailyLimit: uint64(budget.Budget), Used: uint64(budget.Used), Background: uint64(budget.Background),
+		HourlyLimit: uint64(budget.HourlyBudget), HourlyUsed: uint64(budget.HourlyUsed),
+		PausedBy: string(budget.Exhausted),
 	}
-	if budget.Used >= budget.Budget {
+	if budget.Exhausted != "" {
 		res.Budget.ResumesAt = timestamp(budget.Until)
 	}
 

@@ -37,7 +37,7 @@ const lookupStatus = computed(() => {
     case "paused":
       return `Paused, ${progress}`;
     case "budget":
-      return `Waiting for the daily request budget. Expected to resume around ${retryAt} UTC.`;
+      return `Paused on this instance to stay within the request limits, not blocked by Spotify. Expected to resume around ${retryAt} UTC.`;
     case "rate-limited":
       return `Waiting for Spotify. Expected to resume around ${retryAt} UTC.`;
     case "reauth":

@@ -144,3 +144,73 @@ func TestBlacklistUpdateUsesPrimaryArtistIndex(t *testing.T) {
 		t.Fatalf("blacklist update only needs rows for one user and artist, got plan %q", detail)
 	}
 }
+
+func TestRecentRequestMigrationKeepsPreUpgradeAttemptsInRollingHour(t *testing.T) {
+	db, _ := openTestStore(t)
+	ctx := t.Context()
+	schema, err := fs.Sub(migrations, "migrations")
+	must(t, err)
+	provider, err := goose.NewProvider(goose.DialectSQLite3, db.writer, schema)
+	must(t, err)
+	const bucket = 5 * time.Minute
+
+	// The migration reads the clock, so retry if it crosses a bucket boundary.
+	for attempt := 0; ; attempt++ {
+		_, err = provider.DownTo(ctx, 16)
+		must(t, err)
+		before := time.Now().UTC()
+		hour := before.Truncate(time.Hour)
+		_, err = db.writer.ExecContext(ctx, `DELETE FROM spotify_usage`)
+		must(t, err)
+		for _, row := range []struct {
+			at               time.Time
+			dimension, label string
+			count            int
+		}{
+			{hour.Add(-2 * time.Hour), "source", "polling", 7},
+			{hour.Add(-time.Hour), "source", "import", 10},
+			{hour.Add(-time.Hour), "source", "polling", 5},
+			{hour.Add(-time.Hour), "outcome", "ok", 15},
+			{hour, "source", "polling", 4},
+			{hour, "source", "isrc", 2},
+			{hour, "outcome", "ok", 6},
+		} {
+			_, err = db.writer.ExecContext(ctx, `INSERT INTO spotify_usage (hour_ms, dimension, label, count) VALUES (?, ?, ?, ?)`,
+				row.at.UnixMilli(), row.dimension, row.label, row.count)
+			must(t, err)
+		}
+		_, err = provider.Up(ctx)
+		must(t, err)
+		after := time.Now().UTC()
+		if before.Truncate(bucket) != after.Truncate(bucket) && attempt < 3 {
+			continue
+		}
+
+		// Each hourly total sits in the last bucket of its hour, or the bucket
+		// of the upgrade, so it stays in the rolling hour as long as any of
+		// its attempts could.
+		rows, err := db.Read().ListSpotifyRecentRequests(ctx, 0)
+		must(t, err)
+		got := map[time.Time]int64{}
+		for _, row := range rows {
+			got[time.UnixMilli(row.BucketMS).UTC()] = row.Count
+		}
+		want := map[time.Time]int64{hour.Add(-bucket): 15, before.Truncate(bucket): 6}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("seeded buckets = %v, want %v", got, want)
+		}
+
+		// Later attempts add to the seeded counts once.
+		must(t, db.Write(ctx, func(tx *Tx) error {
+			return tx.RecordSpotifyRecentRequest(ctx, before.Truncate(bucket).UnixMilli())
+		}))
+		_, err = provider.Up(ctx)
+		must(t, err)
+		rows, err = db.Read().ListSpotifyRecentRequests(ctx, before.Truncate(bucket).UnixMilli())
+		must(t, err)
+		if len(rows) != 1 || rows[0].Count != 7 {
+			t.Fatalf("buckets after an attempt and a repeated upgrade = %+v", rows)
+		}
+		return
+	}
+}

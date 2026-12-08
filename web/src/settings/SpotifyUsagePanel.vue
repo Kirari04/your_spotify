@@ -11,13 +11,19 @@ import StatStrip from "../statistics/StatStrip.vue";
 
 import "../statistics/styles.css";
 import { settingsError, useAdminSettings } from "./account";
+import { localPause } from "./budget";
 import { useSpotifyUsage, utcDate } from "./maintenance";
 
 const query = useSpotifyUsage();
 const { data: usage } = query;
 const settings = useAdminSettings();
 watch(
-  () => settings.data.value?.settings?.spotifyDailyBudget,
+  () => {
+    const current = settings.data.value?.settings;
+    return current
+      ? `${current.spotifyHourlyBudget}/${current.spotifyDailyBudget}`
+      : undefined;
+  },
   (current, old) => {
     if (old !== undefined && current !== undefined && old !== current)
       void query.refetch();
@@ -98,12 +104,9 @@ const stats = computed(() => [
 const sourceTotal = computed(() =>
   Number(usage.value?.lastWeek?.requests ?? 0n),
 );
-const budgetPercent = computed(() => {
-  const budget = usage.value?.budget;
-  return budget?.dailyLimit
-    ? (100 * Number(budget.used)) / Number(budget.dailyLimit)
-    : 0;
-});
+const percent = (used = 0n, limit = 0n) =>
+  limit ? Math.min((100 * Number(used)) / Number(limit), 100) : 0;
+const paused = computed(() => localPause(usage.value?.budget));
 </script>
 
 <template>
@@ -144,10 +147,12 @@ const budgetPercent = computed(() => {
         }">
         {{
           usage.block
-            ? "Blocked"
-            : usage.lastDay?.rateLimited || usage.errorsLastDay >= 10n
-              ? "Watch"
-              : "Spotify API usage"
+            ? "Blocked by Spotify"
+            : paused
+              ? "Background work paused"
+              : usage.lastDay?.rateLimited || usage.errorsLastDay >= 10n
+                ? "Watch"
+                : "Spotify API usage"
         }}
       </h2>
       <p v-if="usage.block" class="settings-note">
@@ -156,7 +161,15 @@ const budgetPercent = computed(() => {
             ? "The Spotify app quota is exhausted."
             : "Spotify is temporarily blocking requests."
         }}
-        Requests can resume around {{ utcDate(usage.block.until) }} UTC.
+        Every request to Spotify, including polling and sign-in, waits until
+        around {{ utcDate(usage.block.until) }} UTC. Spotify sets this time, and
+        changing the limits below cannot shorten it.
+      </p>
+      <p v-else-if="paused" class="settings-note">
+        Imports and lookups are paused on this instance to stay within the
+        {{ paused }} request limit. Spotify is not blocking requests, and
+        polling and sign-in continue. Background work resumes around
+        {{ utcDate(usage.budget?.resumesAt) }} UTC.
       </p>
       <p
         v-else-if="usage.lastDay?.rateLimited || usage.errorsLastDay >= 10n"
@@ -179,24 +192,41 @@ const budgetPercent = computed(() => {
       v-if="usage.budget"
       class="settings-panel"
       aria-labelledby="budget-usage">
-      <h2 id="budget-usage">Budget usage</h2>
+      <h2 id="budget-usage">Request limits</h2>
+      <p class="settings-note">
+        Requests from every source count. Only background work pauses at a
+        limit. The rolling hour is counted in five-minute steps, so a request
+        counts for 60 to 65 minutes.
+      </p>
       <div class="budget-numbers">
+        <span>Rolling hour</span>
+        <span class="num"
+          >{{ usage.budget.hourlyUsed.toLocaleString() }} /
+          {{ usage.budget.hourlyLimit.toLocaleString() }}</span
+        >
+      </div>
+      <progress
+        aria-label="Hourly request limit used"
+        :value="percent(usage.budget.hourlyUsed, usage.budget.hourlyLimit)"
+        max="100" />
+      <div class="budget-numbers">
+        <span>Last 24 hours</span>
         <span class="num"
           >{{ usage.budget.used.toLocaleString() }} /
           {{ usage.budget.dailyLimit.toLocaleString() }}</span
         >
-        <span class="settings-note"
-          >{{ usage.budget.background.toLocaleString() }} background
-          requests</span
-        >
       </div>
       <progress
-        aria-label="Daily request budget used"
-        :value="Math.min(budgetPercent, 100)"
+        aria-label="Daily request limit used"
+        :value="percent(usage.budget.used, usage.budget.dailyLimit)"
         max="100" />
-      <p v-if="usage.budget.resumesAt" class="settings-note">
-        The budget is used up. Background requests can resume around
-        {{ utcDate(usage.budget.resumesAt) }} UTC.
+      <p class="settings-note">
+        {{ usage.budget.background.toLocaleString() }} background requests in
+        the last 24 hours.
+        <template v-if="paused"
+          >The {{ paused }} limit is reached. Background requests can resume
+          around {{ utcDate(usage.budget.resumesAt) }} UTC.</template
+        >
       </p>
     </section>
   </template>

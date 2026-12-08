@@ -106,6 +106,18 @@ func (q *Queries) DeleteSpotifyLimitEventsBefore(ctx context.Context, beforeMs i
 	return result.RowsAffected()
 }
 
+const deleteSpotifyRecentRequestsBefore = `-- name: DeleteSpotifyRecentRequestsBefore :execrows
+DELETE FROM spotify_recent_requests WHERE bucket_ms < ?1
+`
+
+func (q *Queries) DeleteSpotifyRecentRequestsBefore(ctx context.Context, firstBucketMs int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteSpotifyRecentRequestsBefore, firstBucketMs)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteSpotifyUsageBefore = `-- name: DeleteSpotifyUsageBefore :execrows
 DELETE FROM spotify_usage WHERE hour_ms < ?1
 `
@@ -119,7 +131,7 @@ func (q *Queries) DeleteSpotifyUsageBefore(ctx context.Context, firstHourMs int6
 }
 
 const getInstanceSettings = `-- name: GetInstanceSettings :one
-SELECT id, allow_registrations, allow_affinity, spotify_daily_budget FROM instance_settings WHERE id = 1
+SELECT id, allow_registrations, allow_affinity, spotify_daily_budget, spotify_hourly_budget FROM instance_settings WHERE id = 1
 `
 
 func (q *Queries) GetInstanceSettings(ctx context.Context) (InstanceSetting, error) {
@@ -130,6 +142,7 @@ func (q *Queries) GetInstanceSettings(ctx context.Context) (InstanceSetting, err
 		&i.AllowRegistrations,
 		&i.AllowAffinity,
 		&i.SpotifyDailyBudget,
+		&i.SpotifyHourlyBudget,
 	)
 	return i, err
 }
@@ -254,6 +267,34 @@ func (q *Queries) ListSpotifyLimitEventsInRange(ctx context.Context, arg ListSpo
 	return items, nil
 }
 
+const listSpotifyRecentRequests = `-- name: ListSpotifyRecentRequests :many
+SELECT bucket_ms, count FROM spotify_recent_requests WHERE bucket_ms >= ?1
+ORDER BY bucket_ms
+`
+
+func (q *Queries) ListSpotifyRecentRequests(ctx context.Context, firstBucketMs int64) ([]SpotifyRecentRequest, error) {
+	rows, err := q.db.QueryContext(ctx, listSpotifyRecentRequests, firstBucketMs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SpotifyRecentRequest{}
+	for rows.Next() {
+		var i SpotifyRecentRequest
+		if err := rows.Scan(&i.BucketMS, &i.Count); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSpotifyUsage = `-- name: ListSpotifyUsage :many
 SELECT hour_ms, dimension, label, count FROM spotify_usage WHERE hour_ms >= ?1 AND hour_ms < ?2
 ORDER BY hour_ms, dimension, label
@@ -322,6 +363,25 @@ type PutSpotifyBlockParams struct {
 
 func (q *Queries) PutSpotifyBlock(ctx context.Context, arg PutSpotifyBlockParams) error {
 	_, err := q.db.ExecContext(ctx, putSpotifyBlock, arg.Kind, arg.UntilMS)
+	return err
+}
+
+const putSpotifyHourlyBudget = `-- name: PutSpotifyHourlyBudget :exec
+UPDATE instance_settings SET spotify_hourly_budget = ? WHERE id = 1
+`
+
+func (q *Queries) PutSpotifyHourlyBudget(ctx context.Context, spotifyHourlyBudget int64) error {
+	_, err := q.db.ExecContext(ctx, putSpotifyHourlyBudget, spotifyHourlyBudget)
+	return err
+}
+
+const recordSpotifyRecentRequest = `-- name: RecordSpotifyRecentRequest :exec
+INSERT INTO spotify_recent_requests (bucket_ms, count) VALUES (?1, 1)
+ON CONFLICT (bucket_ms) DO UPDATE SET count = count + 1
+`
+
+func (q *Queries) RecordSpotifyRecentRequest(ctx context.Context, bucketMs int64) error {
+	_, err := q.db.ExecContext(ctx, recordSpotifyRecentRequest, bucketMs)
 	return err
 }
 

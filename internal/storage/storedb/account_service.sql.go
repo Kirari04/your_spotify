@@ -63,7 +63,7 @@ func (q *Queries) GetAccountPreferences(ctx context.Context, id int64) (GetAccou
 }
 
 const getAdminInstanceSettings = `-- name: GetAdminInstanceSettings :one
-SELECT instance_settings.id, instance_settings.allow_registrations, instance_settings.allow_affinity, instance_settings.spotify_daily_budget FROM instance_settings
+SELECT instance_settings.id, instance_settings.allow_registrations, instance_settings.allow_affinity, instance_settings.spotify_daily_budget, instance_settings.spotify_hourly_budget FROM instance_settings
 WHERE id = 1 AND EXISTS (SELECT 1 FROM users WHERE users.id = ?1 AND admin)
 `
 
@@ -75,6 +75,7 @@ func (q *Queries) GetAdminInstanceSettings(ctx context.Context, actorID int64) (
 		&i.AllowRegistrations,
 		&i.AllowAffinity,
 		&i.SpotifyDailyBudget,
+		&i.SpotifyHourlyBudget,
 	)
 	return i, err
 }

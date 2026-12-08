@@ -18,6 +18,7 @@ async function fakeAccount(page: Page, admin = false) {
     allowRegistrations: true,
     allowAffinity: true,
     spotifyDailyBudget: 4500,
+    spotifyHourlyBudget: 300,
   };
   const calls: { method: string; input: Record<string, unknown> }[] = [];
   let held:
@@ -386,18 +387,27 @@ test("updates instance settings and confirms account actions on a phone", async 
 
   await page.getByRole("link", { name: "Spotify API" }).click();
   const budget = page.getByRole("spinbutton", { name: "Requests per day" });
+  const hourly = page.getByRole("spinbutton", {
+    name: "Requests per rolling hour",
+  });
+  const saveLimits = page.getByRole("button", { name: "Save limits" });
+  await expect(hourly).toHaveValue("300");
   await budget.fill("499");
   await expect(budget).toHaveAttribute("aria-invalid", "true");
   await expect(budget).toHaveAccessibleDescription(
-    "Enter a whole number between 500 and 4,294,967,295.",
+    /Default 4,500\. Enter a whole number between 500 and 4,294,967,295\.$/,
   );
-  await expect(
-    page.getByRole("button", { name: "Save budget" }),
-  ).toBeDisabled();
+  await expect(saveLimits).toBeDisabled();
   await budget.fill("6000");
-  await page.getByRole("button", { name: "Save budget" }).click();
-  await expect(page.getByText("Daily request budget saved.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save budget" })).toBeFocused();
+  await hourly.fill("49");
+  await expect(hourly).toHaveAccessibleDescription(
+    /Enter a whole number between 50 and 4,294,967,295\.$/,
+  );
+  await expect(saveLimits).toBeDisabled();
+  await hourly.fill("600");
+  await saveLimits.click();
+  await expect(page.getByText("Request limits saved.")).toBeVisible();
+  await expect(saveLimits).toBeFocused();
   expect(
     calls
       .filter(({ method }) => method === "UpdateAdminSettings")
@@ -405,7 +415,7 @@ test("updates instance settings and confirms account actions on a phone", async 
   ).toStrictEqual([
     { allowRegistrations: false },
     { allowAffinity: false },
-    { spotifyDailyBudget: 6000 },
+    { spotifyHourlyBudget: 600, spotifyDailyBudget: 6000 },
   ]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,

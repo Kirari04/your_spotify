@@ -26,7 +26,7 @@ RAM and CPU are 26-minute averages from one installation on December 8, 2026. Th
 - Multi-artist credits and artist pages, plus the album version you actually played in track and history views.
 - Listen removal with Undo and a list in Settings to restore removed plays.
 - MusicBrainz genre lookup in the background, alongside previously saved Spotify genres.
-- A Spotify request budget and rate-limit handling that pause imports until they can resume. Administrators can inspect request counts, sources, and recent limits under **Settings → Spotify API**.
+- Hourly and daily Spotify request limits that spread imports and lookups over time, plus rate-limit handling that pauses them until they can resume. Administrators can inspect request counts, sources, and recent limits under **Settings → Spotify API**.
 - A sign-in prompt when Spotify revokes the grant used to collect listens.
 - Whole-export uploads in resumable parts, queued per account and run one at a time. Imports save progress and retain their original uploads so failed jobs can be retried.
 

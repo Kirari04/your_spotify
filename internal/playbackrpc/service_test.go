@@ -36,8 +36,8 @@ func (fixtureStore) LoadBlock(context.Context) (spotify.Block, error) {
 	return spotify.Block{}, nil
 }
 
-func (fixtureStore) ReadBudget(context.Context, time.Time, time.Time) (int, []spotify.UsageHour, error) {
-	return 0, nil, errors.New("owner actions should not check the background budget")
+func (fixtureStore) ReadBudget(context.Context, time.Time) (spotify.BudgetRecords, error) {
+	return spotify.BudgetRecords{}, errors.New("owner actions should not check the background budget")
 }
 
 func (s fixtureStore) RecordRequest(_ context.Context, event spotify.RequestEvent) error {

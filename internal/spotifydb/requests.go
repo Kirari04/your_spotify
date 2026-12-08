@@ -22,35 +22,61 @@ func (s *Store) LoadBlock(ctx context.Context) (spotify.Block, error) {
 	return spotify.Block{Until: time.UnixMilli(row.UntilMS).UTC(), Kind: spotify.Outcome(row.Kind)}, nil
 }
 
-func (s *Store) ReadBudget(ctx context.Context, from, through time.Time) (int, []spotify.UsageHour, error) {
-	prefs, err := s.db.Read().GetInstanceSettings(ctx)
+func (s *Store) ReadBudget(ctx context.Context, now time.Time) (spotify.BudgetRecords, error) {
+	var records spotify.BudgetRecords
+	err := s.db.ReadStats(ctx, func(q *storedb.Queries) error {
+		var err error
+		records, err = ReadBudgetRecords(ctx, q, now)
+		return err
+	})
+	return records, err
+}
+
+// ReadBudgetRecords reads what spotify.CalculateBudget needs at now from one snapshot.
+func ReadBudgetRecords(ctx context.Context, q *storedb.Queries, now time.Time) (spotify.BudgetRecords, error) {
+	prefs, err := q.GetInstanceSettings(ctx)
 	if err != nil {
-		return 0, nil, err
+		return spotify.BudgetRecords{}, err
 	}
-	rows, err := s.db.Read().ListSpotifyUsage(ctx, storedb.ListSpotifyUsageParams{
-		FirstHourMS: firstMillisecondAtOrAfter(from),
-		EndHourMS:   through.UnixMilli() + 1,
+	current := now.UTC().Truncate(time.Hour)
+	rows, err := q.ListSpotifyUsage(ctx, storedb.ListSpotifyUsageParams{
+		FirstHourMS: current.Add(-24 * time.Hour).UnixMilli(),
+		EndHourMS:   current.Add(time.Hour).UnixMilli(),
 	})
 	if err != nil {
-		return 0, nil, err
+		return spotify.BudgetRecords{}, err
+	}
+	recent, err := q.ListSpotifyRecentRequests(ctx, spotify.RecentCutoff(now).UnixMilli())
+	if err != nil {
+		return spotify.BudgetRecords{}, err
 	}
 
-	var hours []spotify.UsageHour
+	records := spotify.BudgetRecords{Limits: BudgetLimits(prefs)}
 	for _, row := range rows {
 		if row.Dimension != "source" {
 			continue
 		}
 		at := time.UnixMilli(row.HourMS).UTC()
-		if len(hours) == 0 || !hours[len(hours)-1].Hour.Equal(at) {
-			hours = append(hours, spotify.UsageHour{Hour: at})
+		if len(records.Hours) == 0 || !records.Hours[len(records.Hours)-1].Hour.Equal(at) {
+			records.Hours = append(records.Hours, spotify.UsageHour{Hour: at})
 		}
-		hour := &hours[len(hours)-1]
+		hour := &records.Hours[len(records.Hours)-1]
 		hour.Total += int(row.Count)
 		if spotify.Source(row.Label).IsBackground() {
 			hour.Background += int(row.Count)
 		}
 	}
-	return int(prefs.SpotifyDailyBudget), hours, nil
+	for _, row := range recent {
+		records.Recent = append(records.Recent, spotify.RecentBucket{
+			Start: time.UnixMilli(row.BucketMS).UTC(), Total: int(row.Count),
+		})
+	}
+	return records, nil
+}
+
+// BudgetLimits reads the background allowances from instance settings.
+func BudgetLimits(prefs storedb.InstanceSetting) spotify.BudgetLimits {
+	return spotify.BudgetLimits{Daily: int(prefs.SpotifyDailyBudget), Hourly: int(prefs.SpotifyHourlyBudget)}
 }
 
 func (s *Store) RecordRequest(ctx context.Context, event spotify.RequestEvent) error {
@@ -59,6 +85,10 @@ func (s *Store) RecordRequest(ctx context.Context, event spotify.RequestEvent) e
 			HourMS: event.SentAt.UTC().Truncate(time.Hour).UnixMilli(),
 			Source: string(event.Source), Outcome: string(event.Outcome),
 		})
+		if err != nil {
+			return err
+		}
+		err = tx.RecordSpotifyRecentRequest(ctx, event.SentAt.UTC().Truncate(spotify.RecentBucketSize).UnixMilli())
 		if err != nil || event.Limit == nil {
 			return err
 		}

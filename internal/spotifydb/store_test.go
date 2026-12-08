@@ -205,14 +205,20 @@ func TestRequestBudgetAndBlockPersistence(t *testing.T) {
 	if block != ban {
 		t.Fatalf("restored block = %+v, want %+v", block, ban)
 	}
-	limit, hours, err := store.ReadBudget(ctx, from, current)
+	records, err := store.ReadBudget(ctx, now)
 	check(t, err)
-	want := []spotify.UsageHour{{Hour: from, Total: 1}, {Hour: current, Total: 4, Background: 2}}
-	if limit != 3 || !reflect.DeepEqual(hours, want) {
-		t.Fatalf("budget = %d, hours = %v, want 3 and %v", limit, hours, want)
+	want := spotify.BudgetRecords{
+		Limits: spotify.BudgetLimits{Daily: 3, Hourly: spotify.DefaultHourlyBudget},
+		Hours:  []spotify.UsageHour{{Hour: from, Total: 1}, {Hour: current, Total: 4, Background: 2}},
+		// The failed write is rolled back with its counts. An attempt with a
+		// later clock still counts toward the rolling hour.
+		Recent: []spotify.RecentBucket{{Start: now.UTC(), Total: 4}, {Start: current.Add(time.Hour), Total: 1}},
 	}
-	usage := spotify.CalculateBudget(hours, now, limit)
-	if usage.Used != 5 || !usage.Until.Equal(current.Add(25*time.Hour)) {
+	if !reflect.DeepEqual(records, want) {
+		t.Fatalf("budget = %+v, want %+v", records, want)
+	}
+	usage := spotify.CalculateBudget(records, now)
+	if usage.Used != 5 || usage.HourlyUsed != 5 || !usage.Until.Equal(current.Add(25*time.Hour)) {
 		t.Fatalf("rolling usage = %+v", usage)
 	}
 	events, err := reopened.Read().ListRecentSpotifyLimitEvents(ctx, 10)

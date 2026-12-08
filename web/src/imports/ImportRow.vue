@@ -60,7 +60,7 @@ const status = computed(() => {
       if (props.job.pauseReason === "reauth_required")
         return "Waiting for Spotify sign-in";
       if (props.job.pauseReason === "budget_exceeded")
-        return "Waiting for the daily request budget";
+        return "Paused to stay within the request limits";
       if (props.job.pauseReason === "temporary_failure")
         return "Waiting to retry after a temporary error";
       return "Waiting for Spotify";
@@ -167,7 +167,8 @@ const retryAt = computed(() =>
           }}</time
           >.
           <template v-if="job.pauseReason === 'budget_exceeded'">
-            It can resume sooner if the request budget increases.
+            This is a pause on this instance, not a Spotify block. It can resume
+            sooner if an admin raises the request limits.
           </template>
         </template>
         <template v-else>Resumes automatically.</template>

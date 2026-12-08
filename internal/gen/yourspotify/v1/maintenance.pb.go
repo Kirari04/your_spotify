@@ -1043,12 +1043,21 @@ func (x *SpotifySourceUsage) GetRequests() uint64 {
 	return 0
 }
 
+// A local pause of background requests set by the instance limits. It is
+// separate from a Spotify block.
 type SpotifyUsageBudget struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DailyLimit    uint64                 `protobuf:"varint,1,opt,name=daily_limit,json=dailyLimit,proto3" json:"daily_limit,omitempty"`
-	Used          uint64                 `protobuf:"varint,2,opt,name=used,proto3" json:"used,omitempty"`
-	Background    uint64                 `protobuf:"varint,3,opt,name=background,proto3" json:"background,omitempty"`
-	ResumesAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=resumes_at,json=resumesAt,proto3" json:"resumes_at,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	DailyLimit uint64                 `protobuf:"varint,1,opt,name=daily_limit,json=dailyLimit,proto3" json:"daily_limit,omitempty"`
+	Used       uint64                 `protobuf:"varint,2,opt,name=used,proto3" json:"used,omitempty"`
+	Background uint64                 `protobuf:"varint,3,opt,name=background,proto3" json:"background,omitempty"`
+	// Set while background requests are paused locally.
+	ResumesAt   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=resumes_at,json=resumesAt,proto3" json:"resumes_at,omitempty"`
+	HourlyLimit uint64                 `protobuf:"varint,5,opt,name=hourly_limit,json=hourlyLimit,proto3" json:"hourly_limit,omitempty"`
+	// Attempts from every source in the rolling hour, counted in five-minute
+	// buckets from the one that contains the time an hour ago.
+	HourlyUsed uint64 `protobuf:"varint,6,opt,name=hourly_used,json=hourlyUsed,proto3" json:"hourly_used,omitempty"`
+	// "daily" or "hourly" while paused, otherwise empty.
+	PausedBy      string `protobuf:"bytes,7,opt,name=paused_by,json=pausedBy,proto3" json:"paused_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1109,6 +1118,27 @@ func (x *SpotifyUsageBudget) GetResumesAt() *timestamppb.Timestamp {
 		return x.ResumesAt
 	}
 	return nil
+}
+
+func (x *SpotifyUsageBudget) GetHourlyLimit() uint64 {
+	if x != nil {
+		return x.HourlyLimit
+	}
+	return 0
+}
+
+func (x *SpotifyUsageBudget) GetHourlyUsed() uint64 {
+	if x != nil {
+		return x.HourlyUsed
+	}
+	return 0
+}
+
+func (x *SpotifyUsageBudget) GetPausedBy() string {
+	if x != nil {
+		return x.PausedBy
+	}
+	return ""
 }
 
 type SpotifyUsageBlock struct {
@@ -1363,7 +1393,7 @@ const file_yourspotify_v1_maintenance_proto_rawDesc = "" +
 	"\frate_limited\x18\x03 \x01(\x04R\vrateLimited\"H\n" +
 	"\x12SpotifySourceUsage\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x1a\n" +
-	"\brequests\x18\x02 \x01(\x04R\brequests\"\xa4\x01\n" +
+	"\brequests\x18\x02 \x01(\x04R\brequests\"\x85\x02\n" +
 	"\x12SpotifyUsageBudget\x12\x1f\n" +
 	"\vdaily_limit\x18\x01 \x01(\x04R\n" +
 	"dailyLimit\x12\x12\n" +
@@ -1372,7 +1402,11 @@ const file_yourspotify_v1_maintenance_proto_rawDesc = "" +
 	"background\x18\x03 \x01(\x04R\n" +
 	"background\x129\n" +
 	"\n" +
-	"resumes_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tresumesAt\"Y\n" +
+	"resumes_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tresumesAt\x12!\n" +
+	"\fhourly_limit\x18\x05 \x01(\x04R\vhourlyLimit\x12\x1f\n" +
+	"\vhourly_used\x18\x06 \x01(\x04R\n" +
+	"hourlyUsed\x12\x1b\n" +
+	"\tpaused_by\x18\a \x01(\tR\bpausedBy\"Y\n" +
 	"\x11SpotifyUsageBlock\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x120\n" +
 	"\x05until\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\"\xf0\x02\n" +

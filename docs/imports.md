@@ -45,7 +45,7 @@ If an Extended streaming history import exceeds the limit for comparing plays wi
 | --- | --- |
 | **Uploading files** | Your browser is still sending the export. |
 | **Queued** or **In progress** | The import is waiting its turn or running. |
-| **Waiting for Spotify** or **Waiting for the daily request budget** | Spotify asked YourSpotify to slow down, or today's request budget is used up. The import resumes on its own. |
+| **Waiting for Spotify** or **Paused to stay within the request limits** | Spotify asked YourSpotify to slow down, or your instance reached a request limit. The import resumes automatically. |
 | **Waiting for Spotify sign-in** | Spotify no longer accepts your sign-in. Reconnect Spotify when YourSpotify asks, and the import continues. |
 | **Waiting to retry after a temporary error** | YourSpotify will try again automatically. |
 | **Paused** | You paused it. Select **Resume** to continue. |
@@ -64,3 +64,16 @@ Each account's imports run one at a time in upload order. An import waiting for 
 YourSpotify keeps the uploaded files on the server's data volume so an unfinished import can continue or be retried without uploading again. A [full backup](./backup.md) includes them.
 
 If you use a reverse proxy, set the request body limit to at least 33 MiB. See [Reverse proxy](./go-rewrite.md#reverse-proxy).
+
+## Request limits
+
+Spotify can block an app for hours after heavy use without warning, and it does not publish its limits. To make this less likely, history imports, duplicate lookups and catalog details pause on your instance before they reach two limits that an administrator sets under **Settings → Spotify API**:
+
+| Limit | Default | Minimum |
+| --- | --- | --- |
+| Requests per rolling hour | 300 | 50 |
+| Requests per day (last 24 hours) | 4,500 | 500 |
+
+Requests from every source count toward both limits, including playback polling, sign-in and token refreshes. Only background work pauses at a limit, so polling and sign-in keep working. The rolling hour is counted in five-minute steps, so a request counts toward it for 60 to 65 minutes. Paused work resumes on its own once about a tenth of the hourly limit, or 250 requests of the daily limit, is free again, and sooner if an administrator raises a limit.
+
+The defaults are cautious guesses. No value guarantees avoiding a Spotify block, because Spotify can also count requests from other apps that use the same client ID. Higher limits finish imports sooner and make a long block more likely. The **Spotify API** page shows whether background work is paused by a local limit or Spotify is blocking every request. During a Spotify block, all requests wait for the time Spotify sets.

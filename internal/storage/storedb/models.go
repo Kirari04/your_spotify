@@ -128,10 +128,11 @@ type InsightHistoryVersion struct {
 }
 
 type InstanceSetting struct {
-	ID                 int64
-	AllowRegistrations bool
-	AllowAffinity      bool
-	SpotifyDailyBudget int64
+	ID                  int64
+	AllowRegistrations  bool
+	AllowAffinity       bool
+	SpotifyDailyBudget  int64
+	SpotifyHourlyBudget int64
 }
 
 type Listen struct {
@@ -210,6 +211,11 @@ type SpotifyLimitEvent struct {
 	RetryAfter   sql.NullString
 	Body         string
 	MetadataJSON string
+}
+
+type SpotifyRecentRequest struct {
+	BucketMS int64
+	Count    int64
 }
 
 type SpotifyUsage struct {

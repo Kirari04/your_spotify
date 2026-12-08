@@ -75,6 +75,8 @@ message AdminSettings {
   bool allow_registrations = 1;
   bool allow_affinity = 2;
   uint32 spotify_daily_budget = 3;
+  // Attempts from every source in a rolling hour before background work pauses.
+  uint32 spotify_hourly_budget = 4;
 }
 
 message GetAdminSettingsRequest {}
@@ -87,6 +89,7 @@ message UpdateAdminSettingsRequest {
   optional bool allow_registrations = 1;
   optional bool allow_affinity = 2;
   optional uint32 spotify_daily_budget = 3;
+  optional uint32 spotify_hourly_budget = 4;
 }
 
 message UpdateAdminSettingsResponse {

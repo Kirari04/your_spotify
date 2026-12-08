@@ -303,7 +303,7 @@ func TestPollerPreservesHistoryWhenCatalogCreatesBlock(t *testing.T) {
 
 func TestPollerCatalogObeysBudgetWhenRetryingIncompleteTracks(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		requests := &requestMemory{limit: 2}
+		requests := &requestMemory{limits: BudgetLimits{Daily: 2}}
 		q := testQueue(t, requests, func(req *http.Request) (*http.Response, error) {
 			switch req.URL.Path {
 			case "/v1/me/player/recently-played":

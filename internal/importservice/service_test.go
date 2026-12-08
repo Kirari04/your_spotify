@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"io"
 	"mime/multipart"
@@ -93,6 +94,13 @@ func setBudget(t *testing.T, db *storage.Store, budget int64) {
 	t.Helper()
 	must(t, db.Write(t.Context(), func(tx *storage.Tx) error {
 		return tx.PutInstanceSettings(t.Context(), storedb.PutInstanceSettingsParams{SpotifyDailyBudget: budget})
+	}))
+}
+
+func setHourlyBudget(t *testing.T, db *storage.Store, budget int64) {
+	t.Helper()
+	must(t, db.Write(t.Context(), func(tx *storage.Tx) error {
+		return tx.PutSpotifyHourlyBudget(t.Context(), budget)
 	}))
 }
 
@@ -239,6 +247,31 @@ const privacyPlay = `[{"endTime":"2024-01-02 12:45","artistName":"First","trackN
 const track = `{"id":"returned","type":"track","name":"A & B","duration_ms":90000,"artists":[{"id":"first","name":"First"},{"id":"second","name":"Second"}],"album":{"id":"album","name":"Release","images":[{"url":"https://example.test/cover.png"}],"artists":[{"id":"first","name":"First"}]},"external_ids":{"isrc":"ab-cde-24-00001"}}`
 
 func TestBudgetPauseResumesDurableEnrichmentAfterRestart(t *testing.T) {
+	for _, test := range []struct {
+		name         string
+		limit, raise func(*testing.T, *storage.Store)
+		window       time.Duration
+	}{
+		{
+			name:   "daily",
+			limit:  func(t *testing.T, db *storage.Store) { setBudget(t, db, 2) },
+			raise:  func(t *testing.T, db *storage.Store) { setBudget(t, db, 500) },
+			window: 25 * time.Hour,
+		},
+		{
+			name:   "hourly",
+			limit:  func(t *testing.T, db *storage.Store) { setHourlyBudget(t, db, 2) },
+			raise:  func(t *testing.T, db *storage.Store) { setHourlyBudget(t, db, 300) },
+			window: 2 * time.Hour,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			testBudgetPauseResumes(t, test.limit, test.raise, test.window)
+		})
+	}
+}
+
+func testBudgetPauseResumes(t *testing.T, limit, raise func(*testing.T, *storage.Store), window time.Duration) {
 	requests := make(chan string, 8)
 	s, client, alice, _ := fixture(t, func(req *http.Request) (*http.Response, error) {
 		path := req.URL.Path
@@ -257,12 +290,13 @@ func TestBudgetPauseResumesDurableEnrichmentAfterRestart(t *testing.T) {
 			return nil, errors.New("unexpected path")
 		}
 	})
-	setBudget(t, s.db, 2)
+	limit(t, s.db)
 	row := upload(t, s, alice.ID, historyimport.Privacy, privacyPlay)
 	runOne(t, s)
 	waiting := status(t, s, alice.ID, row.ID, StatusWaiting)
 	if waiting.Position != 0 || !waiting.Total.Valid || waiting.Total.Int64 != 1 ||
-		JobPauseReason(waiting) != historyimport.BudgetExceeded || waiting.RetryAtMS.Int64 <= time.Now().UnixMilli() {
+		JobPauseReason(waiting) != historyimport.BudgetExceeded || waiting.RetryAtMS.Int64 <= time.Now().UnixMilli() ||
+		waiting.RetryAtMS.Int64 > time.Now().Add(window).UnixMilli() {
 		t.Fatalf("unexpected waiting state %+v", waiting)
 	}
 	verifyIdle(t, s)
@@ -270,7 +304,7 @@ func TestBudgetPauseResumesDurableEnrichmentAfterRestart(t *testing.T) {
 	restarted := service(t, s.db, client, filepath.Dir(s.dir))
 	must(t, restarted.recover(t.Context()))
 	verifyIdle(t, restarted)
-	setBudget(t, s.db, 500)
+	raise(t, s.db)
 	runOne(t, restarted)
 	done := status(t, restarted, alice.ID, row.ID, StatusDone)
 	if done.Position != 1 || done.RetryAtMS.Valid || JobPauseReason(done) != "" {
@@ -437,4 +471,29 @@ func TestCleanupMigratedImportWithoutAllFiles(t *testing.T) {
 	}
 	_, err = s.Cleanup(ctx, owner.ID, job.ID)
 	must(t, err)
+}
+
+func TestBudgetPauseResumesEarlyOnlyAfterARaisedLimitWithRoom(t *testing.T) {
+	room := spotify.BudgetUsage{Budget: 4500, HourlyBudget: 300}
+	full := room
+	full.HourlyUsed = 300
+	for _, test := range []struct {
+		name  string
+		meta  string
+		usage spotify.BudgetUsage
+		want  bool
+	}{
+		// Pauses saved before the hourly limit existed only record the daily limit.
+		{name: "legacy unchanged", meta: `{"budget_limit":4500}`, usage: room},
+		{name: "legacy daily raised", meta: `{"budget_limit":4000}`, usage: room, want: true},
+		{name: "hourly raised", meta: `{"budget_limit":4500,"hourly_budget_limit":200}`, usage: room, want: true},
+		{name: "raised without room", meta: `{"budget_limit":4500,"hourly_budget_limit":200}`, usage: full},
+		{name: "hourly lowered", meta: `{"budget_limit":4500,"hourly_budget_limit":400}`, usage: room},
+	} {
+		var meta metadata
+		must(t, json.Unmarshal([]byte(test.meta), &meta))
+		if got := resumeAfterBudgetChange(meta, test.usage); got != test.want {
+			t.Errorf("%s: resume = %v, want %v", test.name, got, test.want)
+		}
+	}
 }

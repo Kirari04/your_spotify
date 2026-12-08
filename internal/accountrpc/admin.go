@@ -49,8 +49,19 @@ func (s *service) UpdateAdminSettings(ctx context.Context, req *v1.UpdateAdminSe
 			}
 			settings.SpotifyDailyBudget = int64(*req.SpotifyDailyBudget)
 		}
+		if req.SpotifyHourlyBudget != nil {
+			if *req.SpotifyHourlyBudget < spotify.MinHourlyBudget {
+				return connect.NewError(connect.CodeInvalidArgument, "spotify_hourly_budget must be at least 50")
+			}
+			settings.SpotifyHourlyBudget = int64(*req.SpotifyHourlyBudget)
+		}
 		if settings == current {
 			return nil
+		}
+		if settings.SpotifyHourlyBudget != current.SpotifyHourlyBudget {
+			if err := tx.PutSpotifyHourlyBudget(ctx, settings.SpotifyHourlyBudget); err != nil {
+				return err
+			}
 		}
 		return tx.PutInstanceSettings(ctx, storedb.PutInstanceSettingsParams{
 			AllowRegistrations: settings.AllowRegistrations, AllowAffinity: settings.AllowAffinity,
@@ -163,6 +174,6 @@ func adminRequired() error {
 func adminSettings(settings storedb.InstanceSetting) *v1.AdminSettings {
 	return &v1.AdminSettings{
 		AllowRegistrations: settings.AllowRegistrations, AllowAffinity: settings.AllowAffinity,
-		SpotifyDailyBudget: uint32(settings.SpotifyDailyBudget),
+		SpotifyDailyBudget: uint32(settings.SpotifyDailyBudget), SpotifyHourlyBudget: uint32(settings.SpotifyHourlyBudget),
 	}
 }
