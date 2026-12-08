@@ -1,3 +1,7 @@
+<script setup>
+import ResourceUsageCharts from './.vitepress/theme/components/ResourceUsageCharts.vue'
+</script>
+
 # About this fork
 
 This project rewrites [Yooooomi’s original YourSpotify](https://github.com/Yooooomi/your_spotify) in Go and Vue. It builds on [TheTastyHanuta’s fork](https://github.com/TheTastyHanuta/your_spotify), which introduced listening insights, yearly recaps, track deduplication by ISRC, and MusicBrainz genre lookup. The project is distributed under the [GNU General Public License v3.0](https://github.com/Kirari04/your_spotify/blob/main/LICENSE).
@@ -6,10 +10,7 @@ This project rewrites [Yooooomi’s original YourSpotify](https://github.com/Yoo
 
 The rewrite serves the dashboard and API, collects listens, and stores data in SQLite from a single container. Upstream 1.20.0 ran separate web, API, and MongoDB services. On the same homelab host with roughly 158,000 listens, the rewrite used **about 90% less RAM** and **79% less space for active database files**, with similar average CPU usage.
 
-| Deployment | Average RAM working set | Average CPU (millicores) | Active database files |
-| --- | ---: | ---: | ---: |
-| Yooooomi upstream 1.20.0 | 473.9 MiB | 8.6 | 557 MiB |
-| **Go/Vue rewrite 2.0.0** | **49.5 MiB** | **8.3** | **116 MiB** |
+<ResourceUsageCharts />
 
 RAM and CPU are 26-minute averages from one installation on December 8, 2026. The UTC windows were 00:08–00:34 for upstream and 12:35–13:01 for 2.0.0 after the [frontend update](https://github.com/Kirari04/your_spotify/commit/30fda5a). The measurements include the ingress relay and exclude rollout periods. Spotify polling was enabled, with three accounts awaiting reconnection after the rewrite. Storage figures cover only the active database files and exclude retained backups and rollback copies.
 

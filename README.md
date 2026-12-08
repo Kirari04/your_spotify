@@ -8,7 +8,7 @@ This project is a fork and Go/Vue rewrite of [Yooooomi’s original YourSpotify]
 
 ## About 90% less RAM, one container
 
-One Go process serves the dashboard and API, collects listens, and stores history in SQLite. In a homelab deployment, the rewrite averaged **about 50 MiB of RAM** compared with **474 MiB** for upstream 1.20.0. Active database files were **about 79% smaller** than upstream’s MongoDB files. [Full resource comparison](docs/about.md#resource-usage)
+One Go process serves the dashboard and API, collects listens, and stores history in SQLite. In a homelab deployment, the rewrite averaged **about 50 MiB of RAM** compared with **474 MiB** for upstream 1.20.0. Active database files were **about 79% smaller** than upstream’s MongoDB files. [Resource usage charts](https://kirari04.github.io/your_spotify/about.html#resource-usage)
 
 [Documentation](https://kirari04.github.io/your_spotify/) · [Install with Docker Compose](https://kirari04.github.io/your_spotify/installation.html) · [Screenshots](https://kirari04.github.io/your_spotify/screenshots.html) · [Migrate from MongoDB](https://kirari04.github.io/your_spotify/migration.html)
 
