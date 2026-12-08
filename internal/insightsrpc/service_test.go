@@ -183,6 +183,49 @@ func TestAuthorizationAndInvalidFilters(t *testing.T) {
 	}
 }
 
+func TestInsightAdmissionKeepsHistoryReadable(t *testing.T) {
+	f := fixture(t)
+	f.play(t, 1, 1, 1, 1, at(t, "2025-01-02T03:00:00Z"), 45000, false, false, false)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	started := make(chan struct{}, 2)
+	done := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := readInsight(ctx, f.svc, "fixture", func(s snapshot) (*v1.GetStoryResponse, error) {
+				started <- struct{}{}
+				<-s.ctx.Done()
+				return nil, s.ctx.Err()
+			})
+			done <- err
+		}()
+	}
+	defer func() {
+		cancel()
+		for range 2 {
+			if err := <-done; connect.CodeOf(err) != connect.CodeCanceled {
+				t.Errorf("active Insights request returned %v after cancellation", err)
+			}
+		}
+	}()
+	for range 2 {
+		select {
+		case <-started:
+		case <-ctx.Done():
+			t.Fatal("two Insights reads did not start")
+		}
+	}
+	pending, stop := context.WithTimeout(ctx, 30*time.Millisecond)
+	defer stop()
+	if _, err := f.svc.GetHabits(pending, &v1.GetHabitsRequest{}); connect.CodeOf(err) != connect.CodeDeadlineExceeded {
+		t.Fatalf("queued Insights request returned %v", err)
+	}
+	history, err := f.svc.db.ListHistory(ctx, storage.HistoryQuery{UserID: 1})
+	must(t, err)
+	if len(history.Listens) != 1 {
+		t.Fatalf("History returned %d listens during Insights reads", len(history.Listens))
+	}
+}
+
 func TestDiscoveriesComebackAndWeeklyBuckets(t *testing.T) {
 	f := fixture(t)
 	for i := range 10 {
