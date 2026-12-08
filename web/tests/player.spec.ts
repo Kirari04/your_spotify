@@ -378,6 +378,18 @@ test("reports how much of an interrupted queue request Spotify confirmed", async
   expect(calls("QueueTracks")).toHaveLength(1);
 });
 
+async function touchInput(page: Page) {
+  const session = await page.context().newCDPSession(page);
+  return (
+    type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
+    point?: { x: number; y: number },
+  ) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: point ? [point] : [],
+    });
+}
+
 test.describe("phone player", () => {
   test.use({
     hasTouch: true,
@@ -420,23 +432,128 @@ test.describe("phone player", () => {
     await expect(sheet).toHaveCount(0);
   });
 
+  test("opens with a swipe up and follows a swipe down from the header", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const calls = await fixture(page);
+    await page.goto("/history");
+    const compact = page.getByRole("region", { name: "Spotify player" });
+    const artwork = compact.getByRole("button", { name: "Open player" });
+    const expand = compact.getByRole("button", { name: "Expand player" });
+    await expect(artwork).toBeVisible();
+    const cover = (await artwork.boundingBox())!;
+    const touch = await touchInput(page);
+    const x = cover.x + cover.width / 2;
+    const y = cover.y + cover.height / 2;
+    await touch("touchStart", { x, y });
+    await touch("touchMove", { x, y: y - 100 });
+    await touch("touchEnd");
+
+    const sheet = page.getByRole("dialog", { name: "Now playing" });
+    await expect(sheet).toBeVisible();
+    await expect(sheet).toHaveCSS("animation-name", /player-sheet-in/);
+    await expect.poll(async () => (await sheet.boundingBox())?.y).toBe(0);
+    const header = (await sheet
+      .getByRole("heading", { name: "Now playing" })
+      .boundingBox())!;
+    const start = { x: header.x + header.width / 2, y: header.y + 8 };
+    for (const distance of [32, 96]) {
+      await touch("touchStart", start);
+      await touch("touchMove", { ...start, y: start.y + distance });
+      await expect
+        .poll(async () => (await sheet.boundingBox())?.y)
+        .toBe(distance);
+      await touch("touchEnd");
+      if (distance === 32) {
+        await expect.poll(async () => (await sheet.boundingBox())?.y).toBe(0);
+      }
+    }
+
+    await expect(sheet).toHaveCount(0);
+    await expect(expand).toBeFocused();
+    expect(calls("ControlPlayer")).toHaveLength(0);
+  });
+
+  test("scrubs by touch and sends only the released position with reduced motion", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.clock.install();
+    const calls = await fixture(page, {
+      player: playerState({ playing: false }),
+    });
+    await page.goto("/history");
+    await page.getByRole("button", { name: "Expand player" }).tap();
+    const sheet = page.getByRole("dialog", { name: "Now playing" });
+    await expect(sheet).toHaveCSS("animation-name", "none");
+    const seek = sheet.getByRole("slider", { name: "Seek" });
+    const track = (await sheet.locator(".player-slider").boundingBox())!;
+    const at = (fraction: number) => ({
+      x: track.x + track.width * fraction,
+      y: track.y + track.height / 2,
+    });
+    const touch = await touchInput(page);
+    await touch("touchStart", at(0.35));
+    await touch("touchMove", at(0.5));
+    await expect(seek).toHaveAttribute("aria-valuetext", /^1:4\d of 3:20$/);
+    await touch("touchCancel");
+    await expect(seek).toHaveAttribute("aria-valuetext", "1:01 of 3:20");
+    await page.clock.runFor(450);
+    expect(calls("ControlPlayer")).toHaveLength(0);
+
+    await touch("touchStart", at(0.35));
+    for (const fraction of [0.55, 0.75]) {
+      await touch("touchMove", at(fraction));
+    }
+    await expect(seek).toHaveAttribute("aria-valuetext", /^2:[23]\d of 3:20$/);
+    expect(calls("ControlPlayer")).toHaveLength(0);
+    await touch("touchEnd");
+    await expect.poll(() => calls("ControlPlayer").length).toBe(1);
+    const position = calls("ControlPlayer")[0]?.seekPositionMs;
+    expect(position).toBeGreaterThanOrEqual(145_000);
+    expect(position).toBeLessThanOrEqual(155_000);
+    await expect(sheet).toBeVisible();
+  });
+
+  test("scrolls the full player on a short screen without dismissing it", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 320 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await fixture(page);
+    await page.goto("/history");
+    await page.getByRole("button", { name: "Expand player" }).tap();
+    const sheet = page.getByRole("dialog", { name: "Now playing" });
+    const cover = (await sheet.locator(".player-sheet-cover").boundingBox())!;
+    expect(cover.height).toBeCloseTo(cover.width, 0);
+    const touch = await touchInput(page);
+    const x = cover.x + cover.width / 2;
+    const y = cover.y + cover.height / 2;
+    await touch("touchStart", { x, y });
+    for (const distance of [40, 100]) {
+      await touch("touchMove", { x, y: y - distance });
+    }
+    await touch("touchEnd");
+    await expect
+      .poll(() => sheet.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(0);
+  });
+
   test("adds a song to the queue from a long press", async ({ page }) => {
     const calls = await fixture(page, { player: null });
     await page.goto("/history");
     const first = page.locator("[data-listen-id='1']");
     await expect(first).toBeVisible();
     const box = (await first.boundingBox())!;
-    const touch = await page.context().newCDPSession(page);
-    await touch.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    const touch = await touchInput(page);
+    await touch("touchStart", {
+      x: box.x + box.width / 2,
+      y: box.y + box.height / 2,
     });
     const queue = page.getByRole("menuitem", { name: "Add to queue" });
     await expect(queue).toBeVisible();
-    await touch.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
+    await touch("touchEnd");
     await queue.tap();
     await expect(page.getByText("Added to your Spotify queue.")).toBeVisible();
     expect(calls("QueueTracks")).toStrictEqual([{ trackIds: [trackId(1)] }]);

@@ -91,9 +91,13 @@ watch(
     image.onload = () => {
       rgb.value = sampleCover(image);
     };
+    image.onerror = () => {
+      rgb.value = null;
+    };
     image.src = url;
     onCleanup(() => {
       image.onload = null;
+      image.onerror = null;
     });
   },
   { immediate: true },
@@ -127,22 +131,96 @@ const canChangeVolume = computed(
 );
 let volumeTimer: number | undefined;
 let unmutedVolume = 50;
+function cancelVolume() {
+  window.clearTimeout(volumeTimer);
+  volumeTimer = undefined;
+  volumeDraft.value = undefined;
+}
 function commitVolume(value: number[]) {
   window.clearTimeout(volumeTimer);
   const target = Math.round(value[0] ?? 0);
   volumeDraft.value = target;
-  volumeTimer = window.setTimeout(async () => {
+  const timer = window.setTimeout(async () => {
     await control({ case: "volumePercent", value: target });
-    volumeDraft.value = undefined;
+    if (volumeTimer === timer) cancelVolume();
   }, 350);
+  volumeTimer = timer;
 }
 function toggleMute() {
   if (volume.value > 0) unmutedVolume = volume.value;
   commitVolume([volume.value > 0 ? 0 : unmutedVolume || 50]);
 }
-onBeforeUnmount(() => window.clearTimeout(volumeTimer));
+onBeforeUnmount(cancelVolume);
 
 const sheetOpen = ref(false);
+const expandButton = ref<HTMLButtonElement>();
+const sheetOffset = ref(0);
+const draggingSheet = ref(false);
+const compactLayout = matchMedia("(max-width: 900px)");
+let swipe:
+  | { id: number; x: number; y: number; direction: "up" | "down" }
+  | undefined;
+
+function openSheet() {
+  swipe = undefined;
+  sheetOffset.value = 0;
+  draggingSheet.value = false;
+  sheetOpen.value = true;
+}
+
+function startSwipe(event: PointerEvent, direction: "up" | "down") {
+  if (
+    !compactLayout.matches ||
+    event.pointerType !== "touch" ||
+    !event.isPrimary
+  )
+    return;
+  const target = event.target as Element;
+  if (target.closest("a, button:not([data-player-swipe-trigger])")) return;
+  swipe = {
+    id: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    direction,
+  };
+}
+
+function dragSheet(event: PointerEvent) {
+  if (swipe?.id !== event.pointerId) return;
+  const down = event.clientY - swipe.y;
+  if (
+    !draggingSheet.value &&
+    down <= Math.max(8, Math.abs(event.clientX - swipe.x))
+  )
+    return;
+  draggingSheet.value = true;
+  sheetOffset.value = Math.max(0, down);
+}
+
+function finishSwipe(event: PointerEvent) {
+  if (swipe?.id !== event.pointerId) return;
+  const { direction, x, y } = swipe;
+  const distance = direction === "up" ? y - event.clientY : event.clientY - y;
+  const moved = distance >= 56 && distance > Math.abs(event.clientX - x) * 1.25;
+  swipe = undefined;
+  draggingSheet.value = false;
+  if (!moved) {
+    sheetOffset.value = 0;
+  } else if (direction === "up") {
+    expandButton.value?.focus({ preventScroll: true });
+    openSheet();
+  } else {
+    sheetOpen.value = false;
+  }
+}
+
+function cancelSwipe(event: PointerEvent) {
+  if (swipe?.id !== event.pointerId) return;
+  swipe = undefined;
+  draggingSheet.value = false;
+  sheetOffset.value = 0;
+}
+
 watch(state, (current) => {
   if (!current) sheetOpen.value = false;
 });
@@ -189,7 +267,10 @@ function dismissReconnect() {
       class="now-playing"
       aria-label="Spotify player"
       :aria-busy="busy || undefined"
-      :style="tintStyle">
+      :style="tintStyle"
+      @pointerdown="startSwipe($event, 'up')"
+      @pointerup="finishSwipe"
+      @pointercancel="cancelSwipe">
       <div class="player-line" aria-hidden="true">
         <span :style="{ inlineSize: `${progress * 100}%` }"></span>
       </div>
@@ -198,9 +279,12 @@ function dismissReconnect() {
           type="button"
           class="player-cover"
           aria-label="Open player"
-          @click="sheetOpen = true">
+          aria-haspopup="dialog"
+          data-player-swipe-trigger
+          @click="openSheet">
           <img
             v-if="item?.coverUrl && !failedCover"
+            :key="item.coverUrl"
             :src="item.coverUrl"
             alt=""
             @error="failedCover = true" />
@@ -242,11 +326,13 @@ function dismissReconnect() {
             </button>
             <SliderRoot
               class="player-volume-slider"
+              thumb-alignment="overflow"
               :model-value="[volume]"
               :min="0"
               :max="100"
               :step="5"
               @update:model-value="volumeDraft = $event?.[0]"
+              @pointercancel="cancelVolume"
               @value-commit="commitVolume">
               <SliderTrack class="player-volume-track">
                 <SliderRange class="player-volume-range" />
@@ -279,10 +365,13 @@ function dismissReconnect() {
         </span>
       </div>
       <button
+        ref="expandButton"
         type="button"
         class="icon-button player-expand"
         aria-label="Expand player"
-        @click="sheetOpen = true">
+        aria-haspopup="dialog"
+        data-player-swipe-trigger
+        @click="openSheet">
         <Icon :path="mdiChevronUp" :size="22" />
       </button>
       <p v-if="device?.restricted" class="player-status">
@@ -313,13 +402,25 @@ function dismissReconnect() {
     <DialogRoot v-model:open="sheetOpen">
       <DialogPortal>
         <DialogOverlay class="player-sheet-overlay" />
-        <DialogContent class="player-sheet" :style="tintStyle">
-          <div class="player-sheet-head">
+        <DialogContent
+          class="player-sheet"
+          :data-dragging="draggingSheet || undefined"
+          :style="{
+            ...tintStyle,
+            '--player-sheet-offset': `${sheetOffset}px`,
+          }">
+          <div
+            class="player-sheet-head"
+            @pointerdown="startSwipe($event, 'down')"
+            @pointermove="dragSheet"
+            @pointerup="finishSwipe"
+            @pointercancel="cancelSwipe">
             <DialogClose as-child>
               <button
                 type="button"
                 class="icon-button"
-                aria-label="Close player">
+                aria-label="Close player"
+                data-player-swipe-trigger>
                 <Icon :path="mdiChevronDown" :size="28" />
               </button>
             </DialogClose>
@@ -338,6 +439,7 @@ function dismissReconnect() {
           <div class="player-sheet-cover">
             <img
               v-if="item?.coverUrl && !failedCover"
+              :key="item.coverUrl"
               :src="item.coverUrl"
               alt="" />
             <Icon v-else :path="mdiMusicNote" :size="64" />
@@ -375,11 +477,13 @@ function dismissReconnect() {
               </button>
               <SliderRoot
                 class="player-volume-slider"
+                thumb-alignment="overflow"
                 :model-value="[volume]"
                 :min="0"
                 :max="100"
                 :step="5"
                 @update:model-value="volumeDraft = $event?.[0]"
+                @pointercancel="cancelVolume"
                 @value-commit="commitVolume">
                 <SliderTrack class="player-volume-track">
                   <SliderRange class="player-volume-range" />
@@ -570,6 +674,7 @@ function dismissReconnect() {
   width: 96px;
   height: 24px;
   touch-action: none;
+  user-select: none;
   cursor: pointer;
 }
 .player-volume-track {
@@ -596,6 +701,9 @@ function dismissReconnect() {
 .player-volume-thumb:focus-visible {
   outline: 2px solid var(--player-accent);
   outline-offset: 2px;
+}
+.player-volume-slider:is(:hover, :focus-within, :active) .player-volume-range {
+  background: var(--player-accent);
 }
 .player-expand {
   display: none;
@@ -691,6 +799,7 @@ function dismissReconnect() {
   padding: max(12px, env(safe-area-inset-top)) 20px
     max(24px, env(safe-area-inset-bottom));
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   background: linear-gradient(
     180deg,
     color-mix(in srgb, var(--player-deep) 85%, var(--bg)) 0%,
@@ -721,6 +830,7 @@ function dismissReconnect() {
 }
 :global(.player-sheet-cover) {
   display: grid;
+  flex: none;
   place-items: center;
   align-self: center;
   width: min(100%, 42vh, 420px);
@@ -796,6 +906,7 @@ function dismissReconnect() {
       color-mix(in srgb, var(--player-mid) 70%, var(--surface))
     );
     box-shadow: var(--overlay-shadow);
+    touch-action: pan-x pinch-zoom;
   }
   .player-spacer {
     height: calc(var(--player-height) + 8px);
@@ -826,8 +937,8 @@ function dismissReconnect() {
     display: none;
   }
   .player-center :deep(.player-play) {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     margin: 0;
     background: transparent;
     color: var(--text);
@@ -835,9 +946,13 @@ function dismissReconnect() {
   .player-center :deep(.player-transport) {
     gap: 0;
   }
+  .player-center :deep(.player-transport .icon-button) {
+    min-width: 44px;
+    min-height: 44px;
+  }
   .player-expand {
     display: inline-grid;
-    min-width: 40px;
+    min-width: 44px;
     min-height: 44px;
     color: var(--muted);
   }
@@ -851,6 +966,12 @@ function dismissReconnect() {
   }
   :global(:root:has(.now-playing)) {
     --player-offset: 72px;
+  }
+  :global(.player-sheet-head) {
+    touch-action: pan-x pinch-zoom;
+  }
+  :global(.player-sheet-foot .player-volume-slider) {
+    height: 44px;
   }
 }
 
@@ -869,8 +990,114 @@ function dismissReconnect() {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .now-playing,
+  :global(.player-sheet) {
+    transition:
+      translate var(--motion-standard) var(--ease-out),
+      --player-accent 320ms ease,
+      --player-deep 320ms ease,
+      --player-mid 320ms ease;
+  }
   .player-line span {
     transition: inline-size 500ms linear;
+  }
+  .player-cover {
+    transition: scale var(--motion-fast) var(--ease-out);
+  }
+  .player-cover:active {
+    scale: 0.96;
+  }
+  .player-cover img,
+  .player-sheet-cover img {
+    animation: player-art-in var(--motion-standard) ease-out both;
+  }
+  .player-volume-range {
+    transition: background-color var(--motion-fast) ease;
+  }
+  :global(.player-sheet-overlay[data-state="open"]) {
+    animation: player-fade-in var(--motion-standard) ease-out both;
+  }
+  :global(.player-sheet-overlay[data-state="closed"]) {
+    animation: player-fade-out var(--motion-fast) ease-in both;
+  }
+  :global(.player-sheet[data-state="open"]) {
+    animation: player-dialog-in var(--motion-standard) var(--ease-out) both;
+  }
+  :global(.player-sheet[data-state="closed"]) {
+    animation: player-dialog-out var(--motion-fast) ease-in both;
+  }
+}
+
+@media (max-width: 900px) and (prefers-reduced-motion: no-preference) {
+  :global(.player-sheet) {
+    translate: 0 var(--player-sheet-offset);
+  }
+  :global(.player-sheet[data-dragging]) {
+    transition: none;
+  }
+  :global(.player-sheet[data-state="open"]) {
+    animation: player-sheet-in 240ms var(--ease-out);
+  }
+  :global(.player-sheet[data-state="closed"]) {
+    animation: player-sheet-out var(--motion-standard) ease-in both;
+    pointer-events: none;
+  }
+}
+
+@property --player-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #888;
+}
+@property --player-deep {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #333;
+}
+@property --player-mid {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #222;
+}
+
+@keyframes player-art-in {
+  from {
+    opacity: 0.45;
+  }
+}
+@keyframes player-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes player-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes player-dialog-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@keyframes player-dialog-out {
+  to {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+@keyframes player-sheet-in {
+  from {
+    translate: 0 100%;
+  }
+}
+@keyframes player-sheet-out {
+  from {
+    translate: 0 var(--player-sheet-offset);
+  }
+  to {
+    translate: 0 100%;
   }
 }
 </style>

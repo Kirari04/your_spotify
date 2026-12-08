@@ -9,7 +9,7 @@ import {
   mdiSkipPrevious,
 } from "@mdi/js";
 import { SliderRange, SliderRoot, SliderThumb, SliderTrack } from "reka-ui";
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 
 import Icon from "../components/Icon.vue";
 import { PlayerItemKind, RepeatMode } from "../gen/yourspotify/v1/playback_pb";
@@ -34,7 +34,13 @@ const shown = computed(() =>
   Math.min(draft.value ?? position.value, duration.value || Infinity),
 );
 let seekTimer: number | undefined;
-onBeforeUnmount(() => window.clearTimeout(seekTimer));
+function cancelSeek() {
+  window.clearTimeout(seekTimer);
+  seekTimer = undefined;
+  draft.value = undefined;
+}
+onBeforeUnmount(cancelSeek);
+watch(() => state.value?.item?.id, cancelSeek);
 
 function preview(value: number[] | undefined) {
   if (value?.length) draft.value = value[0];
@@ -45,10 +51,11 @@ function commitSeek(value: number[]) {
   const target = Math.round(value[0] ?? 0);
   draft.value = target;
   // Arrow keys commit each step, so send only where the user settles.
-  seekTimer = window.setTimeout(async () => {
+  const timer = window.setTimeout(async () => {
     await control({ case: "seekPositionMs", value: target });
-    draft.value = undefined;
+    if (seekTimer === timer) cancelSeek();
   }, 350);
+  seekTimer = timer;
 }
 
 const playLabel = computed(() => (state.value?.playing ? "Pause" : "Play"));
@@ -108,11 +115,17 @@ function togglePlay() {
       <button
         type="button"
         class="player-play"
+        :class="{ playing: state?.playing }"
         :aria-label="playLabel"
         :disabled="playDisabled"
         @click="togglePlay">
         <Icon
-          :path="state?.playing ? mdiPause : mdiPlay"
+          class="player-play-glyph"
+          :path="mdiPlay"
+          :size="large ? 34 : 24" />
+        <Icon
+          class="player-pause-glyph"
+          :path="mdiPause"
           :size="large ? 34 : 24" />
       </button>
       <button
@@ -140,12 +153,14 @@ function togglePlay() {
       <span class="num player-time">{{ formatPosition(shown) }}</span>
       <SliderRoot
         class="player-slider"
+        thumb-alignment="overflow"
         :model-value="[shown]"
         :min="0"
         :max="Math.max(duration, 1)"
         :step="1000"
         :disabled="locked || !duration || disallows?.seeking"
         @update:model-value="preview"
+        @pointercancel="cancelSeek"
         @value-commit="commitSeek">
         <SliderTrack class="player-slider-track">
           <SliderRange class="player-slider-range" />
@@ -183,7 +198,7 @@ function togglePlay() {
 .player-transport .player-toggle.on {
   color: var(--player-accent);
 }
-.player-toggle.on::after {
+.player-toggle::after {
   content: "";
   position: absolute;
   inset: auto auto 3px 50%;
@@ -192,6 +207,12 @@ function togglePlay() {
   margin-left: -2px;
   border-radius: 50%;
   background: currentColor;
+  opacity: 0;
+  scale: 0.6;
+}
+.player-toggle.on::after {
+  opacity: 1;
+  scale: 1;
 }
 .player-toggle {
   position: relative;
@@ -211,6 +232,14 @@ function togglePlay() {
 }
 .player-play:disabled {
   opacity: 0.55;
+}
+.player-play svg {
+  grid-area: 1 / 1;
+}
+.player-play.playing .player-play-glyph,
+.player-play:not(.playing) .player-pause-glyph {
+  opacity: 0;
+  scale: 0.75;
 }
 .player-progress {
   display: grid;
@@ -253,8 +282,7 @@ function togglePlay() {
   height: 100%;
   background: var(--text);
 }
-.player-slider:hover .player-slider-range,
-.player-slider:focus-within .player-slider-range {
+.player-slider:is(:hover, :focus-within, :active) .player-slider-range {
   background: var(--player-accent);
 }
 .player-slider-thumb {
@@ -299,7 +327,7 @@ function togglePlay() {
   height: 16px;
 }
 .large .player-slider {
-  height: 32px;
+  height: 44px;
 }
 
 @media (hover: none) {
@@ -314,6 +342,15 @@ function togglePlay() {
   }
   .player-play:active:not(:disabled) {
     transform: scale(0.94);
+  }
+  .player-play svg,
+  .player-toggle::after {
+    transition:
+      opacity var(--motion-fast) ease,
+      scale var(--motion-fast) var(--ease-out);
+  }
+  .player-slider-range {
+    transition: background-color var(--motion-fast) ease;
   }
   .player-slider-thumb {
     transition: opacity var(--motion-fast) ease;

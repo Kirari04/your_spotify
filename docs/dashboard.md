@@ -13,7 +13,7 @@ Browse **History**, rankings, item details, and listening insights. In **Setting
 
 ## Spotify player
 
-When Spotify is playing on one of your devices, a player appears at the bottom of the dashboard. It shows the artwork, track, artists, device, and elapsed time, and links to the song's page and to Spotify. You can pause, resume, skip, seek, and change shuffle, repeat, and volume. On a phone, tap the player to open its full controls.
+When Spotify is playing on one of your devices, a player appears at the bottom of the dashboard. It shows the artwork, track, artists, device, and elapsed time, and links to the song's page and to Spotify. You can pause, resume, skip, seek, and change shuffle, repeat, and volume. On a phone, tap the artwork or swipe up on the compact player to open the full controls. Swipe down from the full player's header or tap the down arrow to close it.
 
 The options menu on songs in **History**, the charts, the overview, song and artist pages, and album tracklists offers **Play** and **Add to queue**. In **History**, these actions also apply to a selection of listens: up to 100 tracks can be played and up to 20 can be queued at once.
 
