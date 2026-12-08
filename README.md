@@ -33,6 +33,8 @@ The rewrite runs in one container and averaged 50 MiB of RAM in a homelab test, 
 
 3. Run `docker compose up -d` in that folder, then open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in with Spotify.
 
-[Documentation](https://kirari04.github.io/your_spotify/) · [Install with Docker Compose](https://kirari04.github.io/your_spotify/installation.html) · [Screenshots](https://kirari04.github.io/your_spotify/screenshots.html) · [Migrate from MongoDB](https://kirari04.github.io/your_spotify/migration.html)
+## Documentation
+
+For detailed setup instructions, see the [installation guide](https://kirari04.github.io/your_spotify/installation.html).
 
 [Contributing](CONTRIBUTING.md) · [GPL-3.0 license](LICENSE)
