@@ -7,6 +7,10 @@ import {
   mdiChartBar,
   mdiChevronUp,
   mdiClockOutline,
+  mdiClose,
+  mdiCogOutline,
+  mdiDeleteRestore,
+  mdiLogout,
   mdiCompassOutline,
   mdiDotsHorizontal,
   mdiHistory,
@@ -17,17 +21,26 @@ import {
   mdiAccountMultipleOutline,
 } from "@mdi/js";
 import {
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogOverlay,
+  DialogPortal,
+  DialogRoot,
+  DialogTitle,
+  DialogTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuPortal,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuRoot,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  RadioGroupItem,
+  RadioGroupRoot,
 } from "reka-ui";
-import { ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
 import { useCatalogSearchShortcut } from "../catalog/catalog";
@@ -35,6 +48,7 @@ import CatalogSearchDialog from "../catalog/CatalogSearchDialog.vue";
 import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import { useSaveTheme } from "../settings/account";
 import { theme } from "../theme";
+import BrandMark from "./BrandMark.vue";
 import Icon from "./Icon.vue";
 import LoadingSpinner from "./LoadingSpinner.vue";
 
@@ -44,6 +58,13 @@ const route = useRoute();
 const { saveTheme } = useSaveTheme();
 const themeError = ref("");
 const searchOpen = ref(false);
+const moreOpen = ref(false);
+watch(
+  () => route.fullPath,
+  () => {
+    moreOpen.value = false;
+  },
+);
 useCatalogSearchShortcut(() => {
   searchOpen.value = true;
 });
@@ -126,6 +147,7 @@ const phoneGroups = groups
   .filter((group) => group.label !== "Charts")
   .map((group) => ({
     ...group,
+    label: group.label || "Listening",
     items: group.items.filter((item) => item.to !== "/overview"),
   }));
 const themes = [
@@ -147,14 +169,20 @@ const removedLocation = {
   name: "history",
   query: { removed: "1", period: "all" },
 };
+const moreActive = computed(
+  () =>
+    route.name === "settings" ||
+    route.query.removed === "1" ||
+    phoneGroups.some((group) => group.items.some((item) => isActive(item.to))),
+);
 </script>
 
 <template>
   <a class="skip" href="#main">Skip to content</a>
   <aside class="sidebar">
     <RouterLink class="brand" to="/history" aria-label="Your Spotify">
-      <span class="wide">Your Spotify</span
-      ><span class="compact" aria-hidden="true">YS</span>
+      <BrandMark />
+      <span class="wide">Your Spotify</span>
     </RouterLink>
     <button
       class="search"
@@ -249,7 +277,9 @@ const removedLocation = {
 
   <main id="main" class="content" tabindex="-1">
     <span v-if="loggingOut" class="sr-only" role="status">Logging out…</span>
-    <p v-if="themeError" class="status-strip" role="alert">{{ themeError }}</p>
+    <p v-if="themeError && !moreOpen" class="status-strip" role="alert">
+      {{ themeError }}
+    </p>
     <slot />
   </main>
 
@@ -259,7 +289,7 @@ const removedLocation = {
       class="phone-button"
       :class="{ active: route.name === 'overview' }"
       :aria-current="route.name === 'overview' ? 'page' : undefined">
-      <Icon :path="mdiHomeOutline" />Overview
+      <BrandMark />Overview
     </RouterLink>
     <RouterLink
       to="/top"
@@ -271,70 +301,96 @@ const removedLocation = {
     <button type="button" class="phone-button" @click="searchOpen = true">
       <Icon :path="mdiMagnify" />Search
     </button>
-    <DropdownMenuRoot>
-      <DropdownMenuTrigger as-child>
+    <DialogRoot v-model:open="moreOpen">
+      <DialogTrigger as-child>
         <button
           type="button"
           class="phone-button"
-          :class="{ active: route.name === 'history' }">
+          :class="{ active: moreActive }">
           <span class="phone-icon">
             <LoadingSpinner v-if="loggingOut" />
             <Icon v-else :path="mdiDotsHorizontal" />
           </span>
           More
         </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuPortal>
-        <DropdownMenuContent
-          class="menu"
-          side="top"
-          align="end"
-          :side-offset="6">
-          <template v-for="group in phoneGroups" :key="group.label">
-            <DropdownMenuLabel v-if="group.label" class="menu-label">{{
-              group.label
-            }}</DropdownMenuLabel>
-            <template v-for="item in group.items" :key="item.to">
-              <DropdownMenuItem v-if="item.enabled" class="menu-item" as-child>
-                <RouterLink
-                  :to="item.to"
-                  :aria-current="isActive(item.to) ? 'page' : undefined"
-                  >{{ item.label }}</RouterLink
-                >
-              </DropdownMenuItem>
-              <DropdownMenuItem v-else class="menu-item" disabled>{{
-                item.label
-              }}</DropdownMenuItem>
-            </template>
-          </template>
-          <DropdownMenuSeparator class="menu-separator" />
-          <DropdownMenuItem as-child class="menu-item">
-            <RouterLink to="/settings">Settings</RouterLink>
-          </DropdownMenuItem>
-          <DropdownMenuItem as-child class="menu-item">
-            <RouterLink :to="removedLocation">Removed listens</RouterLink>
-          </DropdownMenuItem>
-          <DropdownMenuRadioGroup
-            :model-value="theme"
-            @update:model-value="changeTheme">
-            <DropdownMenuRadioItem
-              v-for="item in themes"
-              :key="item.value"
-              :value="item.value"
-              class="menu-item">
-              {{ item.label }}
-            </DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
-          <DropdownMenuSeparator class="menu-separator" />
-          <DropdownMenuItem
-            class="menu-item"
-            :disabled="loggingOut"
-            @select="emit('logout')"
-            >{{ loggingOut ? "Logging out…" : "Log out" }}</DropdownMenuItem
+      </DialogTrigger>
+      <DialogPortal>
+        <DialogOverlay class="sheet-overlay" />
+        <DialogContent class="sheet">
+          <div class="sheet-head">
+            <DialogTitle class="sheet-title">More</DialogTitle>
+            <DialogClose class="icon-button sheet-close" aria-label="Close">
+              <Icon :path="mdiClose" />
+            </DialogClose>
+          </div>
+          <DialogDescription class="sr-only"
+            >More pages, settings and your account.</DialogDescription
           >
-        </DropdownMenuContent>
-      </DropdownMenuPortal>
-    </DropdownMenuRoot>
+          <nav aria-label="More pages" class="sheet-pages">
+            <section v-for="group in phoneGroups" :key="group.label">
+              <h3 class="label sheet-label">{{ group.label }}</h3>
+              <div class="sheet-grid">
+                <RouterLink
+                  v-for="item in group.items.filter((entry) => entry.enabled)"
+                  :key="item.to"
+                  :to="item.to"
+                  class="sheet-item"
+                  :aria-current="isActive(item.to) ? 'page' : undefined"
+                  @click="moreOpen = false">
+                  <Icon :path="item.icon" :size="20" />{{ item.label }}
+                </RouterLink>
+              </div>
+            </section>
+          </nav>
+          <section class="sheet-account">
+            <h3 class="label sheet-label">
+              {{ user.displayName || user.id }}
+            </h3>
+            <div class="sheet-grid">
+              <RouterLink
+                to="/settings"
+                class="sheet-item"
+                :aria-current="route.name === 'settings' ? 'page' : undefined"
+                @click="moreOpen = false">
+                <Icon :path="mdiCogOutline" :size="20" />Settings
+              </RouterLink>
+              <RouterLink
+                :to="removedLocation"
+                class="sheet-item"
+                :aria-current="route.query.removed === '1' ? 'page' : undefined"
+                @click="moreOpen = false">
+                <Icon :path="mdiDeleteRestore" :size="20" />Removed listens
+              </RouterLink>
+            </div>
+            <RadioGroupRoot
+              :model-value="theme"
+              class="sheet-theme"
+              aria-label="Theme"
+              @update:model-value="changeTheme">
+              <RadioGroupItem
+                v-for="item in themes"
+                :key="item.value"
+                :value="item.value"
+                class="sheet-theme-item">
+                {{ item.label }}
+              </RadioGroupItem>
+            </RadioGroupRoot>
+            <p v-if="themeError" class="notice" role="alert">
+              {{ themeError }}
+            </p>
+            <button
+              type="button"
+              class="sheet-item sheet-logout"
+              :disabled="loggingOut"
+              @click="emit('logout')">
+              <Icon :path="mdiLogout" :size="20" />{{
+                loggingOut ? "Logging out…" : "Log out"
+              }}
+            </button>
+          </section>
+        </DialogContent>
+      </DialogPortal>
+    </DialogRoot>
   </nav>
   <CatalogSearchDialog v-model:open="searchOpen" />
 </template>
@@ -366,7 +422,10 @@ const removedLocation = {
   padding: 16px 12px 12px;
 }
 .brand {
-  display: block;
+  --logo-size: 26px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
   margin: 2px 8px 16px;
   font-size: 17px;
   font-weight: 800;
@@ -467,7 +526,6 @@ a.nav-item:hover {
   color: var(--muted);
   flex: none;
 }
-.compact,
 .phone-bar {
   display: none;
 }
@@ -519,13 +577,11 @@ a.nav-item:hover {
     padding-left: 64px;
   }
   .brand {
+    --logo-size: 27px;
     margin: 2px 0 14px;
   }
   .wide {
     display: none;
-  }
-  .compact {
-    display: inline;
   }
   .search {
     justify-content: center;
@@ -585,6 +641,167 @@ a.nav-item:hover {
     place-items: center;
     width: 24px;
     height: 24px;
+  }
+}
+</style>
+
+<style>
+/* Portalled, so these rules cannot be scoped. */
+.sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgb(0 0 0 / 50%);
+}
+.sheet {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 21;
+  max-height: min(85dvh, 720px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+  padding-inline: max(16px, env(safe-area-inset-left))
+    max(16px, env(safe-area-inset-right));
+  background: var(--surface);
+  color: var(--text);
+  border-top: 1px solid var(--line);
+  border-radius: 14px 14px 0 0;
+  box-shadow: var(--overlay-shadow);
+}
+.sheet:focus {
+  outline: none;
+}
+.sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -4px 4px;
+  padding: 12px 4px 8px;
+  background: var(--surface);
+}
+.sheet-title {
+  font-size: 17px;
+  font-weight: 700;
+}
+.sheet-close {
+  width: 40px;
+  height: 40px;
+}
+.sheet-label {
+  margin: 14px 4px 6px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.sheet-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font-size: 15px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.sheet-item svg {
+  flex: none;
+  color: var(--muted);
+}
+.sheet-item[aria-current="page"] {
+  background: color-mix(in srgb, var(--tint) 18%, transparent);
+}
+.sheet-item[aria-current="page"] svg {
+  color: var(--tint);
+}
+.sheet-item:active:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+.sheet-item:focus-visible,
+.sheet-theme-item:focus-visible {
+  outline-offset: -2px;
+}
+.sheet-theme {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.sheet-theme-item {
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.sheet-theme-item + .sheet-theme-item {
+  border-left: 1px solid var(--line);
+}
+.sheet-theme-item[data-state="checked"] {
+  color: var(--bg);
+  background: var(--text);
+}
+.sheet-logout {
+  width: 100%;
+  margin-top: 8px;
+  color: var(--down);
+}
+.sheet-logout svg {
+  color: currentColor;
+}
+.sheet-logout:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+@media (hover: hover) {
+  .sheet-item:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet[data-state="open"] {
+    animation: sheet-in 240ms var(--ease-out) both;
+  }
+  .sheet[data-state="closed"] {
+    animation: sheet-out 160ms ease-in both;
+  }
+  .sheet-overlay[data-state="open"] {
+    animation: sheet-fade 240ms ease-out both;
+  }
+  .sheet-overlay[data-state="closed"] {
+    animation: sheet-fade 160ms ease-in reverse both;
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes sheet-fade {
+  from {
+    opacity: 0;
   }
 }
 </style>

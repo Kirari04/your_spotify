@@ -76,6 +76,19 @@ function pick(unit: Unit) {
   emit("update:modelValue", { kind: "preset", unit, anchor });
 }
 
+// The phone layout picks the unit from one menu instead of five buttons.
+const unitChoice = computed(() =>
+  props.modelValue.kind === "preset"
+    ? props.modelValue.unit
+    : props.modelValue.kind,
+);
+
+function choose(value: string) {
+  if (value === "all") emit("update:modelValue", { kind: "all" });
+  const preset = presets.find((item) => item.id === value);
+  if (preset) pick(preset.id);
+}
+
 function step(change: number) {
   if (props.modelValue.kind === "preset") {
     emit(
@@ -132,6 +145,23 @@ function apply() {
 
     <DialogRoot :open="open" @update:open="openChanged">
       <div class="date-bar">
+        <label class="unit">
+          <span class="sr-only">Period</span>
+          <select
+            :value="unitChoice"
+            @change="choose(($event.target as HTMLSelectElement).value)">
+            <option
+              v-for="preset in presets"
+              :key="preset.id"
+              :value="preset.id">
+              {{ preset.label }}
+            </option>
+            <option value="all">All time</option>
+            <option v-if="modelValue.kind === 'custom'" value="custom" disabled>
+              Custom
+            </option>
+          </select>
+        </label>
         <button
           v-if="modelValue.kind === 'preset'"
           type="button"
@@ -190,10 +220,14 @@ function apply() {
 
 <style scoped>
 .period-control {
-  display: inline-flex;
-  flex-direction: column;
-  gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 8px;
   max-width: 100%;
+}
+.unit {
+  display: none;
 }
 .segments,
 .date-bar {
@@ -223,14 +257,14 @@ function apply() {
   white-space: nowrap;
 }
 .segments button:first-child,
-.date-bar button:first-child {
+.date-bar button:first-of-type {
   border-radius: 5px 0 0 5px;
 }
 .segments button:last-child,
 .date-bar button:last-child {
   border-radius: 0 5px 5px 0;
 }
-.date-bar button:only-child {
+.date-bar button:only-of-type {
   border-radius: 5px;
 }
 .segments button:hover,
@@ -309,6 +343,74 @@ function apply() {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+@media (max-width: 900px) {
+  .period-control {
+    flex-wrap: nowrap;
+    width: 100%;
+  }
+  .segments {
+    display: none;
+  }
+  .date-bar {
+    flex: 1;
+    min-width: 0;
+    min-height: 34px;
+  }
+  .unit {
+    position: relative;
+    display: flex;
+    flex: none;
+    border-right: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  }
+  .unit select {
+    appearance: none;
+    height: 100%;
+    padding: 0 26px 0 12px;
+    border: 0;
+    border-radius: 5px 0 0 5px;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+  }
+  .unit::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 11px;
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    translate: 0 -70%;
+    rotate: 45deg;
+    pointer-events: none;
+    opacity: 0.75;
+  }
+  .unit select:focus-visible {
+    outline-offset: -2px;
+  }
+  .unit option {
+    color: var(--text);
+    background: var(--surface);
+  }
+  .date-bar > .unit + button {
+    border-left: 0;
+  }
+  .date-bar button:first-of-type {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+  .range {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .arrow {
+    width: 40px;
+  }
 }
 @media (max-width: 340px) {
   .segments button {

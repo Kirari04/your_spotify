@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useTemplateRef, watchPostEffect } from "vue";
 
+import BrandMark from "../components/BrandMark.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
 import { provideSharedStatistics } from "./share";
 
@@ -16,7 +17,7 @@ watchPostEffect(() => unavailable.value?.focus());
   <header class="share-header">
     <RouterLink
       :to="{ name: 'share-overview', params: { token }, query: $route.query }">
-      Shared listening stats
+      <BrandMark />Shared listening stats
     </RouterLink>
     <span>Read-only</span>
   </header>
@@ -49,7 +50,7 @@ watchPostEffect(() => unavailable.value?.focus());
 <style scoped>
 .share-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 12px clamp(16px, 3vw, 28px);
@@ -58,6 +59,9 @@ watchPostEffect(() => unavailable.value?.focus());
 }
 
 .share-header a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   font-weight: 700;
   text-underline-offset: 3px;
 }

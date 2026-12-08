@@ -75,6 +75,8 @@ export function useCatalogSearch(
         ],
         enabled: Boolean(user.value) && enabled() && validSearch(query),
         staleTime: 0,
+        // The dialog shows its own progress while typing.
+        meta: { progress: false },
         queryFn: ({ signal }: { signal: AbortSignal }) =>
           request(
             signal,

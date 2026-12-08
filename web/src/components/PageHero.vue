@@ -1,9 +1,17 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch, watchEffect } from "vue";
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useSlots,
+  useTemplateRef,
+  watch,
+} from "vue";
 import type { RouteLocationRaw } from "vue-router";
 
-import { sampleCover, tintFor, type Rgb } from "../coverColor";
-import { colorMode } from "../theme";
+import { sampleCover, type Rgb } from "../coverColor";
+import { useHeroTint } from "../heroTint";
 import SkeletonBlock from "./SkeletonBlock.vue";
 
 const props = defineProps<{
@@ -16,7 +24,8 @@ const props = defineProps<{
   loading?: boolean;
 }>();
 
-const rgb = ref<Rgb | null>(null);
+// undefined until the current cover has loaded or failed
+const rgb = ref<Rgb | null | undefined>();
 const loadedCover = ref("");
 const failedCover = ref(false);
 const titleInitial = computed(() => props.name?.slice(0, 1).toUpperCase());
@@ -24,7 +33,7 @@ const titleInitial = computed(() => props.name?.slice(0, 1).toUpperCase());
 watch(
   () => props.cover,
   (url, _, onCleanup) => {
-    rgb.value = null;
+    rgb.value = undefined;
     failedCover.value = false;
     if (!url) return;
     const image = new Image();
@@ -32,95 +41,152 @@ watch(
     image.onload = () => {
       rgb.value = sampleCover(image);
     };
+    image.onerror = () => {
+      rgb.value = null;
+    };
     image.src = url;
     onCleanup(() => {
-      image.onload = null;
+      image.onload = image.onerror = null;
     });
   },
   { immediate: true },
 );
 
-const tintVars = ["--tint", "--tint-deep", "--tint-mid", "--tint-bar"];
-const style = document.documentElement.style;
-watchEffect(() => {
-  const { tint, deep, mid, bar } = tintFor(rgb.value, colorMode.value);
-  [tint, deep, mid, bar].forEach((value, index) =>
-    style.setProperty(tintVars[index], value),
-  );
+// Keep the previous page's colour while this page or its cover loads.
+useHeroTint(() => {
+  if (props.loading) return undefined;
+  if (!props.cover) return null;
+  return rgb.value;
 });
-onBeforeUnmount(() => tintVars.forEach((name) => style.removeProperty(name)));
+
+// The title bar with its controls stays at the top while the page scrolls.
+const slots = useSlots();
+const sticky = computed(() => Boolean(slots.controls));
+const bar = useTemplateRef<HTMLElement>("bar");
+const stuck = ref(false);
+let frame = 0;
+function measure() {
+  frame = 0;
+  const element = bar.value;
+  if (!element || !sticky.value) return;
+  const top = parseFloat(getComputedStyle(element).top) || 0;
+  stuck.value =
+    window.scrollY > 0 && element.getBoundingClientRect().top <= top + 0.5;
+}
+function onScroll() {
+  if (!frame) frame = requestAnimationFrame(measure);
+}
+onMounted(() => {
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll, { passive: true });
+  measure();
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("scroll", onScroll);
+  window.removeEventListener("resize", onScroll);
+  cancelAnimationFrame(frame);
+});
 </script>
 
 <template>
   <header class="page-hero">
-    <div class="title-row">
+    <div
+      ref="bar"
+      class="title-row"
+      :class="{ 'page-bar': sticky, stuck: sticky && stuck }">
       <h1>{{ title }}</h1>
       <div v-if="$slots.controls" class="controls">
         <slot name="controls" />
       </div>
     </div>
-    <div v-if="loading" class="lead" aria-hidden="true">
-      <SkeletonBlock class="cover" />
-      <div class="skeleton-name">
-        <SkeletonBlock class="skeleton-title" />
-        <SkeletonBlock class="skeleton-meta" />
-      </div>
-    </div>
-    <div v-else-if="name" class="lead">
-      <div class="cover cover-frame" aria-hidden="true">
-        <span>{{ titleInitial }}</span>
-        <img
-          v-if="cover && !failedCover"
-          :key="cover"
-          :class="{ loaded: loadedCover === cover }"
-          :src="cover"
-          alt=""
-          @load="loadedCover = cover"
-          @error="failedCover = true" />
-      </div>
-      <div class="texts">
-        <div class="name" :title="name">
-          <RouterLink v-if="to" :to="to">{{ name }}</RouterLink>
-          <a
-            v-else-if="href"
-            :href="href"
-            target="_blank"
-            rel="noopener noreferrer"
-            >{{ name }}</a
-          >
-          <template v-else>{{ name }}</template>
+    <div v-if="loading || name || empty" class="hero-body">
+      <div v-if="loading" class="lead" aria-hidden="true">
+        <SkeletonBlock class="cover" />
+        <div class="skeleton-name">
+          <SkeletonBlock class="skeleton-title" />
+          <SkeletonBlock class="skeleton-meta" />
         </div>
-        <div v-if="$slots.meta" class="meta"><slot name="meta" /></div>
       </div>
+      <div v-else-if="name" class="lead">
+        <div class="cover cover-frame" aria-hidden="true">
+          <span>{{ titleInitial }}</span>
+          <img
+            v-if="cover && !failedCover"
+            :key="cover"
+            :class="{ loaded: loadedCover === cover }"
+            :src="cover"
+            alt=""
+            @load="loadedCover = cover"
+            @error="failedCover = true" />
+        </div>
+        <div class="texts">
+          <div class="name" :title="name">
+            <RouterLink v-if="to" :to="to">{{ name }}</RouterLink>
+            <a
+              v-else-if="href"
+              :href="href"
+              target="_blank"
+              rel="noopener noreferrer"
+              >{{ name }}</a
+            >
+            <template v-else>{{ name }}</template>
+          </div>
+          <div v-if="$slots.meta" class="meta"><slot name="meta" /></div>
+        </div>
+      </div>
+      <p v-else-if="empty" class="empty">{{ empty }}</p>
     </div>
-    <p v-else-if="empty" class="empty">{{ empty }}</p>
   </header>
 </template>
 
 <style scoped>
+/* The header box is dropped so the title bar can stay stuck for the whole
+   page rather than only while the hero is on screen. */
 .page-hero {
-  padding: 18px 28px 26px;
+  display: contents;
   color: var(--hero-text);
-  background: linear-gradient(
-    180deg,
-    var(--tint-deep) 0%,
-    var(--tint-mid) 68%,
-    var(--bg) 100%
-  );
 }
 .title-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 32px;
-  margin-bottom: 26px;
+  min-height: 60px;
+  padding: 14px 28px 14px;
+  color: var(--hero-text);
+  background: var(--tint-deep);
+}
+.title-row.page-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+.title-row.stuck {
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--hero-text) 12%, transparent),
+    0 8px 20px -14px rgb(0 0 0 / 45%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .title-row.page-bar {
+    transition: box-shadow var(--motion-standard) ease;
+  }
+}
+.hero-body {
+  padding: 4px 28px 26px;
+  color: var(--hero-text);
+  background: linear-gradient(
+    180deg,
+    var(--tint-deep) 0%,
+    var(--tint-mid) 60%,
+    var(--bg) 100%
+  );
 }
 h1 {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 700;
 }
 .controls {
   margin-left: auto;
+  min-width: 0;
 }
 .lead {
   display: grid;
@@ -211,12 +277,26 @@ h1 {
   width: 75%;
 }
 @media (max-width: 900px) {
-  .page-hero {
-    padding: 14px 16px 20px;
-  }
   .title-row {
     flex-wrap: wrap;
-    margin-bottom: 18px;
+    row-gap: 8px;
+    min-height: 0;
+    padding: 12px 16px 10px;
+  }
+  h1 {
+    font-size: 18px;
+    line-height: 28px;
+  }
+  .title-row .controls {
+    flex: 1 0 100%;
+    margin-left: 0;
+  }
+  /* Only the controls stay on screen: the title row scrolls away first. */
+  .title-row.page-bar {
+    top: -42px;
+  }
+  .hero-body {
+    padding: 8px 16px 20px;
   }
   .cover {
     width: 72px;

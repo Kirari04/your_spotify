@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="6" fill="#0b0b0d"/>
+  <g id="listening-clock">
+    <path d="M16 7.8V3.5 M20.75 7.77L22.25 5.17 M24.49 11.1L26.83 9.75 M25.1 16H28.5 M21.89 19.4L26.83 22.25 M18.75 20.76L22.25 26.83 M16 22.6V28.5 M11.95 23.01L9.75 26.83 M12.45 9.85L9.75 5.17"
+          fill="none" stroke="var(--logo-main, #b7a7ff)" stroke-width="2.25" stroke-linecap="round"/>
+    <path d="M9.76 19.6L5.17 22.25 M11 16H3.5 M10.8 13L5.17 9.75"
+          fill="none" stroke="var(--logo-accent, #f39ac7)" stroke-width="2.25" stroke-linecap="round"/>
+    <circle cx="16" cy="16" r="2.2" fill="var(--logo-accent, #f39ac7)"/>
+  </g>
+</svg>
