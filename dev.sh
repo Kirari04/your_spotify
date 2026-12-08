@@ -1,4 +1,7 @@
 #!/bin/sh
+set -eu
 
-# docker-compose-personal.yml is local only overriding spotify public and secret for development
-docker compose -f docker-compose-dev.yml -f docker-compose-personal.yml up --build --attach app --attach web
+corepack pnpm --dir apps/web build
+exec go run ./cmd/yourspotify serve \
+  --listen "${LISTEN_ADDR:-127.0.0.1:8080}" \
+  --data-dir "${DATA_DIR:-.local-data}" --web-dir apps/web/dist "$@"

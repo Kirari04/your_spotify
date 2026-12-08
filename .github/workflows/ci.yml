@@ -15,22 +15,34 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm -r --if-present lint
-      - run: pnpm test
-      - run: pnpm audit --audit-level high
-      - name: Build and smoke-test both images
-        run: docker compose -f .github/smoke-compose.yml up --build --detach --wait --wait-timeout 120
-      - name: Clean up smoke test
-        if: always()
+      - run: corepack pnpm install --frozen-lockfile
+      - name: Verify generated code
         run: |
-          docker compose -f .github/smoke-compose.yml ps -a
-          docker compose -f .github/smoke-compose.yml logs
-          docker compose -f .github/smoke-compose.yml down --volumes
+          corepack pnpm dlx @bufbuild/buf@1.76.0 lint
+          corepack pnpm dlx @bufbuild/buf@1.76.0 generate
+          go generate ./internal/storage
+          git diff --exit-code
+      - run: go vet ./...
+      - run: go test -race -short ./...
+      - run: go test -run '^TestStatsQueryPlans$' ./internal/storage/storedb
+      - run: MONGOMIGRATE_TEST_MONGO44=1 go test -count=1 -run TestMongo44 ./internal/mongomigrate
+      - run: corepack pnpm --dir apps/web lint
+      - run: corepack pnpm --dir apps/web test
+      - name: Check legacy parity fixtures
+        run: corepack pnpm --dir apps/server test
+      - run: corepack pnpm --dir apps/web exec playwright install --with-deps chromium
+      - run: corepack pnpm --dir apps/web test:e2e
+      - name: Build and verify the single-container image
+        run: |
+          docker build --file Dockerfile.rewrite --tag yourspotify-rewrite:ci .
+          bash scripts/smoke-rewrite.sh yourspotify-rewrite:ci
+          bash scripts/smoke-rewrite-mongo.sh yourspotify-rewrite:ci
 
   publish:
     if: github.event_name == 'push'
@@ -55,14 +67,8 @@ jobs:
             echo "Expected a stable version in package.json" >&2
             exit 1
           fi
-          for app in client server; do
-            test "$version" = "$(node -p "require('./apps/$app/package.json').version")"
-          done
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-        with:
-          platforms: arm64
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -70,43 +76,26 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        id: client
+        id: app
         with:
           context: .
-          file: Dockerfile.client.production
-          platforms: linux/amd64,linux/arm64
+          file: Dockerfile.rewrite
+          platforms: linux/amd64
           push: true
-          tags: ${{ steps.names.outputs.image }}-client:sha-${{ github.sha }}
+          tags: ${{ steps.names.outputs.image }}:sha-${{ github.sha }}
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        id: server
-        with:
-          context: .
-          file: Dockerfile.server.production
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.names.outputs.image }}-server:sha-${{ github.sha }}
-          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-      - name: Smoke-test GHCR images on amd64 and arm64
+      - name: Smoke-test the published image
         env:
-          CLIENT_IMAGE: ${{ steps.names.outputs.image }}-client@${{ steps.client.outputs.digest }}
-          SERVER_IMAGE: ${{ steps.names.outputs.image }}-server@${{ steps.server.outputs.digest }}
-        shell: bash
+          APP_IMAGE: ${{ steps.names.outputs.image }}@${{ steps.app.outputs.digest }}
         run: |
-          for arch in amd64 arm64; do
-            (
-              export APP_PLATFORM="linux/$arch"
-              compose=(docker compose -f .github/smoke-compose.yml -p "smoke-$arch")
-              trap '"${compose[@]}" ps -a; "${compose[@]}" logs; "${compose[@]}" down --volumes' EXIT
-              "${compose[@]}" up --no-build --pull always --detach --wait --wait-timeout 120
-            )
-          done
-      - name: Publish latest images and versioned release
+          docker pull "$APP_IMAGE"
+          bash scripts/smoke-rewrite.sh "$APP_IMAGE"
+          bash scripts/smoke-rewrite-mongo.sh "$APP_IMAGE"
+      - name: Publish the latest image and versioned release
         env:
           IMAGE: ${{ steps.names.outputs.image }}
           VERSION: ${{ steps.names.outputs.version }}
-          CLIENT_DIGEST: ${{ steps.client.outputs.digest }}
-          SERVER_DIGEST: ${{ steps.server.outputs.digest }}
+          APP_DIGEST: ${{ steps.app.outputs.digest }}
         shell: bash
         run: |
           if [[ $(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha) != "$GITHUB_SHA" ]]; then
@@ -144,16 +133,14 @@ jobs:
             done
           }
 
-          publish_image "$IMAGE-client" "$CLIENT_DIGEST"
-          publish_image "$IMAGE-server" "$SERVER_DIGEST"
+          publish_image "$IMAGE" "$APP_DIGEST"
 
           if [[ -z "$release_exists" ]]; then
             notes=$(mktemp)
             {
-              echo "Container images smoke-tested on Linux amd64 and arm64"
+              echo "Single-container image smoke-tested on Linux amd64"
               echo
-              echo "- \`$IMAGE-client:$VERSION\`"
-              echo "- \`$IMAGE-server:$VERSION\`"
+              echo "- \`$IMAGE:$VERSION\`"
             } > "$notes"
             gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes --notes-file "$notes"
           fi

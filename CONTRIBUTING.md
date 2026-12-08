@@ -6,40 +6,27 @@ Thanks for helping out. Bugs and ideas go in [issues](https://github.com/Kirari0
 
 ## Setup
 
-You need Node 24 and Docker. pnpm comes through Corepack, pinned by `packageManager` in `package.json`:
+Install Go using the version in [go.mod](go.mod), and Node.js using [.node-version](.node-version). Install dependencies with `corepack pnpm install --frozen-lockfile`. See [local installation](LOCAL_INSTALL.md) for running the server and setting up a Spotify application.
 
-```bash
-corepack enable
-pnpm install
-```
-
-To run the full stack, create a [Spotify application](README.md#2-create-the-spotify-application) with the redirect URI `http://127.0.0.1:8080/oauth/spotify/callback`, then create `docker-compose-personal.yml` in the repository root (it is git-ignored):
-
-```yaml
-services:
-  app:
-    environment:
-      SPOTIFY_PUBLIC: your_client_id
-      SPOTIFY_SECRET: your_client_secret
-  mongo:
-    image: mongo:4.4 # the oldest supported version, so queries stay compatible
-```
-
-`./dev.sh` then starts MongoDB, the server on port 8080 and the client on <http://127.0.0.1:3000>. Log in with Spotify there; the first account becomes the administrator (see [First start](README.md#4-first-start)). New listens appear after a few minutes of playing music; to get more data to work with, [import your past history](README.md#importing-past-history).
-
-To run without Docker, follow [LOCAL_INSTALL.md](LOCAL_INSTALL.md).
+Run `./dev.sh` to build Vue and serve it alongside the Go API. It uses a local SQLite database. Run `./prod.sh` to build the single-container deployment. For instance settings, pass the environment variables described in the [deployment guide](docs/go-rewrite.md).
 
 ## Checks
 
-Before opening a pull request, run these in each app you changed (`apps/server`, `apps/client`):
+From the repository root:
 
 ```bash
-pnpm lint       # pnpm lint:fix fixes most issues
-pnpm typecheck
-pnpm test
+go vet ./...
+go test -race -short ./...
+corepack pnpm --dir apps/web lint
+corepack pnpm --dir apps/web test
+corepack pnpm --dir apps/web build
+corepack pnpm --dir apps/web exec playwright install chromium
+corepack pnpm --dir apps/web test:e2e
 ```
 
-CI runs the same checks plus a build, and they must pass before merging. New logic should come with tests; see the Tests section in AGENTS.md.
+Generate SQLite query bindings with `go generate ./internal/storage`. Generate the Go and TypeScript RPC bindings with `corepack pnpm dlx @bufbuild/buf@1.76.0 generate`. Commit the generated changes with the SQL or Protobuf edits.
+
+CI also runs the legacy statistics fixtures, MongoDB 4.4 integration, and fresh, migrated, and restored container smoke tests.
 
 ## Branches and pull requests
 

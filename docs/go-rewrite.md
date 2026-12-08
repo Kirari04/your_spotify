@@ -1,6 +1,6 @@
 # Go and Vue deployment
 
-The rewrite serves the Vue build, ConnectRPC, and Spotify callbacks on the same origin. The running image uses a local volume at `/data` for SQLite and retained history uploads. Build and start it with `docker compose -f docker-compose.rewrite.yml up -d --build`.
+The rewrite serves the Vue build, ConnectRPC, and Spotify callbacks on the same origin. The running image uses a local volume at `/data` for SQLite and retained history uploads. Build and start it with `docker compose -f docker-compose-prod.yml up -d --build`.
 
 | Variable | Purpose |
 | --- | --- |

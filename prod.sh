@@ -1,4 +1,7 @@
 #!/bin/sh
+set -eu
 
-# docker-compose-personal.yml is local only overriding spotify public and secret for development
-docker compose -f docker-compose-prod.yml -f docker-compose-personal.yml up --build --attach app --attach web
+if [ -f docker-compose-personal.yml ]; then
+  exec docker compose -f docker-compose-prod.yml -f docker-compose-personal.yml up --build --attach app
+fi
+exec docker compose -f docker-compose-prod.yml up --build --attach app

@@ -8,6 +8,7 @@ apps/*/build/
 # Local secrets and settings
 .env*
 docker-compose-personal.yml
+.local-data/
 
 # Local MongoDB data (dev compose, example compose) and dumps
 db_data*
