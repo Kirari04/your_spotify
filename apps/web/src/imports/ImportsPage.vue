@@ -1,13 +1,14 @@
 <script setup lang="ts">
+import { Code, ConnectError } from "@connectrpc/connect";
 import {
   useInfiniteQuery,
   useMutation,
-  useQuery,
   type InfiniteData,
 } from "@tanstack/vue-query";
 import { computed, nextTick, ref } from "vue";
 
-import { expireSessionOn, fetchSession, queryClient, sessionKey } from "../api";
+import { expireSessionOn, queryClient } from "../api";
+import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import type {
   HistoryImport,
   ListImportsResponse,
@@ -18,20 +19,17 @@ import {
   blocksUpload,
   formats,
   importClient,
-  shouldPoll,
+  importPollInterval,
   uploadImport,
   UploadError,
   validateFiles,
   type Format,
 } from "./imports";
 
-const { data: user } = useQuery({
-  queryKey: sessionKey,
-  queryFn: ({ signal }) => fetchSession(signal),
-});
-const key = computed(() => ["imports", user.value?.id] as const);
-const locale = computed(() => dateLocale(user.value?.dateFormat));
-const zone = computed(() => timeZoneOrLocal(user.value?.timezone ?? ""));
+const props = defineProps<{ user: SessionUser }>();
+const key = computed(() => ["imports", props.user.id] as const);
+const locale = computed(() => dateLocale(props.user.dateFormat));
+const zone = computed(() => timeZoneOrLocal(props.user.timezone));
 const {
   data,
   isPending,
@@ -42,7 +40,6 @@ const {
   refetch,
 } = useInfiniteQuery({
   queryKey: key,
-  enabled: computed(() => Boolean(user.value)),
   initialPageParam: "",
   queryFn: async ({ pageParam, signal }) => {
     try {
@@ -57,9 +54,10 @@ const {
   },
   getNextPageParam: (page) => page.nextBeforeId || undefined,
   refetchInterval: (query) =>
-    query.state.data?.pages.some((page) => page.imports.some(shouldPoll))
-      ? 3_000
-      : false,
+    importPollInterval(
+      query.state.data?.pages.flatMap((page) => page.imports) ?? [],
+      Date.now(),
+    ),
   gcTime: 0,
 });
 const jobs = computed(
@@ -176,15 +174,27 @@ const manage = useMutation({
       actionMessage.value = "Import cleared.";
       await nextTick();
       historyHeading.value?.focus();
+    } else if (action === "pause") {
+      actionMessage.value = "Import paused.";
     } else {
       actionMessage.value =
-        action === "pause" ? "Import paused." : "Import resumed.";
+        job?.status === "waiting"
+          ? "Import will resume automatically when the wait ends."
+          : "Import resumed.";
     }
   },
-  onError: (error, { action, queryKey }) => {
+  onError: async (error, { action, queryKey }) => {
     expireSessionOn(error);
-    actionError.value = `Could not ${action} this import. Try again.`;
-    void queryClient.invalidateQueries({ queryKey, exact: true });
+    const code = ConnectError.from(error).code;
+    if (code === Code.Aborted) {
+      actionError.value =
+        "The import state changed. Check its current status before trying again.";
+    } else if (code === Code.NotFound) {
+      actionError.value = "This import is no longer available.";
+    } else {
+      actionError.value = `Could not ${action} this import. Try again.`;
+    }
+    await queryClient.invalidateQueries({ queryKey, exact: true });
   },
 });
 const busy = computed(() => upload.isPending.value || manage.isPending.value);
@@ -207,13 +217,10 @@ function act(action: Action, id: string) {
 </script>
 
 <template>
-  <div class="imports-page">
-    <header>
-      <h1>Import listening history</h1>
-      <p>Bring past Spotify listens into Your Spotify.</p>
-    </header>
-
-    <section class="upload" aria-labelledby="upload-heading">
+  <div class="settings-panels">
+    <section
+      class="settings-panel settings-wide"
+      aria-labelledby="upload-heading">
       <h2 id="upload-heading">Import data</h2>
       <p v-if="unfinished" class="notice">
         An import is active. Pause it or wait for it to finish before uploading
@@ -222,8 +229,11 @@ function act(action: Action, id: string) {
       <form @submit.prevent="submit">
         <fieldset :disabled="uploadDisabled">
           <legend>Spotify export format</legend>
-          <div class="formats">
-            <label v-for="(option, value) in formats" :key="value">
+          <div class="settings-segmented formats">
+            <label
+              v-for="(option, value) in formats"
+              :key="value"
+              class="button">
               <input
                 v-model="format"
                 type="radio"
@@ -233,7 +243,7 @@ function act(action: Action, id: string) {
               {{ option.label }}
             </label>
           </div>
-          <p id="file-guide" class="guide">
+          <p id="file-guide" class="settings-note guide">
             Request {{ formats[format].label.toLowerCase() }} from
             <a
               href="https://www.spotify.com/account/privacy/"
@@ -254,12 +264,15 @@ function act(action: Action, id: string) {
             type="file"
             accept=".json,application/json"
             multiple
-            aria-describedby="file-guide file-limits"
+            :aria-describedby="`file-guide file-limits${validation ? ' file-error' : ''}`"
             :aria-invalid="Boolean(validation)"
-            :aria-errormessage="validation ? 'file-error' : undefined"
             @change="chooseFiles" />
           <p id="file-limits" class="limits">Up to 50 files, 20 MB each.</p>
-          <p v-if="validation" id="file-error" class="notice" role="alert">
+          <p
+            v-if="validation"
+            id="file-error"
+            class="settings-error"
+            role="alert">
             {{ validation }}
           </p>
           <template v-else-if="files.length">
@@ -287,20 +300,28 @@ function act(action: Action, id: string) {
           </button>
         </fieldset>
       </form>
-      <p v-if="uploadError" class="notice" role="alert">{{ uploadError }}</p>
-      <p class="feedback" role="status">
+      <p v-if="uploadError" class="settings-error" role="alert">
+        {{ uploadError }}
+      </p>
+      <p class="settings-status feedback" role="status">
         {{ upload.isPending.value ? "Uploading files…" : uploadMessage }}
       </p>
     </section>
 
-    <section aria-labelledby="imports-heading">
+    <section
+      class="settings-panel settings-wide"
+      aria-labelledby="imports-heading">
       <h2 id="imports-heading" ref="historyHeading" tabindex="-1">
         Import history
       </h2>
-      <p v-if="actionError" class="notice" role="alert">{{ actionError }}</p>
-      <p class="feedback" role="status">{{ actionMessage }}</p>
-      <p v-if="isError" class="notice" role="alert">
-        Could not load import history.
+      <p v-if="actionError" class="settings-error" role="alert">
+        {{ actionError }}
+      </p>
+      <p class="settings-status feedback" role="status">{{ actionMessage }}</p>
+      <div v-if="isError" class="list-error">
+        <p class="settings-error" role="alert">
+          Could not load import history.
+        </p>
         <button
           type="button"
           class="button"
@@ -308,7 +329,7 @@ function act(action: Action, id: string) {
           @click="refetch()">
           Try again
         </button>
-      </p>
+      </div>
       <p v-else-if="isPending" role="status">Loading imports…</p>
       <p v-else-if="!jobs.length" class="muted">No imports yet.</p>
       <ul v-if="jobs.length" class="jobs">
@@ -337,34 +358,9 @@ function act(action: Action, id: string) {
 </template>
 
 <style scoped>
-.imports-page {
-  width: min(100%, 960px);
-  padding: 28px;
-}
-header {
-  margin-bottom: 30px;
-}
-h1 {
-  font-size: clamp(26px, 4vw, 36px);
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-}
-h2 {
-  font-size: 19px;
-  margin-bottom: 12px;
-}
-header p,
-.guide,
 .limits,
 .muted {
   color: var(--muted);
-}
-.upload {
-  margin-bottom: 32px;
-  padding: 18px 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
 }
 fieldset {
   min-width: 0;
@@ -372,20 +368,25 @@ fieldset {
   margin: 0;
   border: 0;
 }
-.formats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
+legend {
+  margin-bottom: 6px;
 }
 .formats label {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-height: 32px;
+  gap: 5px;
+  font-weight: 600;
+}
+.formats label:has(:checked) {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.formats label:has(:disabled) {
+  opacity: 0.6;
+  cursor: default;
 }
 .guide {
   max-width: 65ch;
-  line-height: 1.5;
+  margin-top: 12px;
 }
 .guide a {
   color: var(--text);
@@ -432,10 +433,20 @@ fieldset {
   overflow-wrap: anywhere;
 }
 .feedback {
+  margin-bottom: 8px;
+}
+.feedback:empty {
   margin: 0;
 }
-.feedback:not(:empty) {
-  margin-top: 10px;
+.list-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.list-error p {
+  margin: 0;
 }
 .jobs {
   list-style: none;
@@ -445,13 +456,5 @@ fieldset {
 }
 .older {
   margin-top: 12px;
-}
-.imports-page :deep(button:disabled) {
-  opacity: 0.6;
-}
-@media (max-width: 900px) {
-  .imports-page {
-    padding: 20px 16px;
-  }
 }
 </style>

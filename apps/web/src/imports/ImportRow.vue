@@ -14,7 +14,8 @@ import {
 import { computed } from "vue";
 
 import type { HistoryImport } from "../gen/yourspotify/v1/imports_pb";
-import { formats } from "./imports";
+import { rememberImports } from "../router";
+import { blocksUpload, formats, importFailureMessage } from "./imports";
 
 const props = defineProps<{
   job: HistoryImport;
@@ -42,22 +43,27 @@ const status = computed(() => {
     case "failure":
       return "Failed";
     case "failure-removed":
-      return "Cleared";
+      return props.job.failureReason === "invalid_upload"
+        ? "Failed and cleared"
+        : "Cleared";
     case "waiting":
       if (props.job.pauseReason === "reauth_required")
         return "Waiting for Spotify sign-in";
       if (props.job.pauseReason === "budget_exceeded")
         return "Waiting for the daily request budget";
+      if (props.job.pauseReason === "temporary_failure")
+        return "Waiting to retry after a temporary error";
       return "Waiting for Spotify";
     default:
       return "Status unavailable";
   }
 });
-const canPause = computed(() =>
-  ["queued", "progress", "waiting"].includes(props.job.status),
-);
-const canRetry = computed(() =>
-  ["paused", "failure"].includes(props.job.status),
+const failure = computed(() => importFailureMessage(props.job.failureReason));
+const canPause = computed(() => blocksUpload(props.job));
+const canRetry = computed(
+  () =>
+    props.job.failureReason !== "invalid_upload" &&
+    ["paused", "failure"].includes(props.job.status),
 );
 const canClear = computed(() =>
   ["paused", "waiting", "failure"].includes(props.job.status),
@@ -85,7 +91,12 @@ const retryAt = computed(() =>
       <time v-if="created" :datetime="created.toISOString()">
         {{ formatter.format(created) }}
       </time>
-      <p class="job-status" :data-status="job.status">{{ status }}</p>
+      <p
+        class="job-status"
+        :class="{ failed: failure || job.status === 'failure' }"
+        :data-status="job.status">
+        {{ status }}
+      </p>
     </div>
     <div class="progress">
       <p v-if="job.total !== undefined">
@@ -103,20 +114,25 @@ const retryAt = computed(() =>
         :aria-label="`Progress for ${label}`"
         :max="job.total ? Number(job.total) : undefined"
         :value="job.total ? Number(job.position) : undefined" />
+      <p v-if="failure" class="detail">{{ failure }}</p>
       <p v-if="job.status === 'waiting'" class="detail">
         <template v-if="job.pauseReason === 'reauth_required'">
-          <a href="/oauth/spotify">Log in again with Spotify</a> to continue.
+          <a href="/oauth/spotify" @click="rememberImports"
+            >Log in again with Spotify</a
+          >
+          to continue.
         </template>
         <template v-else-if="retryAt">
-          Retries automatically on
+          Scheduled to retry on
           <time :datetime="retryAt.toISOString()">{{
             formatter.format(retryAt)
           }}</time
           >.
+          <template v-if="job.pauseReason === 'budget_exceeded'">
+            It can resume sooner if the request budget increases.
+          </template>
         </template>
-        <template v-else
-          >Resumes automatically when Spotify is available.</template
-        >
+        <template v-else>Resumes automatically.</template>
       </p>
     </div>
     <div v-if="canPause || canRetry || canClear" class="actions">
@@ -140,7 +156,8 @@ const retryAt = computed(() =>
             <AlertDialogTitle as="h2">Clear this import?</AlertDialogTitle>
             <AlertDialogDescription>
               Clear the {{ label.toLowerCase() }} upload to discard its files
-              and stop further processing.
+              and stop further processing. Listens already imported will stay in
+              your history.
             </AlertDialogDescription>
             <div class="actions">
               <AlertDialogCancel class="button">Cancel</AlertDialogCancel>
@@ -164,6 +181,9 @@ const retryAt = computed(() =>
   padding: 18px 0;
   border-bottom: 1px solid var(--line);
 }
+.job:last-child {
+  border-bottom: 0;
+}
 .summary h3 {
   font-size: 15px;
   margin-bottom: 3px;
@@ -178,7 +198,7 @@ const retryAt = computed(() =>
 .job .job-status {
   margin-top: 6px;
 }
-.job-status[data-status="failure"] {
+.job-status.failed {
   color: var(--down);
 }
 .job-status[data-status="success"] {

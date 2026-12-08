@@ -9,6 +9,7 @@ type Job = {
   createdAt: string;
   pauseReason?: string;
   retryAt?: string;
+  failureReason?: string;
 };
 
 const oneJob: Job = {
@@ -54,7 +55,9 @@ async function fixture(page: Page, initialJobs: Job[] = []) {
   const state = {
     jobs: initialJobs,
     counts: { lists: 0 },
+    signedIn: true,
     uploadFailure: 0,
+    actionConflict: false,
     failList: false,
     uploads: [] as { format: string | null; body: string; cookie?: string }[],
     actions: [] as { method: string; id: string }[],
@@ -63,7 +66,12 @@ async function fixture(page: Page, initialJobs: Job[] = []) {
   await page
     .context()
     .addCookies([
-      { name: "test-session", value: "fixture", url: "http://127.0.0.1:4173" },
+      {
+        name: "test-session",
+        value: "fixture",
+        domain: "127.0.0.1",
+        path: "/",
+      },
     ]);
   await page.route("**/api/**", async (route) => {
     const request = route.request();
@@ -71,16 +79,20 @@ async function fixture(page: Page, initialJobs: Job[] = []) {
     const method = url.pathname.split("/").at(-1);
     if (method === "GetSession") {
       return route.fulfill({
-        json: {
-          user: {
-            id: "fixture",
-            displayName: "Fixture",
-            timezone: "UTC",
-            dateFormat: "en-GB",
-          },
-        },
+        json: state.signedIn
+          ? {
+              user: {
+                id: "fixture",
+                displayName: "Fixture",
+                timezone: "UTC",
+                dateFormat: "en-GB",
+              },
+            }
+          : {},
       });
     }
+    if (method === "GetPreferences")
+      return route.fulfill({ json: { preferences: {} } });
     if (method === "ListImports") {
       state.counts.lists++;
       if (state.failList)
@@ -114,6 +126,8 @@ async function fixture(page: Page, initialJobs: Job[] = []) {
     ) {
       const { id } = request.postDataJSON();
       state.actions.push({ method, id });
+      if (state.actionConflict)
+        return route.fulfill({ status: 409, json: { code: "aborted" } });
       const job = state.jobs.find((entry) => entry.id === id);
       if (!job)
         return route.fulfill({ status: 404, json: { code: "not_found" } });
@@ -227,10 +241,10 @@ test("validates the file count and size and retains files after upload failure o
     .toBe(390);
 });
 
-test("polls active jobs and timed waits, then stops at sign-in wait", async ({
+test("polls active jobs, waits for a scheduled retry, and stops at sign-in wait", async ({
   page,
 }) => {
-  await page.clock.install();
+  await page.clock.install({ time: new Date("2026-12-08T23:59:30Z") });
   const state = await fixture(page, [{ ...oneJob, status: "queued" }]);
   await page.goto("/settings/imports");
   await expect(page.getByText("Queued", { exact: true })).toBeVisible();
@@ -242,22 +256,25 @@ test("polls active jobs and timed waits, then stops at sign-in wait", async ({
 
   Object.assign(state.jobs[0], {
     status: "waiting",
-    pauseReason: "budget_exceeded",
+    pauseReason: "rate_limited",
     retryAt: "2026-12-09T00:00:00Z",
   });
   await page.clock.runFor(3_100);
   await expect(
-    page.getByText("Waiting for the daily request budget"),
+    page.getByText("Waiting for Spotify", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText("Retries automatically on", { exact: false }),
+    page.getByText("Scheduled to retry on", { exact: false }),
   ).toContainText("9 Dec 2026");
 
+  const waitingLists = state.counts.lists;
   Object.assign(state.jobs[0], {
     pauseReason: "reauth_required",
     retryAt: undefined,
   });
-  await page.clock.runFor(3_100);
+  await page.clock.runFor(15_000);
+  expect(state.counts.lists).toBe(waitingLists);
+  await page.clock.runFor(10_000);
   await expect(page.getByText("Waiting for Spotify sign-in")).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Log in again with Spotify" }),

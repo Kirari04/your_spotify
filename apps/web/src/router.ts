@@ -1,5 +1,7 @@
 import { createRouter, createWebHistory } from "vue-router";
 
+const importsPath = "/settings/imports";
+
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
@@ -39,14 +41,14 @@ export const router = createRouter({
       component: () => import("./history/HistoryPage.vue"),
     },
     {
-      path: "/settings/imports",
-      name: "imports",
-      component: () => import("./imports/ImportsPage.vue"),
-    },
-    {
       path: "/login",
       name: "login",
       component: () => import("./LoginPage.vue"),
+      beforeEnter: (_to, from) => {
+        if (from.name === "settings" && from.params.tab === "imports") {
+          rememberImports();
+        }
+      },
     },
     {
       path: "/registrations-disabled",
@@ -56,7 +58,7 @@ export const router = createRouter({
     },
     { path: "/settings", redirect: "/settings/account" },
     {
-      path: "/settings/:tab(account|statistics|admin|spotify-api)",
+      path: "/settings/:tab(account|statistics|imports|admin|spotify-api)",
       name: "settings",
       component: () => import("./settings/SettingsPage.vue"),
     },
@@ -78,8 +80,14 @@ export function rememberHistory(path: string) {
   if (historyPath.test(path)) sessionStorage.setItem(returnKey, path);
 }
 
+export function rememberImports() {
+  sessionStorage.setItem(returnKey, importsPath);
+}
+
 export function takeHistoryReturn() {
   const path = sessionStorage.getItem(returnKey);
   sessionStorage.removeItem(returnKey);
-  return path && historyPath.test(path) ? path : "/history";
+  return path && (path === importsPath || historyPath.test(path))
+    ? path
+    : "/history";
 }

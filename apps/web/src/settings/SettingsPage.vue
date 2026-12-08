@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 
 import BlacklistPanel from "../catalog/BlacklistPanel.vue";
 import PageHero from "../components/PageHero.vue";
+import ImportsPage from "../imports/ImportsPage.vue";
 import { useSettingsSession } from "./account";
 import AccountPanel from "./AccountPanel.vue";
 import AdminPanel from "./AdminPanel.vue";
@@ -19,6 +20,7 @@ const user = useSettingsSession();
 const tabs = [
   { id: "account", label: "Account" },
   { id: "statistics", label: "Statistics" },
+  { id: "imports", label: "Imports" },
   { id: "admin", label: "Admin", admin: true },
   { id: "spotify-api", label: "Spotify API", admin: true },
 ];
@@ -49,6 +51,7 @@ watchEffect(() => {
       <StatisticsPanel />
       <BlacklistPanel />
     </template>
+    <ImportsPage v-else-if="tab?.id === 'imports'" :user="user" />
     <template v-else-if="user.admin">
       <AdminPanel v-if="tab?.id === 'admin'" :user="user" />
       <BudgetPanel v-else-if="tab?.id === 'spotify-api'" />

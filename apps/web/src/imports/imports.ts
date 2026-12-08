@@ -1,7 +1,8 @@
 import { fromJson } from "@bufbuild/protobuf";
+import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
-import { createConnectTransport } from "@connectrpc/connect-web";
 
+import { transport } from "../api";
 import {
   HistoryImportSchema,
   ImportService,
@@ -18,17 +19,51 @@ export const formats = {
 
 export type Format = keyof typeof formats;
 
-export const importClient = createClient(
-  ImportService,
-  createConnectTransport({ baseUrl: `${window.location.origin}/api` }),
-);
+export const importClient = createClient(ImportService, transport);
 
 export function blocksUpload(job: HistoryImport) {
   return ["queued", "progress", "waiting"].includes(job.status);
 }
 
-export function shouldPoll(job: HistoryImport) {
-  return blocksUpload(job) && job.pauseReason !== "reauth_required";
+const progressInterval = 3_000;
+const budgetInterval = 60_000;
+const maxTimerDelay = 2 ** 31 - 1;
+
+export function importPollInterval(jobs: HistoryImport[], now: number) {
+  let interval = Infinity;
+  for (const job of jobs) {
+    if (!blocksUpload(job)) continue;
+    if (job.status !== "waiting") return progressInterval;
+    if (job.pauseReason === "reauth_required") continue;
+
+    const deadline = job.retryAt
+      ? timestampDate(job.retryAt).getTime() - now
+      : progressInterval;
+    // A budget increase can release a job ahead of its scheduled retry.
+    const maxDelay =
+      job.pauseReason === "budget_exceeded" ? budgetInterval : maxTimerDelay;
+    interval = Math.min(
+      interval,
+      Math.max(progressInterval, deadline),
+      maxDelay,
+    );
+  }
+  return Number.isFinite(interval) ? interval : false;
+}
+
+export function importFailureMessage(reason: string) {
+  switch (reason) {
+    case "invalid_upload":
+      return "The uploaded files could not be read as the selected Spotify export format. Check the files and upload them again.";
+    case "spotify_request":
+      return "Spotify rejected a request while processing this import.";
+    case "temporary_failure":
+      return "The import reached its automatic retry limit after repeated temporary errors.";
+    case "storage_failure":
+      return "The server could not save the import. Contact your administrator if this keeps happening.";
+    default:
+      return "";
+  }
 }
 
 export function validateFiles(files: File[]) {
@@ -53,7 +88,15 @@ export async function uploadImport(format: Format, files: File[]) {
     throw new ConnectError("Session expired", Code.Unauthenticated);
   if (response.status === 409)
     throw new UploadError(
-      "An import is already active. Pause it or wait for it to finish before uploading.",
+      "An import or upload is already active for your account. Wait for it to finish, or pause an active import.",
+    );
+  if (response.status === 429)
+    throw new UploadError(
+      "The server is handling too many uploads. Try again in a moment.",
+    );
+  if (response.status === 507)
+    throw new UploadError(
+      "History import storage is full. Clear an unneeded import or ask your administrator for help, then try again.",
     );
   if (response.status === 413)
     throw new UploadError("Choose up to 50 files, each 20 MB or smaller.");
