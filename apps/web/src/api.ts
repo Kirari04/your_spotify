@@ -6,6 +6,8 @@ import { HistoryService, SessionService } from "./gen/yourspotify/v1/app_pb";
 
 export const sessionKey = ["session"] as const;
 export const historyKey = ["history"] as const;
+export const statisticsKey = ["statistics"] as const;
+export const insightsKey = ["insights"] as const;
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -41,4 +43,16 @@ export function expireSessionOn(error: unknown) {
     void queryClient.cancelQueries({ queryKey: sessionKey });
     queryClient.setQueryData(sessionKey, null);
   }
+}
+
+export async function refreshListeningData(userId: string) {
+  const keys = [historyKey[0], statisticsKey[0], insightsKey[0], "catalog"].map(
+    (resource) => [resource, userId],
+  );
+  await Promise.all(
+    keys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+  );
+  await Promise.all(
+    keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+  );
 }

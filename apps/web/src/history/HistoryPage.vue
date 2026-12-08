@@ -14,7 +14,7 @@ import {
   expireSessionOn,
   historyClient,
   historyKey,
-  queryClient,
+  refreshListeningData,
 } from "../api";
 import PageHero from "../components/PageHero.vue";
 import {
@@ -247,9 +247,7 @@ const update = useMutation({
     return { viewRevision };
   },
   onSuccess: async (_, action, before) => {
-    await queryClient.invalidateQueries({
-      queryKey: [...historyKey, props.user.id],
-    });
+    await refreshListeningData(props.user.id);
     if (before.viewRevision !== viewRevision) return;
     selected.value = [];
     if (action.offerUndo)

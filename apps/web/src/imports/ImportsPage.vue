@@ -5,9 +5,9 @@ import {
   useMutation,
   type InfiniteData,
 } from "@tanstack/vue-query";
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 
-import { expireSessionOn, queryClient } from "../api";
+import { expireSessionOn, queryClient, refreshListeningData } from "../api";
 import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import type {
   HistoryImport,
@@ -64,6 +64,14 @@ const jobs = computed(
   () => data.value?.pages.flatMap((page) => page.imports) ?? [],
 );
 const unfinished = computed(() => jobs.value.find(blocksUpload));
+watch(jobs, (current, previous) => {
+  const pending = new Set(
+    previous.filter((job) => job.status !== "success").map((job) => job.id),
+  );
+  if (current.some((job) => job.status === "success" && pending.has(job.id))) {
+    void refreshListeningData(props.user.id);
+  }
+});
 
 const format = ref<Format>("privacy");
 const files = ref<File[]>([]);

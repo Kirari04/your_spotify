@@ -240,6 +240,13 @@ func TestTwoImportOwnersAndPollerMakeProgressTogether(t *testing.T) {
 		}
 	})
 	setCredentials(t, s.db, bob.ID, "synthetic-bob")
+	var carol storedb.User
+	must(t, s.db.Write(t.Context(), func(tx *storage.Tx) error {
+		var err error
+		carol, err = tx.CreateUser(t.Context(), storedb.CreateUserParams{SpotifyID: "carol"})
+		return err
+	}))
+	setCredentials(t, s.db, carol.ID, "synthetic-carol")
 	first := upload(t, s, alice.ID, historyimport.Privacy, privacyPlay)
 	second := upload(t, s, bob.ID, historyimport.Privacy, privacyPlay)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -263,6 +270,15 @@ func TestTwoImportOwnersAndPollerMakeProgressTogether(t *testing.T) {
 		must(t, err)
 		return one.Status == StatusRunning && two.Status == StatusRunning
 	})
+	browse, err := s.db.ListHistory(ctx, storage.HistoryQuery{UserID: carol.ID})
+	must(t, err)
+	if len(browse.Listens) != 0 {
+		t.Fatal("account without plays saw another owner's history")
+	}
+	must(t, s.db.Write(ctx, func(tx *storage.Tx) error {
+		_, err := tx.RenameAccount(ctx, storedb.RenameAccountParams{ID: carol.ID, DisplayName: "Third listener"})
+		return err
+	}))
 	poll.Go(func() {
 		_ = spotify.NewPoller(client, spotifydb.New(s.db), false, nil).Run(ctx)
 	})
@@ -277,7 +293,9 @@ func TestTwoImportOwnersAndPollerMakeProgressTogether(t *testing.T) {
 				return false
 			}
 		}
-		return true
+		page, err := s.db.ListHistory(ctx, storage.HistoryQuery{UserID: carol.ID})
+		must(t, err)
+		return len(page.Listens) == 1
 	})
 	await(t, ctx, func() bool {
 		one, err := s.GetJob(ctx, alice.ID, first.ID)
@@ -286,6 +304,11 @@ func TestTwoImportOwnersAndPollerMakeProgressTogether(t *testing.T) {
 		must(t, err)
 		return one.Status == StatusDone && two.Status == StatusDone
 	})
+	checkpoint, err := s.db.Checkpoint(ctx)
+	must(t, err)
+	if checkpoint.Busy || checkpoint.LogFrames != checkpoint.CheckpointedFrames || s.db.BusyWrites() != 0 {
+		t.Fatalf("SQLite still busy after overlapping imports: %+v", checkpoint)
+	}
 }
 
 func await(t *testing.T, ctx context.Context, condition func() bool) {

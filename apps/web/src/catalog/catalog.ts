@@ -5,7 +5,7 @@ import { computed, onMounted, onUnmounted } from "vue";
 import {
   expireSessionOn,
   fetchSession,
-  historyKey,
+  refreshListeningData,
   queryClient,
   sessionKey,
   transport,
@@ -123,13 +123,7 @@ export function useSetBlacklist() {
     },
     onSuccess: async (_result, { id }) => {
       if (id !== currentOwner()) return;
-      const keys = [catalogKey(id), [...historyKey, id], ["statistics", id]];
-      await Promise.all(
-        keys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
-      );
-      await Promise.all(
-        keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
-      );
+      await refreshListeningData(id);
     },
   });
   return {
