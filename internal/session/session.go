@@ -10,9 +10,8 @@ import (
 )
 
 const (
-	cookieName = "yourspotify_session"
-	tokenSize  = 32
-	lifetime   = 7 * 24 * time.Hour
+	tokenSize = 32
+	lifetime  = 7 * 24 * time.Hour
 )
 
 // Store persists token digests and can revoke all sessions when a user is deleted.
@@ -47,7 +46,7 @@ func (m *Manager) Issue(ctx context.Context, userID int64, now time.Time) (*http
 }
 
 func (m *Manager) UserID(ctx context.Context, r *http.Request, now time.Time) (int64, error) {
-	digest, ok := requestDigest(r)
+	digest, ok := m.requestDigest(r)
 	if !ok {
 		return 0, nil
 	}
@@ -55,7 +54,7 @@ func (m *Manager) UserID(ctx context.Context, r *http.Request, now time.Time) (i
 }
 
 func (m *Manager) Revoke(ctx context.Context, r *http.Request) (*http.Cookie, error) {
-	if digest, ok := requestDigest(r); ok {
+	if digest, ok := m.requestDigest(r); ok {
 		if err := m.store.DeleteSession(ctx, digest); err != nil {
 			return nil, err
 		}
@@ -68,13 +67,20 @@ func (m *Manager) Revoke(ctx context.Context, r *http.Request) (*http.Cookie, er
 
 func (m *Manager) cookie(value string) *http.Cookie {
 	return &http.Cookie{
-		Name: cookieName, Value: value, Path: "/", HttpOnly: true,
+		Name: m.cookieName(), Value: value, Path: "/", HttpOnly: true,
 		Secure: m.secure, SameSite: http.SameSiteLaxMode,
 	}
 }
 
-func requestDigest(r *http.Request) ([32]byte, bool) {
-	cookie, err := r.Cookie(cookieName)
+func (m *Manager) cookieName() string {
+	if m.secure {
+		return "__Host-yourspotify_session"
+	}
+	return "yourspotify_session"
+}
+
+func (m *Manager) requestDigest(r *http.Request) ([32]byte, bool) {
+	cookie, err := r.Cookie(m.cookieName())
 	if err != nil || len(cookie.Value) != base64.RawURLEncoding.EncodedLen(tokenSize) {
 		return [32]byte{}, false
 	}
