@@ -14,6 +14,7 @@ import {
   mdiMagnify,
   mdiMusicNote,
   mdiTextBoxOutline,
+  mdiAccountMultipleOutline,
 } from "@mdi/js";
 import {
   DropdownMenuContent,
@@ -54,7 +55,12 @@ const groups = [
   {
     label: "",
     items: [
-      { label: "Overview", to: "/", icon: mdiHomeOutline, enabled: false },
+      {
+        label: "Overview",
+        to: "/overview",
+        icon: mdiHomeOutline,
+        enabled: true,
+      },
       { label: "History", to: "/history", icon: mdiHistory, enabled: true },
       {
         label: "On this day",
@@ -67,14 +73,14 @@ const groups = [
   {
     label: "Charts",
     items: [
-      { label: "Songs", to: "/top/songs", icon: mdiMusicNote, enabled: false },
+      { label: "Songs", to: "/top/songs", icon: mdiMusicNote, enabled: true },
       {
         label: "Artists",
         to: "/top/artists",
         icon: mdiAccountOutline,
-        enabled: false,
+        enabled: true,
       },
-      { label: "Albums", to: "/top/albums", icon: mdiAlbum, enabled: false },
+      { label: "Albums", to: "/top/albums", icon: mdiAlbum, enabled: true },
     ],
   },
   {
@@ -97,12 +103,23 @@ const groups = [
       { label: "Recap", to: "/recap", icon: mdiTextBoxOutline, enabled: false },
     ],
   },
+  {
+    label: "Collaborative",
+    items: [
+      {
+        label: "Affinity",
+        to: "/collaborative/affinity",
+        icon: mdiAccountMultipleOutline,
+        enabled: true,
+      },
+    ],
+  },
 ];
 const phoneGroups = groups
   .filter((group) => group.label !== "Charts")
   .map((group) => ({
     ...group,
-    items: group.items.filter((item) => item.to !== "/"),
+    items: group.items.filter((item) => item.to !== "/overview"),
   }));
 const themes = [
   { value: "system", label: "System theme" },
@@ -110,7 +127,15 @@ const themes = [
   { value: "dark", label: "Dark mode" },
 ] as const;
 
-const isHistory = () => route.name === "history" && route.query.removed !== "1";
+function isActive(path: string) {
+  if (path === "/history" && route.query.removed === "1") return false;
+  if (path === "/collaborative/affinity") {
+    return (
+      route.name === "stats-affinity" || route.name === "stats-affinity-top"
+    );
+  }
+  return route.path === path;
+}
 const removedLocation = {
   name: "history",
   query: { removed: "1", period: "all" },
@@ -138,9 +163,9 @@ const removedLocation = {
             v-if="item.enabled"
             :to="item.to"
             :aria-label="item.label"
-            :aria-current="isHistory() ? 'page' : undefined"
+            :aria-current="isActive(item.to) ? 'page' : undefined"
             :title="item.label"
-            :class="['nav-item', { active: isHistory() }]">
+            :class="['nav-item', { active: isActive(item.to) }]">
             <Icon :path="item.icon" :size="18" /><span class="wide">{{
               item.label
             }}</span>
@@ -213,12 +238,18 @@ const removedLocation = {
   </main>
 
   <nav class="phone-bar" aria-label="Main">
-    <button type="button" class="phone-button" disabled>
+    <RouterLink
+      to="/overview"
+      class="phone-button"
+      :class="{ active: route.name === 'overview' }">
       <Icon :path="mdiHomeOutline" />Overview
-    </button>
-    <button type="button" class="phone-button" disabled>
+    </RouterLink>
+    <RouterLink
+      to="/top"
+      class="phone-button"
+      :class="{ active: route.name === 'stats-top' }">
       <Icon :path="mdiMusicNote" />Charts
-    </button>
+    </RouterLink>
     <button type="button" class="phone-button" disabled>
       <Icon :path="mdiMagnify" />Search
     </button>
@@ -245,7 +276,7 @@ const removedLocation = {
               <DropdownMenuItem v-if="item.enabled" class="menu-item" as-child>
                 <RouterLink
                   :to="item.to"
-                  :aria-current="isHistory() ? 'page' : undefined"
+                  :aria-current="isActive(item.to) ? 'page' : undefined"
                   >{{ item.label }}</RouterLink
                 >
               </DropdownMenuItem>
