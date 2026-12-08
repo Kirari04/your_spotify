@@ -495,7 +495,7 @@ func (rejectSpotify) RoundTrip(*http.Request) (*http.Response, error) {
 	return nil, errors.New("fixture should run without accessing Spotify")
 }
 
-func TestRetainedImportRunsThroughApplicationWorker(t *testing.T) {
+func TestRetainedImportResumesFromRestoredBackup(t *testing.T) {
 	for _, edition := range []mongomigrate.Edition{mongomigrate.Upstream120, mongomigrate.Hanuta} {
 		t.Run(string(edition), func(t *testing.T) {
 			ctx := t.Context()
@@ -534,6 +534,21 @@ func TestRetainedImportRunsThroughApplicationWorker(t *testing.T) {
 			if err != nil || !historyimport.ManagedUploadName(job.UploadPath.String) || job.Position != 0 {
 				t.Fatalf("invalid worker handoff: %+v (%v)", job, err)
 			}
+			restore := t.TempDir()
+			backup := filepath.Join(restore, "restored.sqlite")
+			if err := db.Backup(ctx, backup); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.CopyFS(filepath.Join(restore, "imports"), os.DirFS(opts.UploadDestinationRoot)); err != nil {
+				t.Fatal(err)
+			}
+			db, _ = openSink(t, backup, Options{})
+			if err := CheckReady(ctx, db); err != nil {
+				t.Fatal(err)
+			}
 			importStore := importdb.New(db)
 			spotifyStore := spotifydb.New(db)
 			queue, err := spotify.NewQueue(ctx, spotifyStore, rejectSpotify{}, 0, nil)
@@ -543,7 +558,7 @@ func TestRetainedImportRunsThroughApplicationWorker(t *testing.T) {
 			client := spotify.NewClient(queue, spotifyStore, spotify.OAuthConfig{})
 			service, err := importservice.New(db, importStore, func(context.Context, historyimport.Job, string) (spotify.Track, []spotify.Artist, error) {
 				return spotify.Track{}, nil, errors.New("fixture unexpectedly needs catalog lookups")
-			}, client, root, nil)
+			}, client, restore, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
