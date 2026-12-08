@@ -90,7 +90,7 @@ func (c *Client) catalogItem(ctx context.Context, userID, path string, dst any, 
 		return false, err
 	}
 	// Only the catalog endpoint can give a definitive answer for this ID.
-	err = c.do(ctx, access, http.MethodGet, apiBase+path, nil, dst, opts)
+	_, err = c.do(ctx, access, http.MethodGet, apiBase+path, nil, dst, opts)
 	var response *HTTPError
 	if errors.As(err, &response) && (response.StatusCode == http.StatusBadRequest || response.StatusCode == http.StatusNotFound) {
 		return false, nil

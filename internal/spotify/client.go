@@ -151,7 +151,7 @@ func (c *Client) Profile(ctx context.Context, accessToken string) (Profile, erro
 	if accessToken == "" {
 		return profile, ErrReauthRequired
 	}
-	err := c.do(ctx, accessToken, http.MethodGet, apiBase+"/me", nil, &profile, RequestOptions{Priority: PriorityHigh})
+	_, err := c.do(ctx, accessToken, http.MethodGet, apiBase+"/me", nil, &profile, RequestOptions{Priority: PriorityHigh})
 	if err == nil && profile.ID == "" {
 		err = errors.New("Spotify profile has no ID")
 	}
@@ -162,13 +162,21 @@ func (c *Client) Profile(ctx context.Context, accessToken string) (Profile, erro
 // and starts with a slash. body is an optional JSON payload. dst is an optional
 // JSON response destination. Empty successful responses are accepted.
 func (c *Client) Do(ctx context.Context, userID, method, path string, body, dst any, opts RequestOptions) error {
+	_, err := c.DoWithDispatch(ctx, userID, method, path, body, dst, opts)
+	return err
+}
+
+// DoWithDispatch reports whether the Web API request reached the transport.
+// OAuth refreshes are excluded. A dispatched write may still fail without
+// reaching Spotify, so callers should treat unconfirmed writes conservatively.
+func (c *Client) DoWithDispatch(ctx context.Context, userID, method, path string, body, dst any, opts RequestOptions) (dispatched bool, err error) {
 	endpoint, err := apiURL(path)
 	if err != nil {
-		return err
+		return false, err
 	}
 	access, err := c.requestAccessToken(ctx, userID, opts)
 	if err != nil {
-		return err
+		return false, err
 	}
 	return c.do(ctx, access, method, endpoint, body, dst, opts)
 }
@@ -186,43 +194,44 @@ func (c *Client) requestAccessToken(ctx context.Context, userID string, opts Req
 	return c.accessToken(ctx, userID, opts.Source)
 }
 
-func (c *Client) do(ctx context.Context, accessToken, method, endpoint string, body, dst any, opts RequestOptions) error {
+func (c *Client) do(ctx context.Context, accessToken, method, endpoint string, body, dst any, opts RequestOptions) (bool, error) {
 	var reader io.Reader
 	if body != nil {
 		payload, err := json.Marshal(body)
 		if err != nil {
-			return fmt.Errorf("encode Spotify request: %w", err)
+			return false, fmt.Errorf("encode Spotify request: %w", err)
 		}
 		reader = bytes.NewReader(payload)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, reader)
 	if err != nil {
-		return fmt.Errorf("create Spotify request: %w", err)
+		return false, fmt.Errorf("create Spotify request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Content-Type", "application/json")
-	res, err := c.queue.do(req, opts, false)
-	if err != nil {
-		return err
+	result := c.queue.submit(req, opts, false)
+	if result.err != nil {
+		return result.dispatched, result.err
 	}
+	res := result.res
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return &HTTPError{StatusCode: res.StatusCode}
+		return true, &HTTPError{StatusCode: res.StatusCode}
 	}
 	if dst == nil {
-		return nil
+		return true, nil
 	}
 	payload, err := io.ReadAll(res.Body)
 	if err != nil {
-		return err
+		return true, err
 	}
 	if len(payload) == 0 {
-		return nil
+		return true, nil
 	}
 	if err := json.Unmarshal(payload, dst); err != nil {
-		return fmt.Errorf("%w: %w", errInvalidResponse, err)
+		return true, fmt.Errorf("%w: %w", errInvalidResponse, err)
 	}
-	return nil
+	return true, nil
 }
 
 func apiURL(path string) (string, error) {
@@ -388,7 +397,7 @@ type tokenTransport struct {
 }
 
 func (t tokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	return t.queue.do(req, RequestOptions{Source: t.source}, true)
+	return t.queue.do(req, RequestOptions{Source: t.source, RedactRateLimitDetails: true}, true)
 }
 
 func (c *Client) oauthContext(ctx context.Context, source Source) context.Context {

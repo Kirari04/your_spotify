@@ -41,6 +41,8 @@ type RequestOptions struct {
 	Slowdown time.Duration
 	// NoRetry429 returns the first rate-limit response to the caller.
 	NoRetry429 bool
+	// RedactRateLimitDetails omits provider headers and bodies from diagnostics.
+	RedactRateLimitDetails bool
 }
 
 type HTTPError struct {
@@ -74,11 +76,14 @@ type queuedRequest struct {
 	auth    bool
 	retries int
 	done    chan queueResult
+	// Guarded by Queue.mu and set at the point where a send becomes possible.
+	dispatched bool
 }
 
 type queueResult struct {
-	res *http.Response
-	err error
+	res        *http.Response
+	err        error
+	dispatched bool
 }
 
 // Queue serializes Web API and OAuth attempts for the entire Spotify application.
@@ -144,17 +149,22 @@ func waitDrained(ctx context.Context, done <-chan struct{}) error {
 }
 
 func (q *Queue) do(req *http.Request, opts RequestOptions, auth bool) (*http.Response, error) {
+	result := q.submit(req, opts, auth)
+	return result.res, result.err
+}
+
+func (q *Queue) submit(req *http.Request, opts RequestOptions, auth bool) queueResult {
 	if req.Body != nil {
 		defer req.Body.Close()
 		if req.GetBody == nil {
-			return nil, errors.New("Spotify request body must be replayable")
+			return queueResult{err: errors.New("Spotify request body must be replayable")}
 		}
 	}
 	if err := req.Context().Err(); err != nil {
-		return nil, err
+		return queueResult{err: err}
 	}
 	if block := q.Block(); !block.Until.IsZero() {
-		return nil, &RateLimitedError{Until: block.Until, Kind: block.Kind}
+		return queueResult{err: &RateLimitedError{Until: block.Until, Kind: block.Kind}}
 	}
 	item := &queuedRequest{req: req, opts: opts, auth: auth, done: make(chan queueResult, 1)}
 	q.mu.Lock()
@@ -166,12 +176,16 @@ func (q *Queue) do(req *http.Request, opts RequestOptions, auth bool) (*http.Res
 	}
 	q.mu.Unlock()
 
+	var result queueResult
 	select {
-	case result := <-item.done:
-		return result.res, result.err
+	case result = <-item.done:
 	case <-req.Context().Done():
-		return nil, req.Context().Err()
+		result.err = req.Context().Err()
 	}
+	q.mu.Lock()
+	result.dispatched = item.dispatched
+	q.mu.Unlock()
+	return result
 }
 
 // pending is used with the mutex held.
@@ -266,12 +280,6 @@ func (q *Queue) attempt(item *queuedRequest) (queueResult, bool) {
 		}
 		req.Body = body
 	}
-	if err := ctx.Err(); err != nil {
-		if req.Body != nil {
-			req.Body.Close()
-		}
-		return queueResult{err: err}, false
-	}
 	event := RequestEvent{
 		SentAt:   time.Now().UTC(),
 		Source:   normalizeSource(item.opts.Source),
@@ -282,6 +290,23 @@ func (q *Queue) attempt(item *queuedRequest) (queueResult, bool) {
 		event.Endpoint = req.URL.Host + req.URL.Path
 	}
 
+	// Synchronize with the caller returning on cancellation. Once it
+	// observes a canceled request before this point, it cannot be sent.
+	q.mu.Lock()
+	err := item.req.Context().Err()
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err == nil {
+		item.dispatched = true
+	}
+	q.mu.Unlock()
+	if err != nil {
+		if req.Body != nil {
+			req.Body.Close()
+		}
+		return queueResult{err: err}, false
+	}
 	res, err := q.transport.RoundTrip(req)
 	var body []byte
 	if err == nil {
@@ -327,8 +352,11 @@ func (q *Queue) record(ctx context.Context, event RequestEvent) {
 
 func (q *Queue) handle429(item *queuedRequest, event *RequestEvent, header string, body []byte, now time.Time) (time.Time, bool) {
 	retryDelay := retryAfter(header, now)
-	event.Limit = &LimitDetails{RetryAfter: header}
-	if !item.auth {
+	event.Limit = &LimitDetails{}
+	if !item.opts.RedactRateLimitDetails {
+		event.Limit.RetryAfter = header
+	}
+	if !item.auth && !item.opts.RedactRateLimitDetails {
 		event.Limit.Body = strings.ToValidUTF8(string(body[:min(len(body), limitLogBodyMax)]), "�")
 	}
 	switch {

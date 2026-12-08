@@ -21,7 +21,7 @@ const (
 	playlistPageSize  = 50
 	maxPlaylistOffset = 100_000
 	playlistBatchSize = 100
-	maxAppendTracks   = 10_000
+	maxAppendTracks   = 500
 	maxPlaybackTracks = 100
 	maxPlaylistName   = 100
 )
@@ -61,9 +61,9 @@ func (s *Service) PlayTracks(ctx context.Context, req *yourspotifyv1.PlayTracksR
 	if err != nil {
 		return nil, err
 	}
-	err = s.client.Do(ctx, owner, http.MethodPut, "/me/player/play", body, nil, writeOptions())
+	dispatched, err := s.client.DoWithDispatch(ctx, owner, http.MethodPut, "/me/player/play", body, nil, writeOptions())
 	if err != nil {
-		return nil, providerError(playTracks, err, 0)
+		return nil, providerError(ctx, playTracks, err, dispatched, 0)
 	}
 	return &yourspotifyv1.PlayTracksResponse{}, nil
 }
@@ -82,15 +82,17 @@ func (s *Service) ListPlaylists(ctx context.Context, req *yourspotifyv1.ListPlay
 		Next  string            `json:"next"`
 	}
 	path := fmt.Sprintf("/me/playlists?limit=%d&offset=%d", playlistPageSize, offset)
-	if err := s.client.Do(ctx, owner, http.MethodGet, path, nil, &page, spotify.RequestOptions{Source: spotify.SourceOther, Priority: spotify.PriorityHigh}); err != nil {
-		return nil, providerError(listPlaylists, err, 0)
+	opts := spotify.RequestOptions{Source: spotify.SourceOther, Priority: spotify.PriorityHigh, RedactRateLimitDetails: true}
+	dispatched, err := s.client.DoWithDispatch(ctx, owner, http.MethodGet, path, nil, &page, opts)
+	if err != nil {
+		return nil, providerError(ctx, listPlaylists, err, dispatched, 0)
 	}
 	if page.Items == nil {
-		return nil, providerError(listPlaylists, errInvalidPlaylistResponse, 0)
+		return nil, providerError(ctx, listPlaylists, errInvalidPlaylistResponse, true, 0)
 	}
 	next, err := nextPlaylistOffset(page.Next, offset)
 	if err != nil {
-		return nil, providerError(listPlaylists, err, 0)
+		return nil, providerError(ctx, listPlaylists, err, true, 0)
 	}
 	response := &yourspotifyv1.ListPlaylistsResponse{NextOffset: next}
 	for _, playlist := range page.Items {
@@ -119,11 +121,12 @@ func (s *Service) CreatePlaylist(ctx context.Context, req *yourspotifyv1.CreateP
 		Public bool   `json:"public"`
 	}{Name: name, Public: public}
 	var playlist spotifyPlaylist
-	if err := s.client.Do(ctx, owner, http.MethodPost, "/me/playlists", body, &playlist, writeOptions()); err != nil {
-		return nil, providerError(createPlaylist, err, 0)
+	dispatched, err := s.client.DoWithDispatch(ctx, owner, http.MethodPost, "/me/playlists", body, &playlist, writeOptions())
+	if err != nil {
+		return nil, providerError(ctx, createPlaylist, err, dispatched, 0)
 	}
 	if !spotifyID.MatchString(playlist.ID) {
-		return nil, providerError(createPlaylist, errInvalidPlaylistResponse, 0)
+		return nil, providerError(ctx, createPlaylist, errInvalidPlaylistResponse, true, 0)
 	}
 	return &yourspotifyv1.CreatePlaylistResponse{Playlist: playlist.message()}, nil
 }
@@ -142,18 +145,24 @@ func (s *Service) AddTracksToPlaylist(ctx context.Context, req *yourspotifyv1.Ad
 		return nil, err
 	}
 	path := "/playlists/" + id + "/items"
+	opts := writeOptions()
 	confirmed := 0
 	for batch := range slices.Chunk(body.URIs, playlistBatchSize) {
-		if err := s.client.Do(ctx, owner, http.MethodPost, path, uriList{URIs: batch}, nil, writeOptions()); err != nil {
-			return nil, providerError(appendTracks, err, confirmed)
+		dispatched, err := s.client.DoWithDispatch(ctx, owner, http.MethodPost, path, uriList{URIs: batch}, nil, opts)
+		if err != nil {
+			return nil, providerError(ctx, appendTracks, err, dispatched, confirmed)
 		}
 		confirmed += len(batch)
+		// Follow-up batches join the back of the normal queue.
+		opts.Priority = spotify.PriorityNormal
 	}
 	return &yourspotifyv1.AddTracksToPlaylistResponse{AddedCount: uint32(confirmed)}, nil
 }
 
 func writeOptions() spotify.RequestOptions {
-	return spotify.RequestOptions{Source: spotify.SourceOther, Priority: spotify.PriorityHigh, NoRetry429: true}
+	return spotify.RequestOptions{
+		Source: spotify.SourceOther, Priority: spotify.PriorityHigh, NoRetry429: true, RedactRateLimitDetails: true,
+	}
 }
 
 type uriList struct {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -13,17 +14,26 @@ import (
 	"github.com/Kirari04/your_spotify/internal/spotify"
 )
 
-type operation int
+type operation string
 
 const (
-	playTracks operation = iota
-	listPlaylists
-	createPlaylist
-	appendTracks
+	playTracks     operation = "play tracks"
+	listPlaylists  operation = "list playlists"
+	createPlaylist operation = "create playlist"
+	appendTracks   operation = "append tracks"
 )
 
-func providerError(action operation, err error, confirmed int) *connect.Error {
-	code, message, uncertain := failure(action, err)
+func providerError(ctx context.Context, action operation, err error, dispatched bool, confirmed int) *connect.Error {
+	code, message, uncertain := failure(action, err, dispatched)
+	if code == connect.CodeUnavailable {
+		status := 0
+		if upstream, ok := errors.AsType[*spotify.HTTPError](err); ok {
+			status = upstream.StatusCode
+		}
+		// Causes and provider responses may include credentials or user data.
+		slog.WarnContext(ctx, "Spotify operation failed",
+			"operation", action, "dispatched", dispatched, "status", status, "error_type", fmt.Sprintf("%T", err))
+	}
 	switch action {
 	case createPlaylist:
 		if uncertain {
@@ -46,20 +56,23 @@ func providerError(action operation, err error, confirmed int) *connect.Error {
 	return connect.NewError(code, message)
 }
 
-// failure uses the provider status only. Provider bodies and transport errors
-// can contain sensitive data and never become RPC messages.
-func failure(action operation, err error) (code connect.Code, message string, uncertain bool) {
+// failure uses the dispatch state and provider status to select a fixed RPC message.
+func failure(action operation, err error, dispatched bool) (code connect.Code, message string, uncertain bool) {
 	limited, rateLimited := errors.AsType[*spotify.RateLimitedError](err)
 	upstream, hasStatus := errors.AsType[*spotify.HTTPError](err)
 	switch {
 	case rateLimited:
 		return connect.CodeResourceExhausted, "Spotify is rate limiting requests. Try again after " + limited.Until.UTC().Format(time.RFC3339) + ".", false
-	case errors.Is(err, spotify.ErrReauthRequired) || hasStatus && upstream.StatusCode == http.StatusUnauthorized:
+	case errors.Is(err, spotify.ErrReauthRequired) || dispatched && hasStatus && upstream.StatusCode == http.StatusUnauthorized:
 		return connect.CodeUnauthenticated, "Reconnect your Spotify account to continue.", false
 	case errors.Is(err, context.Canceled):
-		return connect.CodeCanceled, "The Spotify request was canceled.", true
+		return connect.CodeCanceled, "The Spotify request was canceled.", dispatched
 	case errors.Is(err, context.DeadlineExceeded):
-		return connect.CodeDeadlineExceeded, "The Spotify request timed out.", true
+		return connect.CodeDeadlineExceeded, "The Spotify request timed out.", dispatched
+	case !dispatched && hasStatus:
+		return connect.CodeUnavailable, "Spotify could not refresh your session. Try again, or contact the instance administrator if this continues.", false
+	case !dispatched:
+		return connect.CodeUnavailable, "The Spotify request could not be sent. Try again.", false
 	case hasStatus:
 		switch upstream.StatusCode {
 		case http.StatusForbidden:
@@ -69,7 +82,7 @@ func failure(action operation, err error) (code connect.Code, message string, un
 			case appendTracks:
 				return connect.CodePermissionDenied, "Spotify denied playlist access. Choose a playlist you can edit, or reconnect Spotify to grant playlist access.", false
 			case listPlaylists, createPlaylist:
-				return connect.CodePermissionDenied, "Spotify denied playlist access. Reconnect Spotify to grant playlist permissions and check that this account can use the Spotify app.", false
+				return connect.CodePermissionDenied, "Spotify denied playlist access. Sign out and sign back in to grant Spotify playlist permissions, and check that this account can use the Spotify app.", false
 			}
 		case http.StatusNotFound:
 			if action == playTracks {
