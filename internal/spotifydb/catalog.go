@@ -10,6 +10,46 @@ import (
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
 )
 
+func (s *Store) MissingCatalog(ctx context.Context, candidates spotify.CatalogIDs) (spotify.CatalogIDs, error) {
+	queries := s.db.Read()
+	var missing spotify.CatalogIDs
+	for _, id := range candidates.Tracks {
+		_, err := queries.GetTrackBySpotifyID(ctx, id)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			missing.Tracks = append(missing.Tracks, id)
+		case err != nil:
+			return spotify.CatalogIDs{}, err
+		}
+	}
+	for _, id := range candidates.Artists {
+		_, err := queries.GetArtistBySpotifyID(ctx, id)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			missing.Artists = append(missing.Artists, id)
+		case err != nil:
+			return spotify.CatalogIDs{}, err
+		}
+	}
+	return missing, nil
+}
+
+func (i ingestionTx) UpsertArtist(ctx context.Context, artist spotify.Artist) error {
+	metadata, err := json.Marshal(struct {
+		Images     []spotify.Image          `json:"images,omitempty"`
+		Genres     []string                 `json:"genres,omitempty"`
+		Popularity *int                     `json:"popularity,omitempty"`
+		Followers  *spotify.ArtistFollowers `json:"followers,omitempty"`
+	}{artist.Images, artist.Genres, artist.Popularity, artist.Followers})
+	if err != nil {
+		return err
+	}
+	_, err = i.tx.UpsertArtist(ctx, storedb.UpsertArtistParams{
+		SpotifyID: artist.ID, Name: artist.Name, MetadataJSON: string(metadata),
+	})
+	return err
+}
+
 func (i ingestionTx) UpsertTrack(ctx context.Context, track spotify.Track) (string, error) {
 	albumID, err := i.upsertAlbum(ctx, track.Album)
 	if err != nil {

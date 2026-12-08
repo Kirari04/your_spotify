@@ -347,3 +347,45 @@ func TestIngestionPreservesPlaybackProvenanceAndVisibility(t *testing.T) {
 		t.Fatalf("listens after rollback = %+v", counts)
 	}
 }
+
+func TestMissingCatalogAndEnrichedArtist(t *testing.T) {
+	db, store, _ := testStore(t)
+	ctx := t.Context()
+	candidates := spotify.CatalogIDs{
+		Tracks: []string{"track-present", "track-missing"}, Artists: []string{"artist-missing", "artist-present"},
+	}
+	missing, err := store.MissingCatalog(ctx, candidates)
+	check(t, err)
+	if !reflect.DeepEqual(missing, candidates) {
+		t.Fatalf("empty database missing catalog = %+v, want %+v", missing, candidates)
+	}
+
+	credit := spotify.ArtistCredit{ID: "artist-present", Name: "Simplified artist"}
+	enriched := spotify.Artist{
+		ArtistCredit: spotify.ArtistCredit{ID: credit.ID, Name: "Enriched artist"},
+		Images:       []spotify.Image{{URL: "https://example.test/artist", Width: 100, Height: 100}},
+		Genres:       []string{"classical", "piano"},
+		Popularity:   new(0),
+		Followers:    &spotify.ArtistFollowers{Total: 7},
+	}
+	track := spotify.Track{ID: "track-present", Album: spotify.Album{ID: "album"}, Artists: []spotify.ArtistCredit{credit}}
+	check(t, store.WithIngestion(ctx, func(tx spotify.IngestionTx) error {
+		if err := tx.UpsertArtist(ctx, enriched); err != nil {
+			return err
+		}
+		_, err := tx.UpsertTrack(ctx, track)
+		return err
+	}))
+	missing, err = store.MissingCatalog(ctx, candidates)
+	check(t, err)
+	want := spotify.CatalogIDs{Tracks: []string{"track-missing"}, Artists: []string{"artist-missing"}}
+	if !reflect.DeepEqual(missing, want) {
+		t.Fatalf("missing catalog = %+v, want %+v", missing, want)
+	}
+	row, err := db.Read().GetArtistBySpotifyID(ctx, credit.ID)
+	check(t, err)
+	const metadata = `{"images":[{"url":"https://example.test/artist","width":100,"height":100}],"genres":["classical","piano"],"popularity":0,"followers":{"total":7}}`
+	if row.Name != enriched.Name || row.MetadataJSON != metadata {
+		t.Fatalf("simplified track credits changed enriched artist = %+v", row)
+	}
+}
