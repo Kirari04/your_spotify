@@ -1,15 +1,13 @@
 # The build runs natively on the machine building the image, its output is
 # plain JavaScript that works on every platform
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.3-alpine AS bun
+
 FROM --platform=$BUILDPLATFORM node:24-alpine AS builder
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 
 WORKDIR /app
 
-COPY package.json package.json
-# The pnpm version comes from packageManager in package.json
-RUN npm install -g --ignore-scripts pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")
-
-COPY pnpm-lock.yaml pnpm-lock.yaml
-COPY pnpm-workspace.yaml pnpm-workspace.yaml
+COPY package.json bun.lock ./
 
 COPY apps/dev/package.json apps/dev/package.json
 COPY apps/dev/tsconfig.json apps/dev/tsconfig.json
@@ -18,7 +16,7 @@ COPY apps/client/package.json apps/client/package.json
 COPY apps/client/tsconfig.json apps/client/tsconfig.json
 COPY apps/client/rsbuild.config.ts apps/client/rsbuild.config.ts
 
-RUN CI=true pnpm install --frozen-lockfile
+RUN bun install --filter @your_spotify/client --frozen-lockfile
 
 COPY apps/client/public apps/client/public
 COPY apps/client/src apps/client/src
@@ -26,8 +24,8 @@ COPY apps/client/scripts apps/client/scripts
 
 WORKDIR /app/apps/client
 
-RUN pnpm typecheck
-RUN pnpm build
+RUN bun run typecheck
+RUN bun run build
 
 FROM nginx:1.30-alpine
 

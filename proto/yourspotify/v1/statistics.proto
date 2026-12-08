@@ -1,0 +1,237 @@
+syntax = "proto3";
+
+package yourspotify.v1;
+
+import "google/protobuf/timestamp.proto";
+import "yourspotify/v1/app.proto";
+
+option go_package = "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1";
+
+service StatisticsService {
+  rpc GetShareInfo(GetShareInfoRequest) returns (GetShareInfoResponse);
+  rpc GetOverview(GetOverviewRequest) returns (GetOverviewResponse);
+  rpc GetTop(GetTopRequest) returns (GetTopResponse);
+  rpc GetItem(GetItemRequest) returns (GetItemResponse);
+  rpc GetItemListeningPattern(GetItemListeningPatternRequest) returns (GetItemListeningPatternResponse);
+  rpc ListItemHistory(ListItemHistoryRequest) returns (ListItemHistoryResponse);
+  rpc GetAlbumTracklist(GetAlbumTracklistRequest) returns (GetAlbumTracklistResponse);
+  rpc ListCollaborators(ListCollaboratorsRequest) returns (ListCollaboratorsResponse);
+  rpc GetCollaborativeTop(GetCollaborativeTopRequest) returns (GetCollaborativeTopResponse);
+}
+
+message GetShareInfoRequest {}
+
+message GetShareInfoResponse {
+  string timezone = 1;
+  string date_format = 2;
+  optional uint32 week_starts_on = 3;
+}
+
+message ListeningPeriod {
+  // Both bounds are exclusive and optional.
+  google.protobuf.Timestamp start = 1;
+  google.protobuf.Timestamp end = 2;
+}
+
+message ListeningTotal {
+  uint64 listens = 1;
+  uint64 duration_ms = 2;
+}
+
+message ListeningDay {
+  // Local calendar date formatted as YYYY-MM-DD.
+  string date = 1;
+  ListeningTotal total = 2;
+}
+
+message ListeningHour {
+  // ISO weekday from Monday (1) through Sunday (7).
+  uint32 weekday = 1;
+  uint32 hour = 2;
+  ListeningTotal total = 3;
+}
+
+message ListeningSession {
+  google.protobuf.Timestamp start = 1;
+  google.protobuf.Timestamp end = 2;
+  ListeningTotal total = 3;
+}
+
+enum CatalogKind {
+  CATALOG_KIND_UNSPECIFIED = 0;
+  CATALOG_KIND_TRACK = 1;
+  CATALOG_KIND_ALBUM = 2;
+  CATALOG_KIND_ARTIST = 3;
+}
+
+enum RankingMetric {
+  RANKING_METRIC_UNSPECIFIED = 0;
+  RANKING_METRIC_LISTENS = 1;
+  RANKING_METRIC_DURATION = 2;
+}
+
+message RankedItem {
+  string id = 1;
+  string name = 2;
+  string subtitle = 3;
+  string image_url = 4;
+  ListeningTotal total = 5;
+  double score = 6;
+}
+
+message GetOverviewRequest {
+  ListeningPeriod period = 1;
+}
+
+message GetOverviewResponse {
+  ListeningTotal total = 1;
+  uint64 distinct_tracks = 2;
+  uint64 distinct_albums = 3;
+  uint64 distinct_artists = 4;
+  repeated ListeningDay days = 5;
+  repeated ListeningHour heatmap = 6;
+  repeated ListeningSession sessions = 7;
+  uint32 current_streak = 8;
+  uint32 longest_streak = 9;
+  string timezone = 10;
+}
+
+message GetTopRequest {
+  ListeningPeriod period = 1;
+  CatalogKind kind = 2;
+  RankingMetric metric = 3;
+  uint32 limit = 4;
+  uint32 offset = 5;
+}
+
+message GetTopResponse {
+  repeated RankedItem items = 1;
+  // Use with the same period, kind, and metric. Absent at the end of the chart.
+  optional uint32 next_offset = 2;
+}
+
+message GetItemRequest {
+  ListeningPeriod period = 1;
+  CatalogKind kind = 2;
+  string id = 3;
+}
+
+message GetItemResponse {
+  RankedItem item = 1;
+  google.protobuf.Timestamp first_played_at = 2;
+  google.protobuf.Timestamp last_played_at = 3;
+  repeated ListeningDay days = 4;
+  repeated RankedItem related_tracks = 5;
+  repeated RankedItem related_albums = 6;
+  repeated AlbumElsewhere elsewhere = 7;
+  ItemRank rank = 8;
+  repeated ArtistCredit artists = 9;
+  RankedItem album = 10;
+  uint64 track_duration_ms = 11;
+  uint64 distinct_tracks = 12;
+  uint64 primary_plays = 13;
+  uint64 featured_plays = 14;
+  repeated HistoryListen recent_plays = 15;
+  repeated string genres = 16;
+}
+
+message GetItemListeningPatternRequest {
+  ListeningPeriod period = 1;
+  CatalogKind kind = 2;
+  string id = 3;
+}
+
+message ListeningPattern {
+  // Seven entries, Monday through Sunday, in the owner's time zone.
+  repeated ListeningTotal weekdays = 1;
+  // Twenty-four entries, midnight through 23:00, in the owner's time zone.
+  repeated ListeningTotal hours = 2;
+}
+
+message GetItemListeningPatternResponse {
+  // Both patterns are absent when the item has no plays in the period.
+  ListeningPattern item = 1;
+  // All non-removed listening between the item's first and last plays in the period.
+  ListeningPattern overall = 2;
+}
+
+message AlbumElsewhere {
+  RankedItem track = 1;
+  RankedItem album = 2;
+  bool only_elsewhere = 3;
+}
+
+message ItemRankEntry {
+  string id = 1;
+  string name = 2;
+  uint64 position = 3;
+  uint64 listens = 4;
+}
+
+message ItemRank {
+  uint64 position = 1;
+  uint64 population = 2;
+  repeated ItemRankEntry neighbors = 3;
+}
+
+message ItemHistoryCursor {
+  google.protobuf.Timestamp played_at = 1;
+  int64 listen_id = 2;
+}
+
+message ListItemHistoryRequest {
+  ListeningPeriod period = 1;
+  CatalogKind kind = 2;
+  string id = 3;
+  // Use with the same item and period.
+  ItemHistoryCursor before = 4;
+}
+
+message ListItemHistoryResponse {
+  repeated HistoryListen listens = 1;
+  ItemHistoryCursor next = 2;
+}
+
+message GetAlbumTracklistRequest {
+  string album_id = 1;
+}
+
+message AlbumTracklistEntry {
+  string id = 1;
+  string name = 2;
+  uint32 disc = 3;
+  uint32 number = 4;
+  uint64 duration_ms = 5;
+  // Canonical song ID when this recording has local catalog data.
+  string recording_id = 6;
+  repeated ArtistCredit artists = 7;
+}
+
+message GetAlbumTracklistResponse {
+  repeated AlbumTracklistEntry tracks = 1;
+  // When false, only versions already in the local catalog could be shown.
+  bool complete = 2;
+}
+
+message ListCollaboratorsRequest {}
+
+message Collaborator {
+  string id = 1;
+  string display_name = 2;
+}
+
+message ListCollaboratorsResponse {
+  repeated Collaborator collaborators = 1;
+}
+
+message GetCollaborativeTopRequest {
+  ListeningPeriod period = 1;
+  CatalogKind kind = 2;
+  repeated string user_ids = 3;
+  bool use_minimum = 4;
+  uint32 limit = 5;
+}
+
+message GetCollaborativeTopResponse {
+  repeated RankedItem items = 1;
+}

@@ -1,0 +1,135 @@
+syntax = "proto3";
+
+package yourspotify.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1";
+
+service MaintenanceService {
+  rpc GetISRCStatus(GetISRCStatusRequest) returns (GetISRCStatusResponse);
+  rpc StartISRCLookup(StartISRCLookupRequest) returns (StartISRCLookupResponse);
+  rpc PauseISRCLookup(PauseISRCLookupRequest) returns (PauseISRCLookupResponse);
+  rpc PreviewISRCMerge(PreviewISRCMergeRequest) returns (PreviewISRCMergeResponse);
+  rpc ApplyISRCMerge(ApplyISRCMergeRequest) returns (ApplyISRCMergeResponse);
+  rpc GetSpotifyUsage(GetSpotifyUsageRequest) returns (GetSpotifyUsageResponse);
+}
+
+message GetISRCStatusRequest {}
+
+message GetISRCStatusResponse {
+  bool lookup_available = 1;
+  string lookup_state = 2;
+  google.protobuf.Timestamp retry_at = 3;
+  uint64 slowdown_ms = 4;
+  uint64 checked = 5;
+  uint64 found = 6;
+  uint64 missing = 7;
+  uint64 remaining = 8;
+  bool applying = 9;
+  uint64 tracks_merged = 10;
+  uint64 listens_repointed = 11;
+  uint64 isrcs_stored = 12;
+  google.protobuf.Timestamp apply_completed_at = 13;
+}
+
+message StartISRCLookupRequest {}
+message StartISRCLookupResponse {}
+
+message PauseISRCLookupRequest {}
+message PauseISRCLookupResponse {}
+
+message PreviewISRCMergeRequest {
+  string after_isrc = 1;
+  uint32 limit = 2;
+}
+
+message PreviewISRCMergeResponse {
+  repeated ISRCMergeGroup groups = 1;
+  uint64 tracks_to_merge = 2;
+  uint64 listens_to_repoint = 3;
+  uint64 isrcs_to_store = 4;
+  string next_isrc = 5;
+}
+
+message ISRCMergeGroup {
+  string isrc = 1;
+  ISRCTrackSummary primary = 2;
+  repeated ISRCTrackSummary secondaries = 3;
+  uint64 secondary_count = 4;
+  uint64 listens_to_repoint = 5;
+}
+
+message ISRCTrackSummary {
+  string id = 1;
+  string name = 2;
+  string artist = 3;
+  string album = 4;
+  string cover_url = 5;
+  uint64 plays = 6;
+}
+
+message ApplyISRCMergeRequest {
+  // Confirms an instance-wide merge using ISRCs known when the job runs.
+  bool confirmed = 1;
+}
+message ApplyISRCMergeResponse {}
+
+message GetSpotifyUsageRequest {}
+
+message GetSpotifyUsageResponse {
+  SpotifyUsageWindow last_full_hour = 1;
+  SpotifyUsageWindow last_day = 2;
+  SpotifyUsageWindow last_week = 3;
+  repeated SpotifyUsageBucket hourly = 4;
+  repeated SpotifyUsageBucket daily = 5;
+  repeated SpotifyUsageBucket weekly = 6;
+  repeated SpotifySourceUsage sources = 7;
+  SpotifyUsageBudget budget = 8;
+  SpotifyUsageBlock block = 9;
+  repeated SpotifyRateLimit limits = 10;
+  uint64 errors_last_day = 11;
+}
+
+message SpotifyUsageWindow {
+  uint64 requests = 1;
+  uint64 previous_requests = 2;
+  uint64 rate_limited = 3;
+}
+
+message SpotifyUsageBucket {
+  google.protobuf.Timestamp start = 1;
+  uint64 requests = 2;
+  uint64 rate_limited = 3;
+}
+
+message SpotifySourceUsage {
+  string source = 1;
+  uint64 requests = 2;
+}
+
+message SpotifyUsageBudget {
+  uint64 daily_limit = 1;
+  uint64 used = 2;
+  uint64 background = 3;
+  google.protobuf.Timestamp resumes_at = 4;
+}
+
+message SpotifyUsageBlock {
+  string kind = 1;
+  google.protobuf.Timestamp until = 2;
+}
+
+message SpotifyRateLimit {
+  string id = 1;
+  google.protobuf.Timestamp started_at = 2;
+  google.protobuf.Timestamp last_at = 3;
+  string kind = 4;
+  string source = 5;
+  string endpoint = 6;
+  uint64 count = 7;
+  uint64 gave_up = 8;
+  google.protobuf.Timestamp until = 9;
+  string retry_after = 10;
+  string body = 11;
+}

@@ -2,28 +2,30 @@
 
 Guidance for coding agents (and humans) working in this repository. The workflow for branches, commits and pull requests is in [CONTRIBUTING.md](CONTRIBUTING.md). Branch names start with `feature/`, `fix/`, `refactor/`, `docs/` or `chore/`. Pull request descriptions use the headings of `.github/pull_request_template.md`; `gh pr create --body` or `--body-file` replaces the template, so write them out.
 
-YourSpotify is a self-hosted Spotify stats dashboard: an Express server polls each user's recently played tracks into MongoDB, and a React client shows the stats. This fork builds on TheTastyHanuta/your_spotify and uses `main` as its default branch.
+YourSpotify is a self-hosted Spotify stats dashboard. Echo serves Vue/Vite assets and ConnectRPC from one Go process, which also runs the Spotify collector, import scheduler, and enrichment workers. SQLite stores listen history and worker state on a local volume. This fork builds on TheTastyHanuta/your_spotify and uses `main` as its default branch.
 
-Keep this file about current behaviour, not history.
+Keep this file about current behavior. The Express and React packages below provide reference behavior for parity fixtures and Mongo migration.
 
 ## Commands
 
-pnpm workspace: `apps/server`, `apps/client`, and `apps/dev` (only the shared oxlint/oxfmt config). Shared dev-dependency versions live under `catalog:` in `pnpm-workspace.yaml`; the pnpm version is pinned by `packageManager` in the root `package.json`. CI uses Node 24.
+- `go test -race -short ./...` and `go vet ./...` verify Go.
+- `go generate ./internal/storage` regenerates sqlc bindings. The SQL source and Goose migrations are in `internal/storage`.
+- `bun install --frozen-lockfile` installs the workspace from `bun.lock`. Bun is pinned in `package.json` and the tools run on the Node.js version in `.node-version`.
+- `bun x @bufbuild/buf@1.76.0 lint` and `bun x @bufbuild/buf@1.76.0 generate` verify and regenerate RPC contracts from `proto`.
+- `bun run --cwd apps/web lint`, `typecheck`, `test`, `build`, and `test:e2e` verify the Vue app. `PLAYWRIGHT_PORT` allows parallel fixture runs on separate ports.
+- `./dev.sh` builds and serves locally. `./prod.sh` builds and runs the one-container deployment. See [CONTRIBUTING.md](CONTRIBUTING.md) and [the deployment guide](docs/go-rewrite.md).
 
-Run in `apps/server` or `apps/client`:
+## Go application
 
-- `pnpm lint` / `pnpm lint:fix`: oxlint + oxfmt
-- `pnpm typecheck`
-- `pnpm test`: Vitest, once (`pnpm vitest` to watch; `pnpm test` in the root runs both apps). `pnpm coverage` writes `coverage/` (not committed).
-- `pnpm build`: rsbuild production build
-- `pnpm dev` (server) / `pnpm start` (client): dev server
-- `pnpm migrate` (server, after a build): runs pending migrations
+- `cmd/yourspotify` provides Cobra commands for serving, migrating a frozen MongoDB copy, and creating a SQLite backup. The app holds one local application lock and applies Goose migrations before starting workers.
+- Keep writes on the serialized SQLite writer in `storage.Store.Write`. Commit import checkpoints with their data. Keep external requests out of write transactions. Use a single read snapshot for multi-query statistics and set a request deadline.
+- Overall history and statistics omit removed, artist-blacklisted and legacy-hidden plays. Item details omit removed plays and retain recorded album, artist and duration facts. Duplicate detection considers every stored listen.
+- Send outbound Spotify requests through the shared queue with a request source. Honor persisted blocks, budget limits, and credential revisions. Keep OAuth refresh and worker cleanup ordered during shutdown.
+- User identity comes from the signed-in session. Shared statistics use an explicit read-only share token. Route all Connect calls through the same-origin `/api` handler.
 
-`.github/workflows/ci.yml` runs lint, tests, a dependency audit, and production image builds with typechecks and a smoke test. Pushes to `main` also publish images and create a GitHub release for each new version.
+## Vue application
 
-Full stack: `./dev.sh` starts the dev compose (mongo 27017, server 8080, client 3000) with your local `docker-compose-personal.yml` on top (see CONTRIBUTING.md); `./prod.sh` does the same with the production compose.
-
-Production images: the server is plain Alpine with only the `node` binary (no npm/pnpm at runtime), running as `node`; the client is nginx (`apps/client/scripts/run/nginx.conf`, edited at start by `variables.sh`), running as `nginx`.
+Routes and main UI live in `apps/web/src`. Use the generated Connect clients, stable viewer-scoped query keys, Reka UI controls, and shared layout tokens. Invalidate related history and stats when listening data changes. Use fake RPC replies for Playwright and cover keyboard and touch interactions in both themes.
 
 ## Tests
 
@@ -33,7 +35,7 @@ Production images: the server is plain Alpine with only the `node` binary (no np
 - Both Vitest configs undo `vi.stubGlobal` and `vi.spyOn` before each test, so an `afterAll` still sees the last test's stubs. Reset module-level state (such as `apiCache`'s `cache`) in a `beforeEach`.
 - For timing and HTTP, copy `tools/apis/queueHttpClient.test.ts`: stubbed `fetch` returning real `Response`s, and fake only `setTimeout`/`Date` (faking `setImmediate` stalls `Response` bodies).
 
-## Server (`apps/server`, Express 5 + Mongoose)
+## Legacy server (`apps/server`, Express 5 + Mongoose)
 
 - `bin/www.ts` starts the HTTP server and the background loops: the poller (`spotify/looper.ts`, off with `DISABLE_POLLING=true`), the ISRC merge (`tools/isrcMerge/loop.ts`) and MusicBrainz genres (`tools/genres.ts`). It also restores a stored Spotify ban and resumes imports.
 - **Data model** (`database/schemas/`): `Infos` holds one document per listen with Spotify string IDs (`id`, `albumId`, `primaryArtistId`, `artistIds`). Tracks, albums and artists are keyed by Spotify ID and joined through Mongoose virtuals, not ObjectId refs. Duplicate recordings are merged by ISRC: a duplicate keeps `mergedInto` pointing to the canonical track, and ingestion resolves to it (`tools/canonicalTracks.ts`). ISRCs are compared as plain strings, so every ISRC read from Spotify goes through `isrcOf` (`tools/isrc.ts`), which stores it uppercase without hyphens.
@@ -44,7 +46,7 @@ Production images: the server is plain Alpine with only the `node` binary (no np
 - **Spotify request budget**: every request is counted per source (`requestSource` AsyncLocalStorage, `database/queries/spotifyUsage.ts`), so run new Spotify calls under a source. Imports and ISRC lookups stop at the admin's daily budget (`BudgetExceededError` from `checkToken` in `spotifyApi.ts`). Imports pause on `RateLimitedError` and resume themselves (`tools/importers/importer.ts`).
 - **Migrations**: timestamp-prefixed files in `src/migrations/`, run with `--migrate` at container start. Each new migration must be imported and added to the map in `src/migrations.ts` (which also holds the Mongo-backed store), or it never runs.
 
-## Client (`apps/client`, React 19 + rsbuild + MUI + Redux Toolkit)
+## Legacy client (`apps/client`, React 19 + rsbuild + MUI + Redux Toolkit)
 
 - Pages in `src/scenes/` (routed in `App.tsx`), shared UI in `src/components/`, Redux in `services/redux/modules/`.
 - All server calls go through `services/apis/api.ts`. The API URL comes from `window.API_ENDPOINT`, injected at runtime by `variables.js`, not from a build-time env variable.
@@ -53,7 +55,7 @@ Production images: the server is plain Alpine with only the `node` binary (no np
 
 ## Configuration
 
-Instance config is env variables, listed in the README's "Environment variables" table. Server variables are validated in `apps/server/src/tools/env.ts`; the web container reads `API_ENDPOINT` and `FRAME_ANCESTORS` in `apps/client/scripts/run/variables.sh`. A new variable goes in one of those and in the README table. Per-user settings and admin preferences are stored in MongoDB, not in env variables. Data is stored in UTC; `TIMEZONE` only affects read-side aggregation.
+Instance variables are listed in the [deployment guide](docs/go-rewrite.md). Persistent settings use SQLite. Playback timestamps are stored in UTC and converted using the effective user timezone on read.
 
 ## Docs
 

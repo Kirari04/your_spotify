@@ -1,0 +1,173 @@
+{
+  "sources": [
+    "apps/server/src/database/queries/sessions.test.ts",
+    "apps/server/src/database/queries/insights.test.ts",
+    "apps/server/src/database/queries/hooks.test.ts",
+    "apps/server/src/tools/date.test.ts",
+    "apps/client/src/services/taste.ts"
+  ],
+  "sessions": [
+    {
+      "name": "last track counts and equal length sessions keep chronological order",
+      "playsMinutes": [[0, 60], [100, 2], [102, 2], [200, 2], [202, 2], [300, 2], [302, 2], [400, 2], [402, 2], [500, 2], [502, 2]],
+      "gapMinutes": 10,
+      "limit": 5,
+      "expected": [[0, 60, 1], [100, 4, 2], [200, 4, 2], [300, 4, 2], [400, 4, 2]]
+    },
+    {
+      "name": "gap exactly at threshold",
+      "playsMinutes": [[0, 3], [13, 3]],
+      "gapMinutes": 10,
+      "limit": 5,
+      "expected": [[0, 16, 2]]
+    },
+    {
+      "name": "gap greater than threshold",
+      "playsMinutes": [[0, 3], [14, 3]],
+      "gapMinutes": 10,
+      "limit": 5,
+      "expected": [[0, 3, 1], [14, 3, 1]]
+    },
+    {"name": "empty", "playsMinutes": [], "gapMinutes": 10, "limit": 5, "expected": []}
+  ],
+  "localDays": [
+    {"zone": "Europe/Berlin", "at": "2024-03-09T23:30:00Z", "day": "2024-03-10"},
+    {"zone": "UTC", "at": "2024-03-09T23:30:00Z", "day": "2024-03-09"},
+    {"zone": "America/Los_Angeles", "at": "2024-01-01T05:00:00Z", "day": "2023-12-31"},
+    {"zone": "UTC", "at": "2024-02-05T12:00:00Z", "day": "2024-02-05"}
+  ],
+  "periodDays": [
+    {"zone": "Europe/Berlin", "start": "2023-12-31T23:00:00Z", "end": "2024-12-31T23:00:00Z", "expected": ["2024-01-01", "2024-12-31"]},
+    {"zone": "Europe/Berlin", "start": "2024-06-01T08:00:00Z", "end": "2024-06-03T15:00:00Z", "expected": ["2024-06-01", "2024-06-03"]}
+  ],
+  "streaks": [
+    {
+      "name": "empty",
+      "days": [],
+      "asOf": "2024-05-10",
+      "current": 0,
+      "longest": null
+    },
+    {
+      "name": "earliest longest on ties",
+      "days": ["2024-04-01", "2024-04-02", "2024-04-05", "2024-04-06", "2024-04-07", "2024-04-10", "2024-04-11", "2024-04-12"],
+      "asOf": "2024-05-10",
+      "current": 0,
+      "longest": {"start": "2024-04-05", "end": "2024-04-07", "days": 3}
+    },
+    {
+      "name": "runs cross month and DST",
+      "days": ["2024-03-30", "2024-03-31", "2024-04-01"],
+      "asOf": "2024-04-01",
+      "current": 3,
+      "longest": {"start": "2024-03-30", "end": "2024-04-01", "days": 3}
+    },
+    {
+      "name": "last day lies after as-of day",
+      "days": ["2024-03-30", "2024-03-31", "2024-04-01"],
+      "asOf": "2024-03-31",
+      "current": 0,
+      "longest": {"start": "2024-03-30", "end": "2024-04-01", "days": 3}
+    },
+    {
+      "name": "yesterday is current",
+      "days": ["2024-05-01", "2024-05-08", "2024-05-09"],
+      "asOf": "2024-05-10",
+      "current": 2,
+      "longest": {"start": "2024-05-08", "end": "2024-05-09", "days": 2}
+    },
+    {
+      "name": "two days ago is stale",
+      "days": ["2024-05-01", "2024-05-08", "2024-05-09"],
+      "asOf": "2024-05-11",
+      "current": 0,
+      "longest": {"start": "2024-05-08", "end": "2024-05-09", "days": 2}
+    }
+  ],
+  "weeks": [
+    {
+      "name": "Monday start across a month",
+      "weekStartsOn": 1,
+      "days": [
+        {"day": "2026-02-28", "artists": {"a": 1}},
+        {"day": "2026-03-01", "artists": {"a": 2, "b": 1}},
+        {"day": "2026-03-02", "artists": {"b": 4}},
+        {"day": "2026-03-08", "artists": {"c": 1}}
+      ],
+      "expected": [
+        {"day": "2026-02-23", "artists": {"a": 3, "b": 1}},
+        {"day": "2026-03-02", "artists": {"b": 4, "c": 1}}
+      ]
+    },
+    {
+      "name": "Sunday start across a month",
+      "weekStartsOn": 0,
+      "days": [
+        {"day": "2026-02-28", "artists": {"a": 1}},
+        {"day": "2026-03-01", "artists": {"a": 2, "b": 1}},
+        {"day": "2026-03-02", "artists": {"b": 4}},
+        {"day": "2026-03-08", "artists": {"c": 1}}
+      ],
+      "expected": [
+        {"day": "2026-02-22", "artists": {"a": 1}},
+        {"day": "2026-03-01", "artists": {"a": 2, "b": 5}},
+        {"day": "2026-03-08", "artists": {"c": 1}}
+      ]
+    },
+    {
+      "name": "Monday start across the year",
+      "weekStartsOn": 1,
+      "days": [
+        {"day": "2025-12-31", "artists": {"a": 1}},
+        {"day": "2026-01-02", "artists": {"a": 1}}
+      ],
+      "expected": [{"day": "2025-12-29", "artists": {"a": 2}}]
+    }
+  ],
+  "artistRanks": [
+    {
+      "name": "step order and missing primary artist",
+      "steps": [{"day": "2026-03-01", "artists": {"b": 5, "a": 5, "c": 9, "d": 1}}, {"day": "2026-03-02", "artists": {"": 7, "a": 2}}],
+      "limit": 3,
+      "expectedSteps": [
+        [{"id": "c", "plays": 9}, {"id": "a", "plays": 5}, {"id": "b", "plays": 5}],
+        [{"id": "a", "plays": 2}]
+      ],
+      "expectedPeriod": [{"id": "c", "plays": 9}, {"id": "a", "plays": 7}, {"id": "b", "plays": 5}]
+    },
+    {
+      "name": "period totals and missing primary artist on a tie",
+      "steps": [{"day": "2026-03-01", "artists": {"a": 5, "": 5}}, {"day": "2026-03-02", "artists": {"b": 3, "a": 1}}],
+      "limit": 10,
+      "expectedSteps": [
+        [{"id": "a", "plays": 5}],
+        [{"id": "b", "plays": 3}, {"id": "a", "plays": 1}]
+      ],
+      "expectedPeriod": [{"id": "a", "plays": 6}, {"id": "b", "plays": 3}]
+    },
+    {
+      "name": "mixed-case alphanumeric ties and empty artist ID",
+      "steps": [{"day": "2026-03-01", "artists": {"Z1": 4, "A1": 4, "a1": 4, "1": 4, "": 9}}],
+      "limit": 4,
+      "expectedSteps": [[{"id": "1", "plays": 4}, {"id": "a1", "plays": 4}, {"id": "A1", "plays": 4}, {"id": "Z1", "plays": 4}]],
+      "expectedPeriod": [{"id": "1", "plays": 4}, {"id": "a1", "plays": 4}, {"id": "A1", "plays": 4}, {"id": "Z1", "plays": 4}]
+    }
+  ],
+  "taste": [
+    {
+      "name": "earlier year at the exact half",
+      "years": [{"year": 2000, "plays": 5}, {"year": 2020, "plays": 5}],
+      "asOfYear": 2026,
+      "median": 2000,
+      "musicalAge": 43
+    },
+    {
+      "name": "odd total and minimum age",
+      "years": [{"year": 2000, "plays": 2}, {"year": 2020, "plays": 3}],
+      "asOfYear": 2018,
+      "median": 2020,
+      "musicalAge": 17
+    },
+    {"name": "no plays", "years": [], "asOfYear": 2026, "median": null, "musicalAge": null}
+  ]
+}

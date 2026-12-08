@@ -38,6 +38,7 @@
     "@vitest/coverage-v8": "catalog:",
     "@your_spotify/dev": "workspace:*",
     "concurrently": "^10.0.6",
+    "nodemon": "3.1.14",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "typescript": "catalog:",

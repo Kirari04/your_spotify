@@ -8,11 +8,12 @@ apps/*/build/
 # Local secrets and settings
 .env*
 docker-compose-personal.yml
+.local-data/
 
 # Local MongoDB data (dev compose, example compose) and dumps
 db_data*
 your_spotify_db
 *.gz
 
-# Test coverage reports (pnpm coverage)
+# Test coverage reports
 coverage/

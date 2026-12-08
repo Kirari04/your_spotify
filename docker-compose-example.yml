@@ -1,41 +1,21 @@
 services:
-  server:
-    image: ghcr.io/kirari04/your_spotify-server:latest
-    init: true
-    restart: always
+  app:
+    image: ghcr.io/kirari04/your_spotify:latest
+    restart: unless-stopped
+    stop_grace_period: 60s
     ports:
-      # Reachable from this machine only. For a reverse proxy in Docker or on
-      # another machine, see the README's reverse-proxy notes
       - "127.0.0.1:8080:8080"
-    depends_on:
-      - mongo
     volumes:
-      # Keeps uploaded history files, so a failed import can be retried after
-      # a restart. Use a named volume: the server does not run as root and
-      # could not write to a new folder on the host.
-      - imports:/tmp/imports
+      - yourspotify-data:/data
     environment:
-      # Loopback works on this machine or through an SSH tunnel. For an HTTPS
-      # reverse-proxy setup, replace all endpoints as described in the README.
-      API_ENDPOINT: http://127.0.0.1:8080 # The Spotify redirect URI is this address followed by /oauth/spotify/callback
-      CLIENT_ENDPOINT: http://127.0.0.1:3000
-      SPOTIFY_PUBLIC: __your_spotify_client_id__
-      SPOTIFY_SECRET: __your_spotify_secret__
-
-  mongo:
-    image: mongo:8
-    restart: always
-    volumes:
-      - ./your_spotify_db:/data/db
-
-  web:
-    image: ghcr.io/kirari04/your_spotify-client:latest
-    init: true
-    restart: always
-    ports:
-      - "127.0.0.1:3000:3000"
-    environment:
-      API_ENDPOINT: http://127.0.0.1:8080
+      PUBLIC_URL: ${PUBLIC_URL:-http://127.0.0.1:8080}
+      SPOTIFY_PUBLIC: ${SPOTIFY_PUBLIC:-}
+      SPOTIFY_SECRET: ${SPOTIFY_SECRET:-}
+      TIMEZONE: ${TIMEZONE:-Europe/Paris}
+      DISABLE_POLLING: ${DISABLE_POLLING:-false}
+      DISABLE_MUSICBRAINZ: ${DISABLE_MUSICBRAINZ:-false}
+      PROMETHEUS_USERNAME: ${PROMETHEUS_USERNAME:-}
+      PROMETHEUS_PASSWORD: ${PROMETHEUS_PASSWORD:-}
 
 volumes:
-  imports:
+  yourspotify-data:

@@ -1,0 +1,93 @@
+syntax = "proto3";
+
+package yourspotify.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1";
+
+service SessionService {
+  rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+}
+
+message GetSessionRequest {}
+
+message GetSessionResponse {
+  SessionUser user = 1;
+}
+
+message SessionUser {
+  string id = 1;
+  string display_name = 2;
+  bool admin = 3;
+  string timezone = 4;
+  bool spotify_reauth_required = 5;
+  string date_format = 6;
+  // Sunday is 0. Unset means Monday.
+  optional uint32 week_starts_on = 7;
+  google.protobuf.Timestamp spotify_blocked_until = 8;
+  // The last Spotify sign-in, independent of automatic access token refreshes.
+  google.protobuf.Timestamp spotify_authorized_at = 9;
+  bool spotify_oauth_available = 10;
+}
+
+message LogoutRequest {}
+message LogoutResponse {}
+
+service HistoryService {
+  rpc ListHistory(ListHistoryRequest) returns (ListHistoryResponse);
+  rpc RemoveListens(RemoveListensRequest) returns (RemoveListensResponse);
+  rpc RestoreListens(RestoreListensRequest) returns (RestoreListensResponse);
+}
+
+message ListHistoryRequest {
+  // Defaults to 50. The maximum is 100.
+  uint32 page_size = 1 [(buf.validate.field).uint32.lte = 100];
+  // Opaque token from the previous page. Keep the date and visibility filters.
+  string page_token = 2;
+  // Exclusive date bounds. Leave either unset to omit that bound.
+  google.protobuf.Timestamp start = 3;
+  google.protobuf.Timestamp end = 4;
+  // Show only user-removed plays. When false, exclude removed and artist-blacklisted plays.
+  bool removed_only = 5;
+}
+
+message ListHistoryResponse {
+  // Newest first, with descending listen ID breaking timestamp ties.
+  repeated HistoryListen listens = 1;
+  string next_page_token = 2;
+}
+
+message HistoryListen {
+  string id = 1;
+  string track_id = 2;
+  string track_name = 3;
+  string album_id = 4;
+  string album_name = 5;
+  string cover_url = 6;
+  repeated ArtistCredit artists = 7;
+  google.protobuf.Timestamp played_at = 8;
+  uint32 duration_ms = 9;
+  bool removed = 10;
+}
+
+message ArtistCredit {
+  string id = 1;
+  string name = 2;
+}
+
+message RemoveListensRequest {
+  // IDs belonging to another user are ignored.
+  repeated string listen_ids = 1 [(buf.validate.field).repeated = {min_items: 1, max_items: 200}];
+}
+
+message RemoveListensResponse {}
+
+message RestoreListensRequest {
+  // IDs belonging to another user are ignored.
+  repeated string listen_ids = 1 [(buf.validate.field).repeated = {min_items: 1, max_items: 200}];
+}
+
+message RestoreListensResponse {}
