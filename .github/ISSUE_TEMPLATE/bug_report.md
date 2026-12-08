@@ -17,7 +17,7 @@ A clear and concise description of what you expected to happen.
 
 **Additional context**
 
-Please paste the compose file you're using to host YourSpotify and their logs (you can skip mongo logs). If your issue have anything related to other tools, please paste their config too.
+Include your YourSpotify version, deployment configuration, and relevant application logs. For migration issues, include the source YourSpotify and MongoDB versions and the migration output.
 
 **Screenshots**
 

@@ -10,7 +10,7 @@ hero:
     alt: Listening overview showing play counts, trends, and top tracks
   actions:
     - theme: brand
-      text: Install YourSpotify
+      text: Install with Docker Compose
       link: /installation
     - theme: alt
       text: View screenshots

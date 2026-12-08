@@ -38,10 +38,10 @@ For remote access over SSH, forward your local port 8080 to port 8080 on the hos
 
 ## Build the container from source
 
-From the repository root, run the build with Docker Compose.
+From the repository root, build and start the container with Make.
 
-```bash [Docker Compose]
-docker compose -f docker-compose-prod.yml up -d --build
+```bash [Make]
+make up
 ```
 
 ## MongoDB migration rehearsal

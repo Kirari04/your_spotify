@@ -1,6 +1,6 @@
 services:
   app:
-    image: ghcr.io/kirari04/your_spotify:latest
+    image: ${YOURSPOTIFY_IMAGE:-ghcr.io/kirari04/your_spotify:latest}
     restart: unless-stopped
     stop_grace_period: 60s
     ports:

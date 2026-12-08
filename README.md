@@ -4,6 +4,6 @@
 
 YourSpotify is a self-hosted dashboard that records your Spotify listening history and turns it into stats, insights, and yearly recaps.
 
-**[Read the documentation](https://kirari04.github.io/your_spotify/)** for installation, screenshots, and migration from the original YourSpotify.
+**[Read the documentation](https://kirari04.github.io/your_spotify/)** for Docker Compose installation, screenshots, and migration from the original YourSpotify.
 
 [Contributing](CONTRIBUTING.md) · [GPL-3.0 license](LICENSE)

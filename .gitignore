@@ -1,6 +1,6 @@
 # Dependencies and build output
 node_modules/
-apps/*/build/
+/.air/
 
 # Logs
 *.log
@@ -10,7 +10,7 @@ apps/*/build/
 docker-compose-personal.yml
 .local-data/
 
-# Local MongoDB data (dev compose, example compose) and dumps
+# Local MongoDB migration data and dumps
 db_data*
 your_spotify_db
 *.gz

@@ -5,27 +5,10 @@
   "author": "Timothee <timothee.boussus@gmail.com>",
   "private": true,
   "scripts": {
-    "test": "bun run --filter './apps/*' test"
+    "dev:api": "exec \"$AIR\" -c .air.toml",
+    "dev:web": "exec bun run --cwd web dev --host 127.0.0.1 --port \"$DEV_PORT\" --strictPort",
+    "test": "bun run --cwd web test"
   },
   "packageManager": "bun@1.4.3",
-  "workspaces": {
-    "packages": [
-      "apps/client",
-      "apps/dev",
-      "apps/server",
-      "apps/web"
-    ],
-    "catalog": {
-      "@rsbuild/core": "2.0.15",
-      "typescript": "6.0.3",
-      "oxfmt": "0.74.0",
-      "oxlint": "1.70.0",
-      "vitest": "5.0.5",
-      "@vitest/coverage-v8": "5.0.5"
-    }
-  },
-  "trustedDependencies": ["core-js", "core-js-pure", "unrs-resolver"],
-  "overrides": {
-    "minimatch": "^11.0.10"
-  }
+  "workspaces": ["web"]
 }
