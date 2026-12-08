@@ -1,0 +1,120 @@
+syntax = "proto3";
+
+package yourspotify.v1;
+
+option go_package = "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1";
+
+service AccountService {
+  rpc GetPreferences(GetPreferencesRequest) returns (GetPreferencesResponse);
+  rpc UpdatePreferences(UpdatePreferencesRequest) returns (UpdatePreferencesResponse);
+  rpc ChangeDisplayName(ChangeDisplayNameRequest) returns (ChangeDisplayNameResponse);
+  rpc ManageShareLink(ManageShareLinkRequest) returns (ManageShareLinkResponse);
+  rpc GetAdminSettings(GetAdminSettingsRequest) returns (GetAdminSettingsResponse);
+  rpc UpdateAdminSettings(UpdateAdminSettingsRequest) returns (UpdateAdminSettingsResponse);
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
+  rpc SetUserAdmin(SetUserAdminRequest) returns (SetUserAdminResponse);
+  rpc DeleteUser(DeleteUserRequest) returns (DeleteUserResponse);
+}
+
+message Preferences {
+  string theme = 1;
+  string timezone = 2;
+  string date_format = 3;
+  uint32 week_starts_on = 4;
+  string metric = 5;
+  string stats_period = 6;
+  uint32 top_items = 7;
+  bool group_history = 8;
+}
+
+message GetPreferencesRequest {}
+
+message GetPreferencesResponse {
+  Preferences preferences = 1;
+  string display_name = 2;
+  string share_token = 3;
+}
+
+message UpdatePreferencesRequest {
+  optional string theme = 1;
+  optional string timezone = 2;
+  optional string date_format = 3;
+  optional uint32 week_starts_on = 4;
+  optional string metric = 5;
+  optional string stats_period = 6;
+  optional uint32 top_items = 7;
+  optional bool group_history = 8;
+}
+
+message UpdatePreferencesResponse {
+  Preferences preferences = 1;
+}
+
+message ChangeDisplayNameRequest {
+  string display_name = 1;
+}
+
+message ChangeDisplayNameResponse {
+  string display_name = 1;
+}
+
+message ManageShareLinkRequest {
+  enum Action {
+    ACTION_UNSPECIFIED = 0;
+    ACTION_ROTATE = 1;
+    ACTION_REVOKE = 2;
+  }
+  Action action = 1;
+}
+
+message ManageShareLinkResponse {
+  string share_token = 1;
+}
+
+message AdminSettings {
+  bool allow_registrations = 1;
+  bool allow_affinity = 2;
+  uint32 spotify_daily_budget = 3;
+}
+
+message GetAdminSettingsRequest {}
+
+message GetAdminSettingsResponse {
+  AdminSettings settings = 1;
+}
+
+message UpdateAdminSettingsRequest {
+  optional bool allow_registrations = 1;
+  optional bool allow_affinity = 2;
+  optional uint32 spotify_daily_budget = 3;
+}
+
+message UpdateAdminSettingsResponse {
+  AdminSettings settings = 1;
+}
+
+message ListUsersRequest {}
+
+message ListedUser {
+  string id = 1;
+  string display_name = 2;
+  bool admin = 3;
+  bool spotify_reauth_required = 4;
+}
+
+message ListUsersResponse {
+  repeated ListedUser users = 1;
+}
+
+message SetUserAdminRequest {
+  string id = 1;
+  bool admin = 2;
+}
+
+message SetUserAdminResponse {}
+
+message DeleteUserRequest {
+  string id = 1;
+}
+
+message DeleteUserResponse {}
