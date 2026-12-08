@@ -74,11 +74,31 @@
 }
 
 .insight-chart {
+  --plot-height: 128px;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 8px;
+  margin: 12px 0 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.insight-y-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  block-size: calc(var(--plot-height) + 1lh);
+  transform: translateY(-0.5lh);
+  text-align: end;
+}
+.insight-plot {
   min-inline-size: 0;
   display: flex;
   gap: clamp(1px, 0.6vw, 8px);
-  margin: 8px 0;
-  padding-block-end: 22px;
+  background:
+    linear-gradient(var(--line), var(--line)) top / 100% 1px no-repeat,
+    repeating-linear-gradient(to top, var(--line) 0 1px, transparent 1px 25%)
+      top / 100% var(--plot-height) no-repeat;
 }
 .insight-chart-column {
   flex: 1;
@@ -90,15 +110,7 @@
   align-items: end;
   justify-content: center;
   gap: 1px;
-  block-size: 128px;
-  border-block-end: 1px solid var(--line);
-  background: repeating-linear-gradient(
-    to top,
-    transparent 0,
-    transparent calc(25% - 1px),
-    var(--line) calc(25% - 1px),
-    var(--line) 25%
-  );
+  block-size: var(--plot-height);
 }
 .insight-bars > span {
   flex: 1;
@@ -106,17 +118,39 @@
   border-radius: 3px 3px 0 0;
   background: var(--series);
 }
-.insight-axis {
-  position: absolute;
-  inset-block-start: calc(100% + 6px);
-  inset-inline-start: 0;
-  white-space: nowrap;
-  font-size: 11px;
-  color: var(--muted);
+.insight-x-axis {
+  display: block;
+  margin-block-start: 4px;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
-.insight-chart-column:last-child:not(:first-child) .insight-axis {
-  inset-inline-start: auto;
-  inset-inline-end: 0;
+.insight-plot-dense {
+  padding-block-end: calc(1lh + 4px);
+}
+.insight-plot-dense .insight-x-axis {
+  position: absolute;
+  inset-block-start: var(--plot-height);
+  inset-inline: 0;
+  justify-self: center;
+  inline-size: max-content;
+  max-inline-size: 19cqi;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.insight-plot-dense .insight-chart-column:first-child .insight-x-axis {
+  justify-self: start;
+}
+.insight-plot-dense .insight-chart-column:last-child .insight-x-axis {
+  justify-self: end;
+}
+@container (max-width: 360px) {
+  .insight-plot-dense .insight-x-axis-extra {
+    display: none;
+  }
+  .insight-plot-dense .insight-x-axis {
+    max-inline-size: 28cqi;
+  }
 }
 .insight-data {
   color: var(--muted);
@@ -150,9 +184,6 @@
   .insight-columns > .stats-section + .stats-section {
     border-inline-start: 0;
     border-block-start: 1px solid var(--line);
-  }
-  .insight-axis {
-    font-size: 10px;
   }
 }
 

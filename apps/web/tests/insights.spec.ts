@@ -10,13 +10,13 @@ const artist = {
   total,
 };
 const track = {
-  id: "song-insight",
+  id: "s".repeat(22),
   name: "Fixture Song",
   subtitle: artist.name,
   imageUrl: artist.imageUrl,
   total,
 };
-const knownTrack = { ...track, id: "song-known", name: "Another Song" };
+const knownTrack = { ...track, id: "k".repeat(22), name: "Another Song" };
 const album = { ...track, id: "album-insight", name: "Fixture Album" };
 const day = { date: "2025-03-08", total };
 const firstPlayedAt = "2025-03-08T10:00:00Z";
@@ -122,6 +122,7 @@ const habits = {
 
 type Call = {
   method: string;
+  trackIds?: string[];
   year?: number;
   limit?: number;
   step?: string;
@@ -245,13 +246,25 @@ async function installFixtures(
             droppedTracks: [{ item: knownTrack, previousRank: 3 }],
             albums: [album],
             months: [{ date: `${year}-03-01`, total }],
-            discoveries,
+            discoveries: {
+              ...discoveries,
+              keptTracks: [
+                ...discoveries.keptTracks,
+                { item: knownTrack, firstPlayedAt },
+              ],
+            },
             trackPhases: [phase],
             taste,
             longestStreak: streak,
           },
         });
       }
+      case "CreatePlaylist":
+        return route.fulfill({
+          json: { playlist: { id: "p".repeat(22), name: "Recap discoveries" } },
+        });
+      case "AddTracksToPlaylist":
+        return route.fulfill({ json: { addedCount: call.trackIds?.length } });
       default:
         return route.fulfill({
           status: 404,
@@ -285,7 +298,7 @@ test("habits shows calendars, weekly comparison and session drill-downs", async 
   await page.getByLabel("Rank by catalog").selectOption("tracks");
   await expect(
     page.getByRole("link", { name: /Fixture Song/ }),
-  ).toHaveAttribute("href", /\/song\/song-insight\?period=year/);
+  ).toHaveAttribute("href", new RegExp(`/song/${track.id}\\?period=year`));
   expect(
     calls.some(({ method, limit }) => method === "GetHabits" && limit === 500),
   ).toBe(true);
@@ -323,6 +336,13 @@ test("taste shows linked metadata, accessible charts and retry", async ({
       .getByRole("link", { name: "Fixture Artist" }),
   ).toHaveAttribute("href", "/artist/artist-insight?period=all");
   const section = page.getByRole("region", { name: "Musical age over time" });
+  await expect(section.locator(".insight-y-axis span")).toHaveText([
+    "20",
+    "15",
+    "10",
+    "5",
+    "0",
+  ]);
   await section.getByText("Chart data", { exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(
@@ -331,7 +351,7 @@ test("taste shows linked metadata, accessible charts and retry", async ({
   await page.goto("/taste/release-years?period=all");
   await expect(
     page.getByRole("link", { name: "Fixture Song" }),
-  ).toHaveAttribute("href", "/song/song-insight?period=all");
+  ).toHaveAttribute("href", `/song/${track.id}?period=all`);
 });
 
 test("discoveries honors legacy list tabs and exposes phase data", async ({
@@ -358,16 +378,58 @@ test("discoveries honors legacy list tabs and exposes phase data", async ({
   await expect(
     page.getByText(/First heard Mar 8, 2025 with Fixture Song/).first(),
   ).toBeVisible();
+  const exploration = page.getByRole("region", { name: "Exploring over time" });
+  await expect(exploration.locator(".insight-y-axis span")).toHaveText([
+    "100%",
+    "75%",
+    "50%",
+    "25%",
+    "0%",
+  ]);
 });
 
-test("downloads the annual recap as a portrait PNG", async ({ page }) => {
+test("the Recap best discoveries song list creates a playlist in ranking order", async ({
+  page,
+}) => {
+  const calls = await installFixtures(page);
+  await page.goto("/recap/discoveries?year=2025&tab=songs");
+  await expect(page.getByRole("link", { name: /Fixture Song/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Another Song/ })).toBeVisible();
+  const playlist = page.getByRole("button", {
+    name: "Create playlist from best discoveries",
+  });
+  await playlist.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Create playlist" });
+  await expect(dialog.getByLabel("Number of top songs")).toHaveValue("2");
+  await dialog.getByLabel("Playlist name").fill("Recap discoveries");
+  await dialog
+    .getByRole("button", { name: "Create playlist and add tracks" })
+    .click();
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Added 2 tracks to Recap discoveries.",
+  );
+  expect(
+    calls.find(({ method }) => method === "AddTracksToPlaylist")?.trackIds,
+  ).toStrictEqual([track.id, knownTrack.id]);
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Best discoveries catalog").selectOption("artists");
+  await expect(playlist).toHaveCount(0);
+});
+
+test("downloads the annual recap as a portrait PNG from the letter", async ({
+  page,
+}) => {
   await installFixtures(page);
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "canShare", { value: () => false });
   });
   await page.goto("/recap?year=2025");
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Share recap image" }).click();
+  const letter = page.getByRole("region", { name: "Your Recap 2025" });
+  await expect(
+    letter.getByRole("button", { name: "Copy recap text" }),
+  ).toBeVisible();
+  await letter.getByRole("button", { name: "Share recap image" }).click();
   const result = await download;
   expect(result.suggestedFilename()).toBe("your-spotify-2025.png");
   const path = await result.path();
@@ -414,7 +476,7 @@ test("recap year selection, annual comparisons and rankings wrap on mobile", asy
   await page.getByText("Dropped out of the rankings").click();
   await expect(
     page.getByRole("link", { name: /Another Song/ }),
-  ).toHaveAttribute("href", /\/song\/song-known/);
+  ).toHaveAttribute("href", new RegExp(`/song/${knownTrack.id}`));
   await page.getByRole("link", { name: "Back to Recap 2025" }).click();
   await page.getByLabel("Recap year").selectOption("2023");
   await expect(

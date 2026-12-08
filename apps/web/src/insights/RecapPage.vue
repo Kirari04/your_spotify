@@ -20,9 +20,9 @@ import {
 } from "../statistics/model";
 import QueryState from "../statistics/QueryState.vue";
 import RankRows from "../statistics/RankRows.vue";
-import StatsSection from "../statistics/StatsSection.vue";
 import StatStrip from "../statistics/StatStrip.vue";
 import Timeline from "../statistics/Timeline.vue";
+import InsightSection from "./InsightSection.vue";
 import InsightSelect from "./InsightSelect.vue";
 import {
   bestDay,
@@ -350,6 +350,7 @@ const letter = computed(() => {
 });
 const copyStatus = ref("");
 const imageStatus = ref("");
+const imageLocation = ref<"hero" | "letter">("hero");
 const sharing = ref(false);
 let exportVersion = 0;
 onScopeDispose(() => exportVersion++);
@@ -368,10 +369,11 @@ async function copyLetter() {
     copyStatus.value = "Could not copy the recap.";
   }
 }
-async function shareImage() {
+async function shareImage(location: typeof imageLocation.value) {
   if (sharing.value || total.value === 0n) return;
   sharing.value = true;
   imageStatus.value = "";
+  imageLocation.value = location;
   const selected = year.value;
   const version = exportVersion;
   const minutes = (current.value?.total?.durationMs ?? 0n) / 60_000n;
@@ -468,7 +470,7 @@ async function shareImage() {
           type="button"
           class="button"
           :aria-disabled="sharing"
-          @click="shareImage">
+          @click="shareImage('hero')">
           {{ sharing ? "Creating image…" : "Share recap image" }}
         </button>
       </template>
@@ -485,7 +487,12 @@ async function shareImage() {
         <span v-else-if="data?.soFar">Year so far</span>
       </template>
     </PageHero>
-    <p v-if="imageStatus" class="stats-error" role="alert">{{ imageStatus }}</p>
+    <p
+      v-if="imageStatus && imageLocation === 'hero'"
+      class="stats-error"
+      role="alert">
+      {{ imageStatus }}
+    </p>
     <RouterLink
       v-if="list"
       class="insight-back"
@@ -517,7 +524,7 @@ async function shareImage() {
         <StatStrip :stats="statValues" :locale="locale" />
         <StatStrip :stats="answers" :locale="locale" class="recap-answers" />
         <div class="insight-columns recap-tops">
-          <StatsSection
+          <InsightSection
             v-for="(rows, index) in [tracks, artists, data?.albums ?? []]"
             :key="catalog[index].path"
             :title="`Top ${catalog[index].path}`"
@@ -534,9 +541,9 @@ async function shareImage() {
             <p v-else class="stats-message">
               No ranked {{ catalog[index].path }} this year.
             </p>
-          </StatsSection>
+          </InsightSection>
         </div>
-        <StatsSection
+        <InsightSection
           title="Hours per month"
           :link="busiest && dayTop(busiest.date)"
           link-label="Busiest day's top songs">
@@ -549,11 +556,11 @@ async function shareImage() {
             :locale="locale"
             :metric="RankingMetric.DURATION"
             bars />
-        </StatsSection>
+        </InsightSection>
       </template>
       <template v-if="!list || list === 'changes'">
         <div v-if="hasPrevious" :class="{ 'insight-columns': !list }">
-          <StatsSection
+          <InsightSection
             v-for="kind in changeKinds"
             :key="kind"
             :title="`Top ${kind} since ${previousYear}`"
@@ -584,16 +591,16 @@ async function shareImage() {
                 :query="{ period: 'year', at: `${previousYear}-01-01` }"
                 :locale="locale" />
             </details>
-          </StatsSection>
+          </InsightSection>
         </div>
-        <StatsSection v-else title="Ranking changes">
+        <InsightSection v-else title="Ranking changes">
           <p class="stats-message">
             No plays in the comparison period in {{ previousYear }}.
           </p>
-        </StatsSection>
+        </InsightSection>
       </template>
       <div :class="{ 'insight-columns': !list }">
-        <StatsSection
+        <InsightSection
           v-if="!list || list === 'discoveries'"
           title="Best discoveries"
           :link="
@@ -603,7 +610,12 @@ async function shareImage() {
           "
           link-label="See all best discoveries">
           <template #controls
-            ><InsightSelect
+            ><PlaylistAction
+              v-if="list === 'discoveries' && discoveryTab === 'songs'"
+              :user="user"
+              :track-ids="discoveries.map(({ id }) => id)"
+              label="Create playlist from best discoveries" />
+            <InsightSelect
               v-model="discoveryTab"
               label="Best discoveries catalog"
               :options="choices"
@@ -617,8 +629,8 @@ async function shareImage() {
           <p v-else class="stats-message">
             No new {{ discoveryTab }} had enough repeat plays to appear here.
           </p>
-        </StatsSection>
-        <StatsSection
+        </InsightSection>
+        <InsightSection
           v-if="!list || list === 'hooked'"
           title="Hooked this year"
           :link="
@@ -648,9 +660,9 @@ async function shareImage() {
             :query="query"
             :locale="locale"
             :empty="`No ${phaseTab} reached a listening phase this year.`" />
-        </StatsSection>
+        </InsightSection>
       </div>
-      <StatsSection
+      <InsightSection
         v-if="!list"
         :title="`Your ${yearText}`"
         class="recap-letter">
@@ -659,9 +671,22 @@ async function shareImage() {
           <button type="button" class="button" @click="copyLetter">
             Copy recap text
           </button>
+          <button
+            type="button"
+            class="button"
+            :aria-disabled="sharing"
+            @click="shareImage('letter')">
+            {{ sharing ? "Creating image…" : "Share recap image" }}
+          </button>
           <span role="status">{{ copyStatus }}</span>
         </div>
-      </StatsSection>
+        <p
+          v-if="imageStatus && imageLocation === 'letter'"
+          class="stats-error"
+          role="alert">
+          {{ imageStatus }}
+        </p>
+      </InsightSection>
     </QueryState>
   </div>
 </template>

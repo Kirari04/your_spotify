@@ -10,19 +10,47 @@ const props = defineProps<{
   empty?: string;
 }>();
 
-const max = computed(() =>
-  props.percent
-    ? 100
-    : Math.max(
-        1,
-        ...props.series.flatMap(({ values }) =>
-          values.map((value) => Number(value ?? 0)),
-        ),
+const scale = computed(() => {
+  if (props.percent) return 100;
+  const max = props.series.reduce(
+    (largest, { values }) =>
+      values.reduce<number>(
+        (peak, value) => Math.max(peak, Number(value ?? 0)),
+        largest,
       ),
+    0,
+  );
+  const step = Math.max(1, max / 4);
+  const magnitude = 10 ** Math.floor(Math.log10(step));
+  const interval = [1, 2, 5, 10].find((factor) => factor >= step / magnitude)!;
+  return 4 * interval * magnitude;
+});
+const yTicks = computed(() =>
+  Array.from({ length: 5 }, (_, index) => (scale.value * (4 - index)) / 4),
 );
-function display(value?: number | bigint) {
+const dense = computed(() => props.labels.length > 5);
+const xTicks = computed(() => {
+  const last = props.labels.length - 1;
+  return Array.from({ length: 5 }, (_, tick) => Math.round((last * tick) / 4));
+});
+function seriesColor(index: number) {
+  return props.series.length === 1
+    ? "var(--tint)"
+    : `var(--series-${(index % 5) + 1}, var(--tint))`;
+}
+function display(value?: number | bigint, compact = false) {
   if (value === undefined) return "—";
-  return `${value.toLocaleString(props.locale, { maximumFractionDigits: 1 })}${props.percent ? "%" : (props.suffix ?? "")}`;
+  if (props.percent) {
+    return (Number(value) / 100).toLocaleString(props.locale, {
+      style: "percent",
+      maximumFractionDigits: 1,
+    });
+  }
+  const formatted = value.toLocaleString(props.locale, {
+    maximumFractionDigits: 1,
+    notation: compact ? "compact" : "standard",
+  });
+  return `${formatted}${props.suffix ?? ""}`;
 }
 </script>
 
@@ -31,50 +59,52 @@ function display(value?: number | bigint) {
     {{ empty ?? "No data for this period." }}
   </p>
   <template v-else>
-    <ul v-if="series.length > 1" class="insight-key" role="list">
+    <ul class="insight-key" role="list">
       <li
         v-for="({ label }, index) in series"
         :key="label"
-        :style="{
-          '--series': `var(--series-${(index % 5) + 1}, var(--tint))`,
-        }">
+        :style="{ '--series': seriesColor(index) }">
         {{ label }}
       </li>
     </ul>
     <div class="insight-chart" aria-hidden="true">
-      <div
-        v-for="(label, index) in labels"
-        :key="index"
-        class="insight-chart-column"
-        :title="
-          [
-            label,
-            ...series.map(
-              (row) => `${row.label}: ${display(row.values[index])}`,
-            ),
-          ].join(' · ')
-        ">
-        <div class="insight-bars">
+      <div class="insight-y-axis">
+        <span v-for="tick in yTicks" :key="tick">
+          {{ display(tick, scale >= 10_000) }}
+        </span>
+      </div>
+      <div class="insight-plot" :class="{ 'insight-plot-dense': dense }">
+        <div
+          v-for="(label, index) in labels"
+          :key="index"
+          class="insight-chart-column"
+          :title="
+            [
+              label,
+              ...series.map(
+                (row) => `${row.label}: ${display(row.values[index])}`,
+              ),
+            ].join(' · ')
+          ">
+          <div class="insight-bars">
+            <span
+              v-for="(row, seriesIndex) in series"
+              :key="row.label"
+              :style="{
+                blockSize: `${(100 * Number(row.values[index] ?? 0)) / scale}%`,
+                '--series': seriesColor(seriesIndex),
+              }"></span>
+          </div>
           <span
-            v-for="(row, seriesIndex) in series"
-            :key="row.label"
-            :style="{
-              blockSize: `${(100 * Number(row.values[index] ?? 0)) / max}%`,
-              '--series':
-                series.length === 1
-                  ? 'var(--tint)'
-                  : `var(--series-${(seriesIndex % 5) + 1}, var(--tint))`,
-            }"></span>
+            v-if="!dense || xTicks.includes(index)"
+            class="insight-x-axis"
+            :class="{
+              'insight-x-axis-extra':
+                index === xTicks[1] || index === xTicks[3],
+            }">
+            {{ label }}
+          </span>
         </div>
-        <span
-          class="insight-axis"
-          v-if="
-            index === 0 ||
-            index === labels.length - 1 ||
-            index % Math.ceil(labels.length / 5) === 0
-          "
-          >{{ label }}</span
-        >
       </div>
     </div>
     <details class="insight-data">

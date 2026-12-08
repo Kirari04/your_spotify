@@ -7,7 +7,7 @@ import { timeZoneOrLocal } from "../history/period";
 import PlaylistAction from "../playback/PlaylistAction.vue";
 import { catalog, itemLocation } from "../statistics/model";
 import QueryState from "../statistics/QueryState.vue";
-import StatsSection from "../statistics/StatsSection.vue";
+import InsightSection from "./InsightSection.vue";
 import StoryEras from "./StoryEras.vue";
 import StoryFavorites from "./StoryFavorites.vue";
 import {
@@ -171,7 +171,7 @@ function yearLink(year: number) {
     </div>
     <template v-else>
       <StoryEras v-if="!view && data" :story="data" :locale="locale" />
-      <StatsSection
+      <InsightSection
         v-if="!view || view === 'forgotten'"
         title="Forgotten favorites"
         class="story-rule">
@@ -199,11 +199,11 @@ function yearLink(year: number) {
         <QueryState
           :pending="isPlaceholderData"
           subject="forgotten favorites" />
-      </StatsSection>
+      </InsightSection>
       <div
         v-if="!view && !isPlaceholderData"
         class="stats-columns story-columns">
-        <StatsSection
+        <InsightSection
           v-for="group in groups"
           :key="group.title"
           :title="group.title"
@@ -230,15 +230,15 @@ function yearLink(year: number) {
             :locale="locale"
             :zone="responseZone" />
           <p v-else class="stats-message">{{ noForgotten }}</p>
-        </StatsSection>
+        </InsightSection>
       </div>
-      <StatsSection
+      <InsightSection
         v-if="!view || view === 'hooks'"
         :title="view ? 'Strongest phases' : 'Your hooks over the years'"
         class="story-rule"
         :link="!view && data?.hooks.length ? storyLocation('hooks') : undefined"
         link-label="See all hooks">
-        <template #controls>
+        <template v-if="view === 'hooks' && !isPlaceholderData" #controls>
           <PlaylistAction
             :user="user"
             :track-ids="(data?.hooks ?? []).map(({ item }) => item?.id ?? '')"
@@ -278,8 +278,8 @@ function yearLink(year: number) {
             :longest="longest"
             :locale="locale" />
         </QueryState>
-      </StatsSection>
-      <StatsSection
+      </InsightSection>
+      <InsightSection
         v-if="!view || view === 'loyal'"
         title="Always there"
         class="story-rule">
@@ -287,9 +287,9 @@ function yearLink(year: number) {
           The songs and artists you played in the most different months. The
           small bars show your plays in each year.
         </p>
-      </StatsSection>
+      </InsightSection>
       <div v-if="!view" class="stats-columns story-columns">
-        <StatsSection
+        <InsightSection
           v-for="group in groups"
           :key="group.title"
           :title="group.loyalTitle"
@@ -318,9 +318,9 @@ function yearLink(year: number) {
             :first-month="data?.firstMonth"
             :last-month="data?.lastMonth" />
           <p v-else class="stats-message">No listens yet.</p>
-        </StatsSection>
+        </InsightSection>
       </div>
-      <StatsSection
+      <InsightSection
         v-if="view === 'forgotten' || view === 'loyal'"
         :title="category.label"
         class="story-rule">
@@ -363,7 +363,7 @@ function yearLink(year: number) {
             :first-month="data?.firstMonth"
             :last-month="data?.lastMonth" />
         </QueryState>
-      </StatsSection>
+      </InsightSection>
     </template>
   </div>
 </template>

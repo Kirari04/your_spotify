@@ -75,7 +75,7 @@ function eraSpan(era: ListeningEra) {
         class="era-timeline"
         :style="{
           '--months': months,
-          '--timeline-width': `${Math.max(400, years.length * 52)}px`,
+          '--timeline-width': `${years.length * 52}px`,
         }">
         <span class="story-muted">Artists</span>
         <div class="era-lane">
@@ -226,9 +226,8 @@ function eraSpan(era: ListeningEra) {
 }
 .era-timeline {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: max-content minmax(var(--timeline-width), 1fr);
   gap: 5px 12px;
-  min-width: var(--timeline-width);
   align-items: center;
   margin-top: 6px;
 }
@@ -277,8 +276,11 @@ function eraSpan(era: ListeningEra) {
   color: var(--muted);
   font-size: 11px;
 }
-.era-years span {
-  overflow: hidden;
+.era-years span:first-child {
+  justify-self: start;
+}
+.era-years span:last-child:not(:first-child) {
+  justify-self: end;
 }
 .era-faces {
   display: flex;

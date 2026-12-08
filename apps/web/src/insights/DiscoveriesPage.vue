@@ -13,9 +13,9 @@ import {
 import QueryState from "../statistics/QueryState.vue";
 import RankRows from "../statistics/RankRows.vue";
 import StatsPeriod from "../statistics/StatsPeriod.vue";
-import StatsSection from "../statistics/StatsSection.vue";
 import StatStrip from "../statistics/StatStrip.vue";
 import InsightChart from "./InsightChart.vue";
+import InsightSection from "./InsightSection.vue";
 import InsightSelect from "./InsightSelect.vue";
 import { discoveryRows, localDate, percent } from "./model";
 import PhaseRows from "./PhaseRows.vue";
@@ -163,7 +163,7 @@ const listLocation = (section: string, tab?: string) => ({
       @retry="refetch">
       <StatStrip v-if="!list" :stats="stats" :locale="locale" />
       <div :class="{ 'insight-columns': !list }">
-        <StatsSection
+        <InsightSection
           v-if="!list || list === 'new-artists'"
           title="New artists"
           :link="
@@ -181,8 +181,8 @@ const listLocation = (section: string, tab?: string) => ({
           <p v-else class="stats-message">
             You heard no new artists in this period.
           </p>
-        </StatsSection>
-        <StatsSection
+        </InsightSection>
+        <InsightSection
           v-if="!list || list === 'new-songs'"
           title="New songs"
           :link="
@@ -214,10 +214,10 @@ const listLocation = (section: string, tab?: string) => ({
             No new songs by {{ songTab === "new" ? "new" : "known" }} artists in
             this period.
           </p>
-        </StatsSection>
+        </InsightSection>
       </div>
       <div :class="{ 'insight-columns': !list }">
-        <StatsSection
+        <InsightSection
           v-if="!list || list === 'hooked'"
           title="Hooked"
           :link="
@@ -255,8 +255,8 @@ const listLocation = (section: string, tab?: string) => ({
             :query="query"
             :locale="locale"
             :empty="`No ${phaseTab} reached a listening phase in this period.`" />
-        </StatsSection>
-        <StatsSection
+        </InsightSection>
+        <InsightSection
           v-if="!list || list === 'comebacks'"
           title="Back after a break"
           :link="
@@ -274,11 +274,11 @@ const listLocation = (section: string, tab?: string) => ({
           <p v-else class="stats-message">
             No artists returned after a long break in this period.
           </p>
-        </StatsSection>
+        </InsightSection>
       </div>
       <template v-if="!list && summary">
         <div class="insight-columns">
-          <StatsSection title="Did they stick?">
+          <InsightSection title="Did they stick?">
             <template v-if="summary.newArtists">
               <InsightChart
                 :labels="['Stuck', 'Faded', 'Too early to tell']"
@@ -307,8 +307,8 @@ const listLocation = (section: string, tab?: string) => ({
             <p v-else class="stats-message">
               No new artists to follow in this period.
             </p>
-          </StatsSection>
-          <StatsSection title="Exploring over time">
+          </InsightSection>
+          <InsightSection title="Exploring over time">
             <InsightChart
               :labels="steps.map(({ date }) => dateLabel(date, bucket, locale))"
               :series="[
@@ -324,10 +324,10 @@ const listLocation = (section: string, tab?: string) => ({
               percent
               :locale="locale"
               empty="No discovery history is available for this period." />
-          </StatsSection>
+          </InsightSection>
         </div>
         <div class="insight-columns">
-          <StatsSection title="Artists you kept playing">
+          <InsightSection title="Artists you kept playing">
             <RankRows
               v-if="keptArtists.length"
               :items="keptArtists"
@@ -337,8 +337,8 @@ const listLocation = (section: string, tab?: string) => ({
             <p v-else class="stats-message">
               No new artists had enough repeat plays to appear here.
             </p>
-          </StatsSection>
-          <StatsSection title="Songs you kept playing">
+          </InsightSection>
+          <InsightSection title="Songs you kept playing">
             <template #controls>
               <PlaylistAction
                 :user="user"
@@ -354,7 +354,7 @@ const listLocation = (section: string, tab?: string) => ({
             <p v-else class="stats-message">
               No new songs had enough repeat plays to appear here.
             </p>
-          </StatsSection>
+          </InsightSection>
         </div>
       </template>
     </QueryState>

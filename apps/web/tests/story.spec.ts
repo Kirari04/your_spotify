@@ -27,7 +27,7 @@ const artist = create(RankedItemSchema, {
   imageUrl: "/story-cover.svg",
 });
 const track = create(RankedItemSchema, {
-  id: "lanterns",
+  id: "l".repeat(22),
   name: "Lanterns",
   subtitle: artist.name,
   imageUrl: "/story-cover.svg",
@@ -35,7 +35,7 @@ const track = create(RankedItemSchema, {
 });
 const quietTrack = create(RankedItemSchema, {
   ...track,
-  id: "still",
+  id: "s".repeat(22),
   name: "Still Water",
 });
 const era = {
@@ -145,7 +145,7 @@ async function installFixtures(
                       },
                     ],
                     hookYears: [{ year: 2024, hooks: [hook] }],
-                    hooks: [hook],
+                    hooks: [hook, { ...hook, item: quietTrack }],
                   },
             ),
           ),
@@ -277,6 +277,40 @@ test("Story links eras and renders yearly phases, favorite notes and full rankin
   await page.getByRole("link", { name: "← Your story" }).click();
   await expect(page.getByRole("region", { name: "Artist eras" })).toBeVisible();
   expect(calls.story).toHaveLength(3);
+});
+
+test("Story fits the first and last era years on mobile and saves hooks from the full list", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installFixtures(page);
+  await page.goto("/story");
+
+  const timeline = page.locator(".era-scroll");
+  const years = timeline.locator(".era-years span");
+  await expect(years).toHaveText(["2021", "2022", "2023", "2024"]);
+  const { x, width } = (await timeline.boundingBox())!;
+  for (const year of [years.first(), years.last()]) {
+    const text = await year.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const { left, right } = range.getBoundingClientRect();
+      return { left, right };
+    });
+    expect(text.left).toBeGreaterThanOrEqual(x);
+    expect(text.right).toBeLessThanOrEqual(x + width);
+  }
+
+  const playlist = page.getByRole("button", {
+    name: "Create playlist from your hooks",
+  });
+  await expect(playlist).toHaveCount(0);
+  await page.getByRole("link", { name: "See all hooks" }).click();
+  await expect(page.getByRole("link", { name: quietTrack.name })).toBeVisible();
+  await playlist.press("Enter");
+  await expect(
+    page.getByRole("dialog").getByLabel("Number of top songs"),
+  ).toHaveValue("2");
 });
 
 test("anniversaries use the server's local date and open the correct DST day", async ({

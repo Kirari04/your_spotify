@@ -20,10 +20,10 @@ import {
 import QueryState from "../statistics/QueryState.vue";
 import RankRows from "../statistics/RankRows.vue";
 import StatsPeriod from "../statistics/StatsPeriod.vue";
-import StatsSection from "../statistics/StatsSection.vue";
 import StatStrip from "../statistics/StatStrip.vue";
 import HabitsCalendar from "./HabitsCalendar.vue";
 import InsightChart from "./InsightChart.vue";
+import InsightSection from "./InsightSection.vue";
 import InsightSelect from "./InsightSelect.vue";
 import { bestDay, count, dayParts, dayTop, localDate, percent } from "./model";
 import {
@@ -236,7 +236,7 @@ const pace = (value: number) =>
       @retry="refetch">
       <template v-if="!list">
         <StatStrip :stats="stats" :locale="locale" />
-        <StatsSection
+        <InsightSection
           title="Calendar"
           :link="busiest && dayTop(busiest.date)"
           link-label="Busiest day's top songs">
@@ -246,8 +246,8 @@ const pace = (value: number) =>
             :last="last"
             :locale="locale"
             :week-starts-on="weekStartsOn" />
-        </StatsSection>
-        <StatsSection title="Week">
+        </InsightSection>
+        <InsightSection title="Week">
           <template #controls>
             <InsightSelect
               v-model="week"
@@ -292,10 +292,10 @@ const pace = (value: number) =>
             class="insight-note">
             No usual listening pattern is available for comparison.
           </p>
-        </StatsSection>
+        </InsightSection>
       </template>
 
-      <StatsSection
+      <InsightSection
         v-if="list !== 'sessions'"
         title="Who you listen to when"
         :link="
@@ -356,10 +356,10 @@ const pace = (value: number) =>
             </template>
           </div>
         </div>
-      </StatsSection>
+      </InsightSection>
 
       <template v-if="!list">
-        <StatsSection title="Variety">
+        <InsightSection title="Variety">
           <p v-if="data" class="insight-note">
             {{ count(data.newTracks, "new song", locale) }} ·
             {{ count(data.newArtists, "new artist", locale) }} ·
@@ -403,8 +403,8 @@ const pace = (value: number) =>
               </tbody>
             </table>
           </details>
-        </StatsSection>
-        <StatsSection
+        </InsightSection>
+        <InsightSection
           title="How you get hooked"
           :link="
             data?.hooks?.hooks
@@ -446,10 +446,10 @@ const pace = (value: number) =>
           <p v-else class="stats-message">
             No songs reached a listening phase in this period.
           </p>
-        </StatsSection>
+        </InsightSection>
       </template>
 
-      <StatsSection
+      <InsightSection
         v-if="list !== 'parts-of-day'"
         title="Longest sessions"
         :link="
@@ -512,7 +512,7 @@ const pace = (value: number) =>
             </details>
           </li>
         </ol>
-      </StatsSection>
+      </InsightSection>
     </QueryState>
   </div>
 </template>
