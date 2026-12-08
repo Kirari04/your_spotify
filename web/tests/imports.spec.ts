@@ -331,9 +331,7 @@ test("uploads a whole export in bounded parts while an import runs and resumes a
     part(1),
   ]);
   await expect(page.getByText("3 files selected")).toBeVisible();
-  await page
-    .getByText("1 file without streaming history will be skipped")
-    .click();
+  await page.getByText("1 file will be skipped").click();
   await expect(
     page.getByText("Streaming_History_Video_2026.json"),
   ).toBeVisible();

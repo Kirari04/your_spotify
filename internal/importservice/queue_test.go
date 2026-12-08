@@ -190,6 +190,14 @@ func TestDeclaredExportReservesStorageBeforeTransfer(t *testing.T) {
 	must(t, err)
 }
 
+func TestExportSizeLimitAppliesAcrossBatches(t *testing.T) {
+	s, _, alice, _ := fixture(t, nil)
+	target := UploadTarget{Format: historyimport.Extended, Files: MaxFiles, Bytes: MaxExportBytes + 1}
+	if _, err := sendBatch(t, s, alice.ID, target, "[]"); !errors.Is(err, ErrUploadTooLarge) {
+		t.Fatalf("export over the per-import size limit = %v", err)
+	}
+}
+
 func TestIdleUnfinishedUploadExpires(t *testing.T) {
 	s, _, alice, _ := fixture(t, nil)
 	ctx := t.Context()
@@ -213,6 +221,23 @@ func TestIdleUnfinishedUploadExpires(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(s.dir, row.UploadPath.String)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("expired upload directory: %v", err)
+	}
+}
+
+func TestReleaseUploadCleansFilesOfClearedImport(t *testing.T) {
+	s, _, alice, _ := fixture(t, nil)
+	ctx := t.Context()
+	row, err := sendBatch(t, s, alice.ID, UploadTarget{Format: historyimport.Privacy, Files: 2, Bytes: 4}, "[]")
+	must(t, err)
+	dir, _, _, err := s.reserveUpload(ctx, alice.ID, UploadTarget{ImportID: row.ID, Offset: 1}, 0)
+	must(t, err)
+	_, err = s.Cleanup(ctx, alice.ID, row.ID)
+	must(t, err)
+	_, err = os.Stat(dir)
+	must(t, err) // Cleanup leaves the files intact while the request owns them.
+	s.releaseUpload(ctx, alice.ID)
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cleared upload remains after releasing the reservation: %v", err)
 	}
 }
 

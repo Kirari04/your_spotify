@@ -142,6 +142,9 @@ func (row extendedRow) play(index int64) (ExportPlay, bool, error) {
 	if len(uri) != 3 || uri[0] != "spotify" || uri[1] != "track" || uri[2] == "" {
 		return ExportPlay{}, false, nil
 	}
+	if len(uri[2]) > 128 {
+		return ExportPlay{}, false, fmt.Errorf("%w: invalid Spotify track ID", ErrInvalidImport)
+	}
 	parsed, err := time.Parse(time.RFC3339Nano, *row.TS)
 	if err != nil {
 		return ExportPlay{}, false, nil
@@ -150,7 +153,7 @@ func (row extendedRow) play(index int64) (ExportPlay, bool, error) {
 		Row: index, TrackID: uri[2], ReportedMS: parsed.UnixMilli(),
 		StoppedMS: parsed.UnixMilli(), MSPlayed: *row.MSPlayed,
 	}
-	if row.ReasonEnd != nil {
+	if row.ReasonEnd != nil && (lateReason(*row.ReasonEnd) || *row.ReasonEnd == "remote") {
 		play.ReasonEnd = *row.ReasonEnd
 	}
 	if row.Offline != nil && *row.Offline && row.OfflineTimestamp != nil {

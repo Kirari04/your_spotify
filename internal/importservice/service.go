@@ -35,15 +35,16 @@ const (
 )
 
 var (
-	ErrNotFound       = errors.New("history import not found")
-	ErrConflict       = errors.New("history import action conflicts with the current state")
-	ErrInvalidFormat  = errors.New("unknown history import format")
-	ErrInvalidUpload  = errors.New("invalid history import multipart upload")
-	ErrUploadTooLarge = errors.New("history import upload exceeds the size or file limit")
-	ErrUploadBusy     = errors.New("too many history uploads are in progress")
-	ErrUploadCapacity = errors.New("history upload storage is full")
-	ErrUploadOpen     = errors.New("another history upload is unfinished")
-	ErrUploadOffset   = errors.New("history upload batch does not continue the received files")
+	ErrNotFound          = errors.New("history import not found")
+	ErrConflict          = errors.New("history import action conflicts with the current state")
+	ErrInvalidFormat     = errors.New("unknown history import format")
+	ErrInvalidUpload     = errors.New("invalid history import multipart upload")
+	ErrUploadTooLarge    = errors.New("history import upload exceeds the size or file limit")
+	ErrUploadSizeChanged = errors.New("history import upload does not match the declared size")
+	ErrUploadBusy        = errors.New("too many history uploads are in progress")
+	ErrUploadCapacity    = errors.New("history upload storage is full")
+	ErrUploadOpen        = errors.New("another history upload is unfinished")
+	ErrUploadOffset      = errors.New("history upload batch does not continue the received files")
 )
 
 // Store provides the durable engine state and catalog staging.
@@ -175,7 +176,7 @@ func JobFailureReason(row storedb.ImportJob) string {
 		return "missing_legacy_uploads"
 	}
 	switch meta.FailureReason {
-	case "invalid_upload", "upload_incomplete", "spotify_request", "temporary_failure", "storage_failure":
+	case "invalid_upload", "planning_limit", "upload_incomplete", "spotify_request", "temporary_failure", "storage_failure":
 		return meta.FailureReason
 	}
 	return ""

@@ -159,6 +159,8 @@ func (s *Service) Upload(w http.ResponseWriter, r *http.Request, owner int64) {
 			writeJob(w, r, s.logger, http.StatusConflict, row)
 		case errors.Is(err, importservice.ErrUploadTooLarge):
 			http.Error(w, "upload exceeds the size or file limit", http.StatusRequestEntityTooLarge)
+		case errors.Is(err, importservice.ErrUploadSizeChanged):
+			http.Error(w, "upload size does not match the declared export size", http.StatusUnprocessableEntity)
 		case errors.Is(err, importservice.ErrInvalidFormat), errors.Is(err, importservice.ErrInvalidUpload):
 			http.Error(w, "invalid history import upload", http.StatusBadRequest)
 		case errors.Is(err, importservice.ErrNotFound):

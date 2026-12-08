@@ -62,18 +62,13 @@ func (s *Service) Run(ctx context.Context) error {
 			}
 			expired = time.Now()
 		}
-		s.mu.Lock()
-		free := len(s.active) < maxActiveClaims
-		s.mu.Unlock()
-		if free {
-			current, err := s.claimNext(ctx)
-			if err != nil && ctx.Err() == nil {
-				s.logger.Error("could not claim history import", "error", err)
-			}
-			if current != nil {
-				workers.Go(func() { s.runClaim(ctx, *current) })
-				continue
-			}
+		current, err := s.claimNext(ctx)
+		if err != nil && ctx.Err() == nil {
+			s.logger.Error("could not claim history import", "error", err)
+		}
+		if current != nil {
+			workers.Go(func() { s.runClaim(ctx, *current) })
+			continue
 		}
 		select {
 		case <-ctx.Done():
@@ -145,6 +140,13 @@ func (s *Service) recover(ctx context.Context) error {
 // oldest queued or waiting import can start, so a wait for Spotify holds the
 // imports behind it. Owners who started an import least recently go first.
 func (s *Service) claimNext(ctx context.Context) (*claim, error) {
+	// Keep queue selection and claim ordered with Pause and Retry.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.active) >= maxActiveClaims {
+		return nil, nil
+	}
+
 	now := time.Now().UTC()
 	type head struct {
 		row  storedb.ImportJob
@@ -164,11 +166,8 @@ func (s *Service) claimNext(ctx context.Context) (*claim, error) {
 		}
 	}
 	candidates := slices.Collect(maps.Values(heads))
-	s.mu.Lock()
-	served := maps.Clone(s.served)
-	s.mu.Unlock()
 	slices.SortFunc(candidates, func(a, b head) int {
-		return cmp.Or(served[a.row.UserID].Compare(served[b.row.UserID]), cmp.Compare(a.row.ID, b.row.ID))
+		return cmp.Or(s.served[a.row.UserID].Compare(s.served[b.row.UserID]), cmp.Compare(a.row.ID, b.row.ID))
 	})
 
 	var budget *spotify.BudgetUsage
@@ -233,9 +232,7 @@ func (s *Service) expireUploads(ctx context.Context) error {
 }
 
 func (s *Service) claimJob(ctx context.Context, row storedb.ImportJob, meta metadata) (*claim, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(s.active) >= maxActiveClaims || s.active[row.UserID].id != 0 {
+	if s.active[row.UserID].id != 0 {
 		return nil, nil
 	}
 
@@ -393,6 +390,9 @@ func (s *Service) finish(ctx context.Context, current claim, runErr error) (stor
 				Valid: true,
 			}
 		}
+	case errors.Is(runErr, historyimport.ErrPlanningLimit):
+		status = StatusRemoved
+		meta.FailureReason = "planning_limit"
 	case errors.Is(runErr, historyimport.ErrInvalidImport):
 		status = StatusRemoved
 		meta.Invalid = true

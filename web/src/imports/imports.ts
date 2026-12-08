@@ -1,5 +1,4 @@
 import { fromJson } from "@bufbuild/protobuf";
-import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 
 import { transport } from "../api";
@@ -8,41 +7,11 @@ import {
   ImportService,
   type HistoryImport,
 } from "../gen/yourspotify/v1/imports_pb";
-import { isUnfinished, maxFiles, nextBatch, type Format } from "./model";
+import { maxFiles, nextBatch, type Format } from "./model";
 
 export * from "./model";
 
 export const importClient = createClient(ImportService, transport);
-
-const progressInterval = 3_000;
-const uploadingInterval = 15_000;
-const budgetInterval = 60_000;
-const maxTimerDelay = 2 ** 31 - 1;
-
-export function importPollInterval(jobs: HistoryImport[], now: number) {
-  let interval = Infinity;
-  for (const job of jobs) {
-    // Another tab may be sending this upload.
-    if (job.status === "uploading")
-      interval = Math.min(interval, uploadingInterval);
-    if (!isUnfinished(job)) continue;
-    if (job.status !== "waiting") return progressInterval;
-    if (job.pauseReason === "reauth_required") continue;
-
-    const deadline = job.retryAt
-      ? timestampDate(job.retryAt).getTime() - now
-      : progressInterval;
-    // A budget increase can release a job ahead of its scheduled retry.
-    const maxDelay =
-      job.pauseReason === "budget_exceeded" ? budgetInterval : maxTimerDelay;
-    interval = Math.min(
-      interval,
-      Math.max(progressInterval, deadline),
-      maxDelay,
-    );
-  }
-  return Number.isFinite(interval) ? interval : false;
-}
 
 export function importFailureMessage(reason: string) {
   switch (reason) {
@@ -52,6 +21,8 @@ export function importFailureMessage(reason: string) {
       return "The upload stopped before all files arrived, so its files were discarded after a day. Upload the export again.";
     case "invalid_upload":
       return "The uploaded files could not be read as the selected Spotify export format. Check the files and upload them again.";
+    case "planning_limit":
+      return "This export is too large to compare with your listening history in one import. Upload smaller groups of history files.";
     case "spotify_request":
       return "Spotify rejected a request while processing this import.";
     case "temporary_failure":
@@ -127,7 +98,12 @@ function uploadError(status: number) {
     return new UploadError(
       `Choose up to ${maxFiles} files, each 20 MB or smaller.`,
     );
-  if (status === 400 || status === 422)
+  if (status === 422)
+    return new UploadError(
+      "The received files differ in size from the original selection. Clear any unfinished upload and select the files again.",
+      true,
+    );
+  if (status === 400)
     return new UploadError(
       "The files could not be read. Check the selected export format and files.",
     );

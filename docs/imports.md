@@ -26,18 +26,20 @@ Spotify sends a `.zip` file. Unzip it and look for the JSON files with your play
 
 1. In YourSpotify, open the account menu at the bottom of the sidebar. On a phone, select **More** in the bottom bar. Choose **Settings**, then open the **Imports** tab.
 2. Under **Spotify export format**, select the export you downloaded.
-3. Under **Spotify JSON files**, select all the JSON files in the unzipped export. YourSpotify keeps the audio history files for the selected format. You can upload up to 200 history files of up to 20 MiB each.
+3. Under **Spotify JSON files**, select all the JSON files in the unzipped export. YourSpotify keeps the audio history files for the selected format. You can upload up to 200 history files of up to 20 MiB each and 1 GiB total.
 4. Select **Upload files**.
 
 You can start an upload while another import is running. Your browser sends the export in parts and shows how many files the server has received. If a part fails, select **Resume upload** while the page is open to continue from the files already received. If you leave the page before the upload finishes, clear the unfinished upload in **Import history** before selecting the files again. An upload expires after a day without a new part.
 
-If the page warns that some filenames differ from the expected prefix, check that the selected export format matches your files.
+If you renamed the history files, select those files on their own and confirm that they match the chosen export format.
 
 ## 4. Follow the progress
 
 The import appears under **Import history**. Once all the files arrive, it joins the queue and shows how many entries it has worked through. You can close the browser once the upload finishes. The server continues processing and picks up where it left off after a restart.
 
 Large exports take a while because YourSpotify looks up song details with Spotify and stays within Spotify's request limits. The status explains any wait.
+
+If an Extended streaming history import exceeds the limit for comparing plays with your existing history, upload smaller groups of files by date.
 
 | Status | What it means |
 | --- | --- |

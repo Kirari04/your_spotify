@@ -468,11 +468,12 @@ func TestExtendedPlanningAndRawMoves(t *testing.T) {
 		t.Fatalf("raw listen identity = %+v", state.Listens[1])
 	}
 	// The production matcher still sees the raw release with recording metadata.
-	planned := historyimport.PlanExtended(1, []historyimport.ExportPlay{
+	planned, err := historyimport.PlanExtended(ctx, 1, []historyimport.ExportPlay{
 		{Row: 0, TrackID: "requested", ReportedMS: at, StoppedMS: at - 120_000, MSPlayed: 45000},
 	}, historyimport.PlanningState{Tracks: state.Tracks, Listens: []historyimport.StoredListen{
 		{ID: id(moved), TrackID: "alias", PlayedAtMS: at},
 	}})
+	check(t, err)
 	if planned.Matched != 1 || len(planned.Plays) != 0 || len(planned.Moves) != 1 {
 		t.Fatalf("recording parity = %+v", planned)
 	}

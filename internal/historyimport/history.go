@@ -19,6 +19,8 @@ const (
 	PrivacyDuplicate  = time.Minute
 	ExtendedDuplicate = 30 * time.Second
 	DefaultBatchSize  = 20
+	// MaxPlanningRows bounds new in-memory Extended plans and their snapshots.
+	MaxPlanningRows = 500_000
 )
 
 type Job struct {
@@ -32,6 +34,7 @@ var (
 	ErrClaimLost      = errors.New("history import claim is no longer active")
 	ErrTemporary      = errors.New("temporary history import failure")
 	ErrSearchRejected = errors.New("Spotify rejected the history import search")
+	ErrPlanningLimit  = errors.New("extended history exceeds the import planning limit")
 )
 
 const (

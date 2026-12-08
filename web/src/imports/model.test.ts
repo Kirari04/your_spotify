@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
 
 import { HistoryImportSchema } from "../gen/yourspotify/v1/imports_pb";
@@ -6,6 +7,7 @@ import {
   batchBytes,
   batchFiles,
   eligibleFiles,
+  importPollInterval,
   maxFileBytes,
   nextBatch,
   queuedBehind,
@@ -43,7 +45,7 @@ describe("eligibleFiles", () => {
     ]);
   });
 
-  it("skips video history and keeps renamed files when nothing matches", () => {
+  it("skips video history when audio history is selected", () => {
     const extended = eligibleFiles("full-privacy", [
       file("Streaming_History_Video_2020-2024.json"),
       file("Streaming_History_Audio_2021_1.json"),
@@ -53,13 +55,48 @@ describe("eligibleFiles", () => {
       "Streaming_History_Audio_2021_1.json",
     ]);
     expect(extended.skipped).toHaveLength(2);
-    const renamed = eligibleFiles("full-privacy", [
-      file("b.json"),
-      file("a.json"),
-    ]);
-    expect(names(renamed.files)).toEqual(["a.json", "b.json"]);
-    expect(renamed.skipped).toEqual([]);
   });
+
+  it("keeps unrelated data out of bulk uploads when the format does not match", () => {
+    const selected = [
+      file("Streaming_History_Video_2020-2024.json"),
+      file("StreamingHistory_podcast_0.json"),
+      file("StreamingHistory_music_0.json"),
+      file("Userdata.json"),
+    ];
+    const result = eligibleFiles("full-privacy", selected, true);
+    expect(result.files).toEqual([]);
+    expect(result.skipped).toHaveLength(4);
+    expect(result.canIncludeRenamed).toBe(false);
+  });
+
+  it("includes a renamed export only with explicit opt-in", () => {
+    const selected = [file("b.json"), file("a.json")];
+    expect(eligibleFiles("full-privacy", selected).files).toEqual([]);
+    const renamed = eligibleFiles("full-privacy", selected, true);
+    expect(names(renamed.files)).toEqual(["a.json", "b.json"]);
+    expect(renamed.canIncludeRenamed).toBe(true);
+  });
+});
+
+it("polls according to the first queued or waiting job", () => {
+  const waiting = create(HistoryImportSchema, {
+    id: "1",
+    status: "waiting",
+    pauseReason: "reauth_required",
+  });
+  const queued = create(HistoryImportSchema, { id: "2", status: "queued" });
+  const uploading = create(HistoryImportSchema, {
+    id: "3",
+    status: "uploading",
+  });
+  expect(importPollInterval([queued, waiting], 0)).toBe(false);
+  expect(importPollInterval([uploading, queued, waiting], 0)).toBe(15_000);
+  waiting.pauseReason = "budget_exceeded";
+  waiting.retryAt = timestampFromMs(90_000);
+  expect(importPollInterval([queued, waiting], 0)).toBe(60_000);
+  queued.status = "progress";
+  expect(importPollInterval([queued, waiting], 0)).toBe(3_000);
 });
 
 describe("validateFiles", () => {

@@ -149,7 +149,10 @@ func TestExtendedMatching(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			plan := PlanExtended(int64(len(test.plays)), test.plays, test.state)
+			plan, err := PlanExtended(t.Context(), int64(len(test.plays)), test.plays, test.state)
+			if err != nil {
+				t.Fatal(err)
+			}
 			rows := make([]int64, len(plan.Plays))
 			for i, play := range plan.Plays {
 				rows[i] = play.Row
@@ -170,9 +173,24 @@ func TestDenseExtendedHistoryDoesNotLoseMatches(t *testing.T) {
 		plays = append(plays, makePlay(int64(i), "loop", end, 100_000, "trackdone"))
 		listens = append(listens, StoredListen{fmt.Sprint(i), "loop", end + 6*3600_000})
 	}
-	plan := PlanExtended(count, plays, PlanningState{Listens: listens})
+	plan, err := PlanExtended(t.Context(), count, plays, PlanningState{Listens: listens})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if plan.Matched != count || len(plan.Plays) != 0 {
 		t.Fatalf("matched %d and planned %d of %d repeated listens", plan.Matched, len(plan.Plays), count)
+	}
+}
+
+func TestExtendedMatchingStopsWhenCandidateBudgetIsExhausted(t *testing.T) {
+	plays := []keyedTime{{index: 0, key: "track", time: 100}}
+	listens := []keyedTime{{index: 0, key: "track", time: 110}}
+	remaining := 1
+	if _, err := pairNearest(plays, listens, -20, 20, &remaining); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pairNearest(plays, listens, -20, 20, &remaining); err != ErrPlanningLimit {
+		t.Fatalf("matching with exhausted budget = %v", err)
 	}
 }
 

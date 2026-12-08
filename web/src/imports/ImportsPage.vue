@@ -83,7 +83,10 @@ watch(jobs, (current, previous) => {
 
 const format = ref<Format>("privacy");
 const selected = ref<File[]>([]);
-const picked = computed(() => eligibleFiles(format.value, selected.value));
+const includeRenamed = ref(false);
+const picked = computed(() =>
+  eligibleFiles(format.value, selected.value, includeRenamed.value),
+);
 const files = computed(() => picked.value.files);
 const skipped = computed(() => picked.value.skipped);
 const picker = ref<HTMLInputElement>();
@@ -99,11 +102,6 @@ const megabytes = (bytes: number) =>
   (bytes / 1024 / 1024).toLocaleString(locale.value, {
     maximumFractionDigits: 1,
   });
-const unfamiliarNames = computed(() =>
-  files.value.some(
-    (file) => !file.name.startsWith(formats[format.value].prefix),
-  ),
-);
 const uploadError = ref("");
 const actionError = ref("");
 const uploadMessage = ref("");
@@ -111,6 +109,7 @@ const actionMessage = ref("");
 
 function chooseFiles(event: Event) {
   selected.value = Array.from((event.target as HTMLInputElement).files ?? []);
+  includeRenamed.value = false;
   session.value = undefined;
   uploadError.value = "";
   uploadMessage.value = "";
@@ -118,6 +117,7 @@ function chooseFiles(event: Event) {
 
 function resetFiles() {
   selected.value = [];
+  includeRenamed.value = false;
   session.value = undefined;
   if (picker.value) picker.value.value = "";
   uploadError.value = "";
@@ -317,9 +317,16 @@ function act(action: Action, id: string) {
             :aria-invalid="Boolean(validation)"
             @change="chooseFiles" />
           <p id="file-limits" class="limits">
-            Up to {{ maxFiles }} files, 20 MB each. Large exports upload in
-            parts.
+            Up to {{ maxFiles }} files, 20 MB each and 1 GiB total. Large
+            exports upload in parts.
           </p>
+          <label v-if="picked.canIncludeRenamed" class="renamed-option">
+            <input
+              v-model="includeRenamed"
+              type="checkbox"
+              :disabled="resumable" />
+            These are renamed {{ formats[format].label.toLowerCase() }} files
+          </label>
           <p
             v-if="validation"
             id="file-error"
@@ -327,12 +334,11 @@ function act(action: Action, id: string) {
             role="alert">
             {{ validation }}
           </p>
-          <template v-else-if="files.length">
-            <p v-if="unfamiliarNames" class="notice">
-              Some filenames differ from the expected prefix. Check that the
-              selected export format matches your files.
+          <template v-else>
+            <p v-if="selected.length && !files.length" class="settings-note">
+              No files match the selected export format.
             </p>
-            <details class="files">
+            <details v-if="files.length" class="files">
               <summary>
                 {{ files.length }}
                 {{ files.length === 1 ? "file" : "files" }} selected
@@ -346,8 +352,7 @@ function act(action: Action, id: string) {
             <details v-if="skipped.length" class="files">
               <summary>
                 {{ skipped.length }}
-                {{ skipped.length === 1 ? "file" : "files" }} without streaming
-                history will be skipped
+                {{ skipped.length === 1 ? "file" : "files" }} will be skipped
               </summary>
               <ul>
                 <li v-for="(file, index) in skipped" :key="index">
@@ -523,9 +528,9 @@ legend {
 .limits {
   margin: 5px 0 12px;
 }
-.notice {
-  margin-block: 8px;
-  overflow-wrap: anywhere;
+.renamed-option {
+  display: block;
+  margin-bottom: 12px;
 }
 .files {
   margin-bottom: 12px;

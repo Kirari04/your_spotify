@@ -51,7 +51,9 @@ const status = computed(() => {
     case "failure-removed":
       if (props.job.failureReason === "upload_incomplete")
         return "Upload expired";
-      return props.job.failureReason === "invalid_upload"
+      return ["invalid_upload", "planning_limit"].includes(
+        props.job.failureReason,
+      )
         ? "Failed and cleared"
         : "Cleared";
     case "waiting":

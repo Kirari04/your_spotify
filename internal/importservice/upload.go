@@ -23,12 +23,13 @@ import (
 const (
 	// MaxFiles bounds the files of one import. A client sends them in
 	// consecutive requests of up to MaxBatchFiles files and MaxBatchBytes.
-	MaxFiles      = historyimport.MaxUploadFiles
-	MaxFileBytes  = 20 << 20
-	MaxBatchFiles = 50
-	MaxBatchBytes = 32 << 20
-	MaxUploadSize = MaxBatchBytes + 1<<20 // Includes multipart framing.
-	uploadPrefix  = historyimport.UploadPrefix
+	MaxFiles       = historyimport.MaxUploadFiles
+	MaxFileBytes   = 20 << 20
+	MaxExportBytes = 1 << 30
+	MaxBatchFiles  = 50
+	MaxBatchBytes  = 32 << 20
+	MaxUploadSize  = MaxBatchBytes + 1<<20 // Includes multipart framing.
+	uploadPrefix   = historyimport.UploadPrefix
 
 	// An unfinished upload expires after this long without a new batch.
 	uploadIdleTimeout = 24 * time.Hour
@@ -95,10 +96,10 @@ func (s *Service) Upload(ctx context.Context, ownerID int64, target UploadTarget
 		if target.Format != historyimport.Privacy && target.Format != historyimport.Extended {
 			return storedb.ImportJob{}, ErrInvalidFormat
 		}
-		if target.Files > MaxFiles || target.Bytes > int64(target.Files)*MaxFileBytes {
+		if target.Files > MaxFiles || target.Bytes > MaxExportBytes || target.Bytes > int64(target.Files)*MaxFileBytes {
 			return storedb.ImportJob{}, ErrUploadTooLarge
 		}
-		if target.Files < 0 || target.Offset != 0 || (target.Files == 0) != (target.Bytes == 0) || target.Bytes < 0 ||
+		if target.Files < 0 || target.Offset != 0 || target.Bytes < int64(target.Files) || (target.Files == 0) != (target.Bytes == 0) ||
 			(target.Files == 0 && target.Key != "") {
 			return storedb.ImportJob{}, ErrInvalidUpload
 		}
@@ -131,26 +132,8 @@ func (s *Service) Upload(ctx context.Context, ownerID int64, target UploadTarget
 	var written []string
 	retain := false
 	defer func() {
-		defer func() {
-			s.uploadMu.Lock()
-			delete(s.uploading, ownerID)
-			s.uploadMu.Unlock()
-			if !retain && session.ID != 0 {
-				// The import may have been cleared or expired during this batch.
-				cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-				defer cancel()
-				if err := s.removeUnreferencedUpload(cleanup, session.UploadPath.String); err != nil {
-					s.logger.Error("could not remove cleared history upload", "error", err)
-				}
-			}
-		}()
-		if retain {
-			return
-		}
-		if session.ID == 0 {
-			if err := os.RemoveAll(dir); err != nil {
-				s.logger.Error("could not remove incomplete history upload", "error", err)
-			}
+		defer s.releaseUpload(ctx, ownerID)
+		if retain || session.ID == 0 {
 			return
 		}
 		for _, path := range written {
@@ -204,7 +187,7 @@ func (s *Service) Upload(ctx context.Context, ownerID int64, target UploadTarget
 		return storedb.ImportJob{}, ErrInvalidUpload
 	}
 	if expected != 0 && meta.Files+count == expected && meta.Received+received != max(meta.Bytes, target.Bytes) {
-		return storedb.ImportJob{}, ErrInvalidUpload
+		return storedb.ImportJob{}, ErrUploadSizeChanged
 	}
 	if err := syncDirectory(dir); err != nil {
 		return storedb.ImportJob{}, err
@@ -237,6 +220,21 @@ func (s *Service) Upload(ctx context.Context, ownerID int64, target UploadTarget
 		s.notify()
 	}
 	return row, nil
+}
+
+func (s *Service) releaseUpload(ctx context.Context, ownerID int64) {
+	s.uploadMu.Lock()
+	reservation := s.uploading[ownerID]
+	delete(s.uploading, ownerID)
+	s.uploadMu.Unlock()
+
+	// Clearing or completing the import may have reached cleanup while
+	// this request still held the reservation.
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := s.removeUnreferencedUpload(cleanup, reservation.name); err != nil {
+		s.logger.Error("could not remove unreferenced history upload", "error", err)
+	}
 }
 
 func (s *Service) uploadingJob(ctx context.Context, ownerID int64, target UploadTarget) (storedb.ImportJob, metadata, error) {
