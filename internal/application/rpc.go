@@ -1,0 +1,66 @@
+package application
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
+	"time"
+
+	"connectrpc.com/connect/v2"
+	"github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1/yourspotifyv1connect"
+	"github.com/Kirari04/your_spotify/internal/historyimport"
+	"github.com/Kirari04/your_spotify/internal/httpserver"
+	"github.com/Kirari04/your_spotify/internal/importdb"
+	"github.com/Kirari04/your_spotify/internal/importrpc"
+	"github.com/Kirari04/your_spotify/internal/importservice"
+	"github.com/Kirari04/your_spotify/internal/playbackrpc"
+	"github.com/Kirari04/your_spotify/internal/spotify"
+	"github.com/Kirari04/your_spotify/internal/statisticsrpc"
+	"github.com/Kirari04/your_spotify/internal/storage"
+)
+
+func newImports(db *storage.Store, client *spotify.Client, directory string, logger *slog.Logger) (*importservice.Service, error) {
+	store := importdb.New(db)
+	loadStage := func(ctx context.Context, job historyimport.Job, trackID string) (spotify.Track, []spotify.Artist, error) {
+		staged, err := store.LoadStagedCatalog(ctx, job, trackID)
+		if err != nil || staged == nil {
+			return spotify.Track{}, nil, err
+		}
+		return staged.Track, staged.Artists, nil
+	}
+	return importservice.New(db, store, loadStage, client, directory, logger)
+}
+
+func configureRPC(config *httpserver.Config, db *storage.Store, location *time.Location, client *spotify.Client, imports *importservice.Service) {
+	var importAPI *importrpc.Service
+	if imports != nil {
+		importAPI = importrpc.New(imports, config.Logger)
+		config.UploadImport = importAPI.Upload
+	}
+	config.RegisterRPC = func(rpc *connect.Server, requireUser func(context.Context) (int64, error)) {
+		yourspotifyv1connect.RegisterStatisticsServiceHandler(rpc,
+			statisticsrpc.New(db, requireUser, statisticsrpc.WithInstanceTimezone(location)))
+		if importAPI != nil {
+			importAPI.Register(rpc, requireUser)
+		}
+		if client != nil {
+			resolveOwner := func(ctx context.Context) (string, error) {
+				id, err := requireUser(ctx)
+				if err != nil {
+					return "", err
+				}
+				user, err := db.Read().GetUser(ctx, id)
+				if errors.Is(err, sql.ErrNoRows) {
+					return "", connect.NewError(connect.CodeUnauthenticated, "sign in to continue")
+				}
+				if err != nil {
+					config.Logger.ErrorContext(ctx, "resolve playback account", "error", err)
+					return "", connect.NewError(connect.CodeInternal, "could not load playback account")
+				}
+				return user.SpotifyID, nil
+			}
+			yourspotifyv1connect.RegisterPlaybackServiceHandler(rpc, playbackrpc.New(client, resolveOwner))
+		}
+	}
+}
