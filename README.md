@@ -8,6 +8,8 @@ YourSpotify is a self-hosted dashboard that records your Spotify listening histo
 
 This project is a fork and Go/Vue rewrite of [Yooooomi’s original YourSpotify](https://github.com/Yooooomi/your_spotify), where upstream development has stalled. It builds on [TheTastyHanuta’s fork](https://github.com/TheTastyHanuta/your_spotify), carrying forward listening insights, yearly recaps, and track deduplication by ISRC.
 
+The rewrite runs in one container and averaged 50 MiB of RAM in a homelab test, about 90% less than upstream 1.20.0. [Resource usage charts](https://kirari04.github.io/your_spotify/about.html#resource-usage)
+
 ## Quick start
 
 1. Use a Spotify Premium account to create a Web API app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). Register `http://127.0.0.1:8080/oauth/spotify/callback` as its redirect URI.
@@ -30,10 +32,6 @@ This project is a fork and Go/Vue rewrite of [Yooooomi’s original YourSpotify]
    ```
 
 3. Run `docker compose up -d` in that folder, then open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in with Spotify.
-
-## About 90% less RAM, one container
-
-One Go process serves the dashboard and API, collects listens, and stores history in SQLite. In a homelab deployment, the rewrite averaged **about 50 MiB of RAM** compared with **474 MiB** for upstream 1.20.0. Active database files were **about 79% smaller** than upstream’s MongoDB files. [Resource usage charts](https://kirari04.github.io/your_spotify/about.html#resource-usage)
 
 [Documentation](https://kirari04.github.io/your_spotify/) · [Install with Docker Compose](https://kirari04.github.io/your_spotify/installation.html) · [Screenshots](https://kirari04.github.io/your_spotify/screenshots.html) · [Migrate from MongoDB](https://kirari04.github.io/your_spotify/migration.html)
 
