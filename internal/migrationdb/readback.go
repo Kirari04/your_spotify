@@ -212,6 +212,9 @@ func (s *Sink) readRecord(ctx context.Context, q *storedb.Queries, c mongomigrat
 			if err == nil && (details.SourceID != identity.SourceID || row.SpotifyID != details.SpotifyID || row.Name != details.Name) {
 				err = errors.New("artist metadata does not match the catalog row")
 			}
+			if err == nil {
+				err = verifyMusicBrainzCache(ctx, q, &details, id)
+			}
 		}
 	case mongomigrate.Albums:
 		err = verifyAlbum(ctx, q, id, identity.SourceID)
@@ -223,6 +226,15 @@ func (s *Sink) readRecord(ctx context.Context, q *storedb.Queries, c mongomigrat
 		err = verifyUsage(ctx, q, m)
 	case mongomigrate.SpotifyLimitEvents:
 		_, err = q.GetMongoLimitEvent(ctx, id)
+	case mongomigrate.ISRCLookups, mongomigrate.ISRCMergeJobs:
+		err = verifyRetainedRecord(c, m)
+		if err == nil {
+			if c == mongomigrate.ISRCLookups {
+				err = verifyISRCLookup(ctx, q, m)
+			} else {
+				err = verifyISRCMergeJob(ctx, q, m)
+			}
+		}
 	default:
 		err = errors.New("unexpected projected collection")
 	}

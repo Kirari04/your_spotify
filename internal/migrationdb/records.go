@@ -58,18 +58,10 @@ func writeRecord(ctx context.Context, tx *storage.Tx, collection mongomigrate.Co
 		}
 	case *mongomigrate.ISRCLookup:
 		expected = mongomigrate.ISRCLookups
-		// Lookup misses and their fetch times represent cache state of their own.
-		p.details = row
+		p, err = writeISRCLookup(ctx, tx, row)
 	case *mongomigrate.ISRCMergeJob:
 		expected = mongomigrate.ISRCMergeJobs
-		owner, err := getMapping(ctx, tx.Queries, mongomigrate.Users, row.StartedBy)
-		if err != nil {
-			return err
-		}
-		p.details = mergeJobDetails{Job: row, StartedByUserID: owner.DestinationID}
-		if row.StartedBy != "" && !owner.DestinationID.Valid {
-			p.issue("unresolved-merge-job-owner")
-		}
+		p, err = writeISRCMergeJob(ctx, tx, row)
 	default:
 		return errors.New("unsupported migration record")
 	}
@@ -83,11 +75,6 @@ func writeRecord(ctx context.Context, tx *storage.Tx, collection mongomigrate.Co
 		return errors.New("the destination key changed during migration replay")
 	}
 	return p.save(ctx, tx.Queries, collection, record.MongoID())
-}
-
-type mergeJobDetails struct {
-	Job             *mongomigrate.ISRCMergeJob
-	StartedByUserID sql.NullInt64
 }
 
 type accountDetails struct {
@@ -147,7 +134,12 @@ func writeArtist(ctx context.Context, tx *storage.Tx, row *mongomigrate.Artist) 
 		p.issue("unprojected-artist")
 		return p, nil
 	}
-	metadata, err := jsonText(row)
+	// Keep the legacy artist fields and expose Spotify genres under the key
+	// that the runtime catalog and genre queries use.
+	metadata, err := jsonText(struct {
+		*mongomigrate.Artist
+		SpotifyGenres []string `json:"genres,omitempty"`
+	}{row, row.Genres})
 	if err != nil {
 		return p, err
 	}
@@ -155,7 +147,14 @@ func writeArtist(ctx context.Context, tx *storage.Tx, row *mongomigrate.Artist) 
 		SpotifyID: row.SpotifyID, Name: row.Name, MetadataJSON: metadata,
 	})
 	p.id = key(artist.ID)
-	return p, err
+	if err != nil {
+		return p, err
+	}
+	cache, known, err := musicBrainzCache(row, artist.ID)
+	if err != nil || !known {
+		return p, err
+	}
+	return p, tx.PutMusicBrainzEnrichmentGenres(ctx, cache)
 }
 
 func writeAlbum(ctx context.Context, tx *storage.Tx, row *mongomigrate.Album) (projection, error) {

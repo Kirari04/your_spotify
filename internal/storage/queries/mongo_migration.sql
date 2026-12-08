@@ -60,9 +60,32 @@ SELECT CAST(COALESCE((
     SELECT 'spotify_block' FROM spotify_block b WHERE NOT EXISTS (
         SELECT 1 FROM mongo_source_records WHERE collection = 'globalpreferences' AND destination_id = b.id)
     UNION ALL
+    SELECT 'isrc_enrichment_lookups' FROM isrc_enrichment_lookups l WHERE NOT EXISTS (
+        SELECT 1 FROM mongo_source_records WHERE collection = 'isrclookups' AND destination_id = l.track_id)
+    UNION ALL
     SELECT 'sessions' FROM sessions
     LIMIT 1
 ), '') AS TEXT) AS unmapped;
+
+-- name: PutMongoISRCEnrichmentLookup :exec
+INSERT INTO isrc_enrichment_lookups (track_id, isrc, fetched_at_ms)
+VALUES (?, ?, ?)
+ON CONFLICT (track_id) DO UPDATE SET
+    isrc = excluded.isrc, fetched_at_ms = excluded.fetched_at_ms, attempts = 0, retry_at_ms = NULL;
+
+-- name: GetMongoISRCEnrichmentLookup :one
+SELECT * FROM isrc_enrichment_lookups WHERE track_id = ?;
+
+-- name: PutMongoISRCEnrichmentJob :exec
+UPDATE isrc_enrichment_job
+SET owner_id = sqlc.narg(owner_id), lookup_state = sqlc.arg(lookup_state),
+    retry_at_ms = sqlc.narg(retry_at_ms), slowdown_ms = sqlc.arg(slowdown_ms), lookup_revision = 0,
+    applying = FALSE, apply_after_isrc = '', apply_completed_at_ms = sqlc.narg(apply_completed_at_ms),
+    tracks_merged = sqlc.arg(tracks_merged), listens_repointed = sqlc.arg(listens_repointed), isrcs_stored = 0
+WHERE id = 1;
+
+-- name: GetMongoMusicBrainzGenres :one
+SELECT * FROM musicbrainz_artist_genres WHERE artist_id = ?;
 
 -- name: UpsertMongoUser :one
 INSERT INTO users (spotify_id, display_name, admin, spotify_reauth_required, share_token, first_listened_at_ms, last_import, id)

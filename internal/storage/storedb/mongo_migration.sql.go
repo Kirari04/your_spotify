@@ -75,6 +75,9 @@ SELECT CAST(COALESCE((
     SELECT 'spotify_block' FROM spotify_block b WHERE NOT EXISTS (
         SELECT 1 FROM mongo_source_records WHERE collection = 'globalpreferences' AND destination_id = b.id)
     UNION ALL
+    SELECT 'isrc_enrichment_lookups' FROM isrc_enrichment_lookups l WHERE NOT EXISTS (
+        SELECT 1 FROM mongo_source_records WHERE collection = 'isrclookups' AND destination_id = l.track_id)
+    UNION ALL
     SELECT 'sessions' FROM sessions
     LIMIT 1
 ), '') AS TEXT) AS unmapped
@@ -116,6 +119,23 @@ func (q *Queries) GetMongoArtist(ctx context.Context, id int64) (Artist, error) 
 		&i.SpotifyID,
 		&i.Name,
 		&i.MetadataJSON,
+	)
+	return i, err
+}
+
+const getMongoISRCEnrichmentLookup = `-- name: GetMongoISRCEnrichmentLookup :one
+SELECT track_id, isrc, fetched_at_ms, attempts, retry_at_ms FROM isrc_enrichment_lookups WHERE track_id = ?
+`
+
+func (q *Queries) GetMongoISRCEnrichmentLookup(ctx context.Context, trackID int64) (ISRCEnrichmentLookup, error) {
+	row := q.db.QueryRowContext(ctx, getMongoISRCEnrichmentLookup, trackID)
+	var i ISRCEnrichmentLookup
+	err := row.Scan(
+		&i.TrackID,
+		&i.ISRC,
+		&i.FetchedAtMS,
+		&i.Attempts,
+		&i.RetryAtMS,
 	)
 	return i, err
 }
@@ -232,6 +252,17 @@ func (q *Queries) GetMongoListenArtists(ctx context.Context, listenID int64) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const getMongoMusicBrainzGenres = `-- name: GetMongoMusicBrainzGenres :one
+SELECT artist_id, genres_json, next_attempt_at_ms FROM musicbrainz_artist_genres WHERE artist_id = ?
+`
+
+func (q *Queries) GetMongoMusicBrainzGenres(ctx context.Context, artistID int64) (MusicbrainzArtistGenre, error) {
+	row := q.db.QueryRowContext(ctx, getMongoMusicBrainzGenres, artistID)
+	var i MusicbrainzArtistGenre
+	err := row.Scan(&i.ArtistID, &i.GenresJSON, &i.NextAttemptAtMS)
+	return i, err
 }
 
 const getMongoSourceByDestination = `-- name: GetMongoSourceByDestination :one
@@ -373,6 +404,56 @@ func (q *Queries) PageMongoSourceRecords(ctx context.Context, arg PageMongoSourc
 		return nil, err
 	}
 	return items, nil
+}
+
+const putMongoISRCEnrichmentJob = `-- name: PutMongoISRCEnrichmentJob :exec
+UPDATE isrc_enrichment_job
+SET owner_id = ?1, lookup_state = ?2,
+    retry_at_ms = ?3, slowdown_ms = ?4, lookup_revision = 0,
+    applying = FALSE, apply_after_isrc = '', apply_completed_at_ms = ?5,
+    tracks_merged = ?6, listens_repointed = ?7, isrcs_stored = 0
+WHERE id = 1
+`
+
+type PutMongoISRCEnrichmentJobParams struct {
+	OwnerID            sql.NullInt64
+	LookupState        string
+	RetryAtMS          sql.NullInt64
+	SlowdownMS         int64
+	ApplyCompletedAtMS sql.NullInt64
+	TracksMerged       int64
+	ListensRepointed   int64
+}
+
+func (q *Queries) PutMongoISRCEnrichmentJob(ctx context.Context, arg PutMongoISRCEnrichmentJobParams) error {
+	_, err := q.db.ExecContext(ctx, putMongoISRCEnrichmentJob,
+		arg.OwnerID,
+		arg.LookupState,
+		arg.RetryAtMS,
+		arg.SlowdownMS,
+		arg.ApplyCompletedAtMS,
+		arg.TracksMerged,
+		arg.ListensRepointed,
+	)
+	return err
+}
+
+const putMongoISRCEnrichmentLookup = `-- name: PutMongoISRCEnrichmentLookup :exec
+INSERT INTO isrc_enrichment_lookups (track_id, isrc, fetched_at_ms)
+VALUES (?, ?, ?)
+ON CONFLICT (track_id) DO UPDATE SET
+    isrc = excluded.isrc, fetched_at_ms = excluded.fetched_at_ms, attempts = 0, retry_at_ms = NULL
+`
+
+type PutMongoISRCEnrichmentLookupParams struct {
+	TrackID     int64
+	ISRC        sql.NullString
+	FetchedAtMS int64
+}
+
+func (q *Queries) PutMongoISRCEnrichmentLookup(ctx context.Context, arg PutMongoISRCEnrichmentLookupParams) error {
+	_, err := q.db.ExecContext(ctx, putMongoISRCEnrichmentLookup, arg.TrackID, arg.ISRC, arg.FetchedAtMS)
+	return err
 }
 
 const putMongoSourceRecord = `-- name: PutMongoSourceRecord :exec
