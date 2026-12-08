@@ -1,0 +1,40 @@
+name: Go and Vue rewrite
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: corepack pnpm install --frozen-lockfile
+      - name: Verify generated code
+        run: |
+          corepack pnpm dlx @bufbuild/buf@1.76.0 lint
+          corepack pnpm dlx @bufbuild/buf@1.76.0 generate
+          go generate ./internal/storage
+          git diff --exit-code
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: corepack pnpm --dir apps/web lint
+      - run: corepack pnpm --dir apps/web test
+      - run: corepack pnpm --dir apps/web exec playwright install --with-deps chromium
+      - run: corepack pnpm --dir apps/web test:e2e
+      - name: Build and verify the single-container image
+        run: |
+          docker build --file Dockerfile.rewrite --tag yourspotify-rewrite:ci .
+          bash scripts/smoke-rewrite.sh yourspotify-rewrite:ci
