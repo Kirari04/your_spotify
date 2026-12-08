@@ -616,7 +616,7 @@ func TestMigratedUsageCountsTowardTheRollingHour(t *testing.T) {
 	if _, err := mongomigrate.Run(ctx, f, sink, mongomigrate.Options{BatchRows: 1}); !errors.Is(err, interrupted) {
 		t.Fatalf("interrupted run returned %v", err)
 	}
-	if count, err := db.Read().GetMongoRecentRequests(ctx, previous.Add(55*time.Minute).UnixMilli()); err != nil || count != 241 {
+	if count, err := recentRequests(ctx, db, previous.Add(55*time.Minute)); err != nil || count != 241 {
 		t.Fatalf("first run stored %d recent requests, error %v", count, err)
 	}
 	if err := db.Close(); err != nil {
@@ -652,6 +652,120 @@ func TestMigratedUsageCountsTowardTheRollingHour(t *testing.T) {
 		usage := budget(test.at)
 		if usage.HourlyUsed != test.hourlyUsed || usage.Used != test.daily || usage.Exhausted != test.exhausted ||
 			usage.Budget != 5312 || usage.HourlyBudget != spotify.DefaultHourlyBudget {
+			t.Errorf("at %v: %+v", test.at.Format(time.TimeOnly), usage)
+		}
+	}
+}
+
+func recentRequests(ctx context.Context, db *storage.Store, bucket time.Time) (int64, error) {
+	return db.Read().SumMongoRecentRequests(ctx, storedb.SumMongoRecentRequestsParams{
+		StartMS: bucket.UnixMilli(), EndMS: bucket.Add(spotify.RecentBucketSize).UnixMilli(),
+	})
+}
+
+// seedRecentRequests runs the backfill of schema migration 00017 as of now.
+// A database at version 16 has no rolling-hour buckets, so the table is
+// emptied first to stand for one that a paused migration wrote before the
+// upgrade.
+func seedRecentRequests(t *testing.T, path string, now time.Time) {
+	t.Helper()
+	data, err := os.ReadFile("../storage/migrations/00017_spotify_hourly_budget.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	start := strings.Index(text, "INSERT INTO spotify_recent_requests")
+	end := strings.Index(text, "-- +goose Down")
+	if start < 0 || end < start || !strings.Contains(text[start:end], "unixepoch('now')") {
+		t.Fatal("migration 00017 no longer has the expected backfill")
+	}
+	backfill := strings.ReplaceAll(text[start:end], "unixepoch('now')", strconv.FormatInt(now.Unix(), 10))
+	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM spotify_recent_requests;\n"+backfill); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A migration paused at schema version 16 has usage for the current hour but
+// no rolling-hour buckets. Upgrading runs 00017, which places that hour's
+// total at the upgrade bucket. Every resume replays all batches, so it must
+// replace that total instead of adding the hour's total again at the end of
+// the hour, however often it resumes.
+func TestResumedMigrationAfterUpgradeCountsTheHourOnce(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "migration.sqlite")
+	current := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	previous := current.Add(-time.Hour)
+	upgrade := current.Add(20*time.Minute + 40*time.Second)
+	f := sourceFixture(t, mongomigrate.Hanuta)
+	f.rows[mongomigrate.SpotifyUsages] = nil
+	f.add(t, mongomigrate.SpotifyUsages, 40, bson.M{"hour": current,
+		"sources": bson.M{"import": 150, "player": 10}, "outcomes": bson.M{"ok": 160}})
+	f.add(t, mongomigrate.SpotifyUsages, 41, bson.M{"hour": previous,
+		"sources": bson.M{"import": 200, "polling": 41}, "outcomes": bson.M{"ok": 241}})
+
+	db, sink := openSink(t, path, Options{})
+	f.stop = mongomigrate.SpotifyUsages
+	if _, err := mongomigrate.Run(ctx, f, sink, mongomigrate.Options{BatchRows: 1}); !errors.Is(err, interrupted) {
+		t.Fatalf("interrupted run returned %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	seedRecentRequests(t, path, upgrade)
+	db, sink = openSink(t, path, Options{})
+	if count, err := recentRequests(ctx, db, current.Add(20*time.Minute)); err != nil || count != 160 {
+		t.Fatalf("00017 placed %d requests at the upgrade bucket, error %v", count, err)
+	}
+
+	budget := func(now time.Time) spotify.BudgetUsage {
+		t.Helper()
+		records, err := spotifydb.ReadBudgetRecords(ctx, db.Read(), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return spotify.CalculateBudget(records, now)
+	}
+	// The first resume stops again after replaying the current hour.
+	if _, err := mongomigrate.Run(ctx, f, sink, mongomigrate.Options{BatchRows: 1}); !errors.Is(err, interrupted) {
+		t.Fatalf("second interrupted run returned %v", err)
+	}
+	if usage := budget(upgrade); usage.HourlyUsed != 160 {
+		t.Fatalf("after the first resume the rolling hour holds %d requests, want 160", usage.HourlyUsed)
+	}
+
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, sink = openSink(t, path, Options{})
+	f.stop = ""
+	if report, err := mongomigrate.Run(ctx, f, sink, mongomigrate.Options{BatchRows: 1}); err != nil || !report.Validated {
+		t.Fatalf("migration result %+v, error %v", report, err)
+	}
+	for _, bucket := range []struct {
+		at    time.Time
+		count int64
+	}{{current.Add(20 * time.Minute), 0}, {current.Add(55 * time.Minute), 160}, {previous.Add(55 * time.Minute), 241}} {
+		if count, err := recentRequests(ctx, db, bucket.at); err != nil || count != bucket.count {
+			t.Errorf("bucket %v holds %d requests, want %d, error %v", bucket.at.Format(time.TimeOnly), count, bucket.count, err)
+		}
+	}
+	for _, test := range []struct {
+		at                time.Time
+		hourlyUsed, daily int
+		exhausted         spotify.BudgetWindow
+	}{
+		{at: upgrade, hourlyUsed: 401, daily: 401, exhausted: spotify.BudgetHourly},
+		{at: current.Add(time.Hour + 2*time.Minute), hourlyUsed: 160, daily: 401},
+		{at: current.Add(time.Hour + 59*time.Minute), hourlyUsed: 160, daily: 401},
+		{at: current.Add(2 * time.Hour), hourlyUsed: 0, daily: 401},
+	} {
+		usage := budget(test.at)
+		if usage.HourlyUsed != test.hourlyUsed || usage.Used != test.daily || usage.Exhausted != test.exhausted {
 			t.Errorf("at %v: %+v", test.at.Format(time.TimeOnly), usage)
 		}
 	}

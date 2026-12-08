@@ -70,25 +70,49 @@ func writeUsage(ctx context.Context, tx *storage.Tx, row *mongomigrate.SpotifyUs
 			}
 		}
 	}
-	bucket, total := recentUsage(row)
-	if total == 0 {
-		return p, tx.ClearMongoRecentRequests(ctx, bucket)
+	recent := recentUsage(row)
+	// Clearing the whole hour also removes the total that schema migration
+	// 00017 placed at its upgrade bucket when it ran during a paused migration.
+	if err := tx.ClearMongoRecentRequests(ctx, storedb.ClearMongoRecentRequestsParams{StartMS: recent.start, EndMS: recent.end}); err != nil {
+		return p, err
 	}
-	return p, tx.PutMongoRecentRequests(ctx, storedb.PutMongoRecentRequestsParams{BucketMS: bucket, Count: total})
+	if recent.total == 0 {
+		return p, nil
+	}
+	return p, tx.PutMongoRecentRequests(ctx, storedb.PutMongoRecentRequestsParams{BucketMS: recent.bucket, Count: recent.total})
+}
+
+// hourUsage is one migrated hour in the rolling-hour buckets.
+type hourUsage struct {
+	// start and end bound the buckets of the hour.
+	start, end int64
+	// bucket is the last bucket of the hour, which receives every attempt.
+	bucket int64
+	total  int64
 }
 
 // recentUsage places the hour's attempts in the rolling-hour bucket at the end
 // of that hour, so they leave the rolling hour no earlier than the attempts
-// themselves would. The bucket depends only on the hour, so a resumed
-// migration overwrites the same bucket instead of adding to another one.
-// Each hour has its own bucket, and the migration has exclusive use of the
-// database, so the bucket holds only this hour's attempts.
-func recentUsage(row *mongomigrate.SpotifyUsage) (bucketMS, total int64) {
+// themselves would.
+//
+// The migration has exclusive use of the database until it completes, so
+// every bucket inside the hour holds attempts of that migrated hour: either
+// this function's bucket, or the bucket where schema migration 00017 placed
+// the hour's total when the database was upgraded while a migration was
+// paused. Writing the hour therefore replaces all of its buckets, so a
+// resumed migration, which replays every batch, counts the hour once.
+func recentUsage(row *mongomigrate.SpotifyUsage) hourUsage {
+	var total int64
 	for _, count := range row.Sources {
 		total += count
 	}
-	end := row.Hour.UTC().Truncate(time.Hour).Add(time.Hour - spotify.RecentBucketSize)
-	return end.UnixMilli(), total
+	start := row.Hour.UTC().Truncate(time.Hour)
+	return hourUsage{
+		start:  start.UnixMilli(),
+		end:    start.Add(time.Hour).UnixMilli(),
+		bucket: start.Add(time.Hour - spotify.RecentBucketSize).UnixMilli(),
+		total:  total,
+	}
 }
 
 func usageDimensions(row *mongomigrate.SpotifyUsage) map[string]map[string]int64 {
@@ -115,15 +139,12 @@ func verifyUsage(ctx context.Context, q *storedb.Queries, mapping storedb.MongoS
 	if !maps.Equal(got["source"], want.Sources) || !maps.Equal(got["outcome"], want.Outcomes) {
 		return errors.New("Spotify usage differs from migrated request counts")
 	}
-	bucket, total := recentUsage(&want)
-	recent, err := q.GetMongoRecentRequests(ctx, bucket)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = nil
-	}
+	recent := recentUsage(&want)
+	stored, err := q.SumMongoRecentRequests(ctx, storedb.SumMongoRecentRequestsParams{StartMS: recent.start, EndMS: recent.end})
 	if err != nil {
 		return err
 	}
-	if recent != total {
+	if stored != recent.total {
 		return errors.New("rolling-hour Spotify usage differs from migrated request counts")
 	}
 	return nil

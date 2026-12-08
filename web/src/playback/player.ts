@@ -13,6 +13,9 @@ import {
   settleDelay,
 } from "./actions";
 import {
+  confirm,
+  confirmWindow,
+  type Expectation,
   failureDelayFor,
   needsReconnect,
   optimistic,
@@ -20,7 +23,12 @@ import {
   type PlayerSnapshot,
   pollDelay,
   positionAt,
+  received,
 } from "./playerState";
+
+// Other tabs of the same browser learn about commands from this one.
+const channelName = "yourspotify-player";
+type CommandMessage = { owner: string; command: PlayerCommand };
 
 export { playerKey, refreshPlayer, settleDelay } from "./actions";
 export * from "./playerState";
@@ -35,6 +43,33 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
   const busy = ref(false);
   const notice = shallowRef<ActionError>();
   const key = computed(() => [...playerKey, owner.value ?? ""]);
+
+  // Spotify can answer a read with the state from before a command, for
+  // example to another tab that read while the command was applying. Until
+  // a read confirms the command or confirmWindow passes, the command's
+  // result is shown and the player is read once more when the window ends.
+  let expectations: Expectation[] = [];
+  let recheckTimer: number | undefined;
+  function expect(command: PlayerCommand) {
+    expectations = [
+      ...expectations.filter((e) => e.command.case !== command.case),
+      { command, until: Date.now() + confirmWindow },
+    ];
+  }
+  function scheduleRecheck(queryKey: readonly string[]) {
+    window.clearTimeout(recheckTimer);
+    if (!expectations.length) return;
+    const until = Math.max(...expectations.map((e) => e.until));
+    recheckTimer = window.setTimeout(
+      () => void queryClient.invalidateQueries({ queryKey }),
+      Math.max(0, until - Date.now()),
+    );
+  }
+  onScopeDispose(() => window.clearTimeout(recheckTimer));
+  watch(owner, () => {
+    expectations = [];
+    window.clearTimeout(recheckTimer);
+  });
 
   const query = useQuery<
     PlayerSnapshot,
@@ -53,9 +88,16 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
       if (state.error) return failureDelayFor(state.error, Date.now());
       return pollDelay(state.data, Date.now());
     },
-    queryFn: async ({ signal }): Promise<PlayerSnapshot> => {
+    queryFn: async ({ signal, queryKey }): Promise<PlayerSnapshot> => {
       const response = await playbackClient.getPlayer({}, { signal });
-      return { state: response.state, receivedAt: Date.now() };
+      const now = Date.now();
+      const previous = queryClient.getQueryData<PlayerSnapshot>(queryKey);
+      const reply = received(previous, response.state, now);
+      if (!expectations.length) return reply;
+      const { snapshot, pending } = confirm(reply, expectations, now);
+      expectations = pending;
+      scheduleRecheck(queryKey);
+      return snapshot;
     },
   });
 
@@ -102,6 +144,29 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
   });
   watch(owner, () => showNotice(undefined));
 
+  const channel =
+    typeof BroadcastChannel === "undefined"
+      ? undefined
+      : new BroadcastChannel(channelName);
+  let peerTimer: number | undefined;
+  channel?.addEventListener("message", (event: MessageEvent) => {
+    const message = event.data as Partial<CommandMessage> | undefined;
+    if (!message?.command || !owner.value || message.owner !== owner.value) {
+      return;
+    }
+    expect(message.command);
+    const queryKey = key.value;
+    window.clearTimeout(peerTimer);
+    peerTimer = window.setTimeout(
+      () => void queryClient.invalidateQueries({ queryKey }),
+      settleDelay,
+    );
+  });
+  onScopeDispose(() => {
+    window.clearTimeout(peerTimer);
+    channel?.close();
+  });
+
   // Spotify does not guarantee the order of player commands, so each one
   // waits for the previous answer. Reads pause until Spotify settles.
   let chain = Promise.resolve();
@@ -127,6 +192,8 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
       );
       try {
         await playbackClient.controlPlayer({ command });
+        expect(command);
+        channel?.postMessage({ owner: id, command } satisfies CommandMessage);
         return true;
       } catch (error) {
         queryClient.setQueryData(queryKey, snapshot);

@@ -155,10 +155,12 @@ INSERT INTO spotify_recent_requests (bucket_ms, count) VALUES (?, ?)
 ON CONFLICT (bucket_ms) DO UPDATE SET count = excluded.count;
 
 -- name: ClearMongoRecentRequests :exec
-DELETE FROM spotify_recent_requests WHERE bucket_ms = ?;
+DELETE FROM spotify_recent_requests
+WHERE bucket_ms >= sqlc.arg(start_ms) AND bucket_ms < sqlc.arg(end_ms);
 
--- name: GetMongoRecentRequests :one
-SELECT count FROM spotify_recent_requests WHERE bucket_ms = ?;
+-- name: SumMongoRecentRequests :one
+SELECT CAST(COALESCE(SUM(count), 0) AS INTEGER) AS count FROM spotify_recent_requests
+WHERE bucket_ms >= sqlc.arg(start_ms) AND bucket_ms < sqlc.arg(end_ms);
 
 -- name: ClearMongoUsageHour :exec
 DELETE FROM spotify_usage WHERE hour_ms = ?;

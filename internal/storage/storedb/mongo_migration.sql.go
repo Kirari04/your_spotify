@@ -20,11 +20,17 @@ func (q *Queries) ClearMongoListenArtists(ctx context.Context, listenID int64) e
 }
 
 const clearMongoRecentRequests = `-- name: ClearMongoRecentRequests :exec
-DELETE FROM spotify_recent_requests WHERE bucket_ms = ?
+DELETE FROM spotify_recent_requests
+WHERE bucket_ms >= ?1 AND bucket_ms < ?2
 `
 
-func (q *Queries) ClearMongoRecentRequests(ctx context.Context, bucketMs int64) error {
-	_, err := q.db.ExecContext(ctx, clearMongoRecentRequests, bucketMs)
+type ClearMongoRecentRequestsParams struct {
+	StartMS int64
+	EndMS   int64
+}
+
+func (q *Queries) ClearMongoRecentRequests(ctx context.Context, arg ClearMongoRecentRequestsParams) error {
+	_, err := q.db.ExecContext(ctx, clearMongoRecentRequests, arg.StartMS, arg.EndMS)
 	return err
 }
 
@@ -272,17 +278,6 @@ func (q *Queries) GetMongoMusicBrainzGenres(ctx context.Context, artistID int64)
 	var i MusicbrainzArtistGenre
 	err := row.Scan(&i.ArtistID, &i.GenresJSON, &i.NextAttemptAtMS)
 	return i, err
-}
-
-const getMongoRecentRequests = `-- name: GetMongoRecentRequests :one
-SELECT count FROM spotify_recent_requests WHERE bucket_ms = ?
-`
-
-func (q *Queries) GetMongoRecentRequests(ctx context.Context, bucketMs int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, getMongoRecentRequests, bucketMs)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
 }
 
 const getMongoSourceByDestination = `-- name: GetMongoSourceByDestination :one
@@ -552,6 +547,23 @@ type SetMongoTrackMergeParams struct {
 func (q *Queries) SetMongoTrackMerge(ctx context.Context, arg SetMongoTrackMergeParams) error {
 	_, err := q.db.ExecContext(ctx, setMongoTrackMerge, arg.MergedInto, arg.ID)
 	return err
+}
+
+const sumMongoRecentRequests = `-- name: SumMongoRecentRequests :one
+SELECT CAST(COALESCE(SUM(count), 0) AS INTEGER) AS count FROM spotify_recent_requests
+WHERE bucket_ms >= ?1 AND bucket_ms < ?2
+`
+
+type SumMongoRecentRequestsParams struct {
+	StartMS int64
+	EndMS   int64
+}
+
+func (q *Queries) SumMongoRecentRequests(ctx context.Context, arg SumMongoRecentRequestsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, sumMongoRecentRequests, arg.StartMS, arg.EndMS)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const upsertMongoImport = `-- name: UpsertMongoImport :one

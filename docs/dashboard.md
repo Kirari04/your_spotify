@@ -27,7 +27,7 @@ When Spotify is playing on one of your devices, a player appears at the bottom o
 
 The options menu on songs in **History**, the charts, the overview, song and artist pages, and album tracklists offers **Play** and **Add to queue**. In **History**, these actions also apply to a selection of listens: up to 100 tracks can be played and up to 20 can be queued at once.
 
-Spotify only accepts playback commands from Premium accounts and from devices that allow remote control. While the page is visible, the player reads playback about once a minute and again right after each song ends, and the elapsed time advances in between. Changes you make in YourSpotify show right away, and changes made in another Spotify app can take up to a minute to appear. Open tabs share these reads, and the player pauses when Spotify limits requests. If your Spotify sign-in does not include access to playback, the player asks you to reconnect Spotify. Shared statistics never show the player.
+Spotify only accepts playback commands from Premium accounts and from devices that allow remote control. While the page is visible, the player reads playback about once a minute and again right after each song ends, and the elapsed time advances in between. If Spotify keeps reporting a song after it should have ended, the player checks less often, down to once a minute. Changes you make in YourSpotify show right away in every open tab, and changes made in another Spotify app can take up to a minute to appear. Open tabs share these reads, and the player pauses when Spotify limits requests. If your Spotify sign-in does not include access to playback, the player asks you to reconnect Spotify. Shared statistics never show the player.
 
 ## Saving and removing
 

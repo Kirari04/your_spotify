@@ -9,6 +9,8 @@ import {
   SpotifyRetryAfterSchema,
 } from "../gen/yourspotify/v1/playback_pb";
 import {
+  confirm,
+  confirmWindow,
   failureDelayFor,
   formatPosition,
   nextRepeat,
@@ -16,6 +18,7 @@ import {
   pollDelay,
   positionAt,
   type PlayerSnapshot,
+  received,
 } from "./playerState";
 
 function snapshot(
@@ -87,6 +90,64 @@ describe("player polling", () => {
     expect(readsPerHour(600_000)).toBeLessThanOrEqual(66);
   });
 
+  // A stalled device can keep reporting the end of a track. Each reply
+  // here is fresh from Spotify, so the tab must back off by itself.
+  it("backs off while Spotify keeps reporting the same track end", () => {
+    function reads(progressMs: number, until: number) {
+      let count = 0;
+      let previous: PlayerSnapshot | undefined;
+      for (let now = 0; now < until; count++) {
+        const state = create(PlayerStateSchema, {
+          playing: true,
+          progressMs,
+          item: { id: "song", name: "Song", durationMs: 200_000 },
+        });
+        previous = received(previous, state, now);
+        now += pollDelay(previous, now);
+      }
+      return count;
+    }
+    for (const progress of [199_500, 200_000, 180_000]) {
+      expect(reads(progress, 600_000)).toBeLessThanOrEqual(14);
+      expect(reads(progress, 3_600_000)).toBeLessThanOrEqual(64);
+    }
+  });
+
+  it("reads right after a track end that Spotify reports on time", () => {
+    const ending = received(
+      undefined,
+      create(PlayerStateSchema, {
+        playing: true,
+        progressMs: 199_500,
+        item: { id: "song", name: "Song", durationMs: 200_000 },
+      }),
+      0,
+    );
+    expect(pollDelay(ending, 0)).toBe(2_000);
+    const next = received(
+      ending,
+      create(PlayerStateSchema, {
+        playing: true,
+        progressMs: 1_500,
+        item: { id: "next", name: "Next", durationMs: 200_000 },
+      }),
+      2_000,
+    );
+    expect(next.stalls).toBe(0);
+    expect(pollDelay(next, 2_000)).toBe(60_000);
+    // A repeated track starts again from the beginning.
+    const repeated = received(
+      ending,
+      create(PlayerStateSchema, {
+        playing: true,
+        progressMs: 1_500,
+        item: { id: "song", name: "Song", durationMs: 200_000 },
+      }),
+      2_000,
+    );
+    expect(repeated.stalls).toBe(0);
+  });
+
   it("stops for missing access and waits out Spotify rate limits", () => {
     for (const code of [
       Code.Unauthenticated,
@@ -151,5 +212,41 @@ describe("optimistic player commands", () => {
     expect(nextRepeat(RepeatMode.OFF)).toBe(RepeatMode.CONTEXT);
     expect(nextRepeat(RepeatMode.CONTEXT)).toBe(RepeatMode.TRACK);
     expect(nextRepeat(RepeatMode.TRACK)).toBe(RepeatMode.OFF);
+  });
+});
+
+describe("command confirmation", () => {
+  const pause = { case: "pause", value: true } as const;
+
+  it("keeps an accepted pause over a read from before Spotify applied it", () => {
+    const expectations = [{ command: pause, until: confirmWindow }];
+    // Another tab cached this read while the pause was applying.
+    const stale = snapshot(true, 50_000);
+    const shown = confirm(stale, expectations, 1_900);
+    expect(shown.snapshot.state?.playing).toBe(false);
+    expect(shown.snapshot.state?.progressMs).toBe(50_900);
+    expect(shown.pending).toEqual(expectations);
+
+    // A read that shows the pause confirms it.
+    const settled = confirm(snapshot(false, 51_000), expectations, 2_000);
+    expect(settled.snapshot.state?.playing).toBe(false);
+    expect(settled.pending).toEqual([]);
+  });
+
+  it("trusts reads once the confirmation window passed", () => {
+    const expectations = [{ command: pause, until: confirmWindow }];
+    const late = confirm(snapshot(true, 50_000), expectations, confirmWindow);
+    expect(late.snapshot.state?.playing).toBe(true);
+    expect(late.pending).toEqual([]);
+  });
+
+  it("checks only results it can predict", () => {
+    const expectations = [
+      { command: { case: "next", value: true } as const, until: 10_000 },
+      { command: { case: "shuffle", value: true } as const, until: 10_000 },
+    ];
+    const shown = confirm(snapshot(true, 50_000), expectations, 1_000);
+    expect(shown.snapshot.state?.shuffle).toBe(true);
+    expect(shown.pending.map((e) => e.command.case)).toEqual(["shuffle"]);
   });
 });

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -178,17 +179,127 @@ func TestGetPlayerReadsAreBoundedPerUser(t *testing.T) {
 	})
 	s.now = func() time.Time { return now }
 	read()
-	now = now.Add(9 * time.Second)
+	now = now.Add(10*time.Second + playerTrackEndSlack - time.Millisecond)
 	read()
 	if reads.Load() != 1 {
 		t.Fatalf("%d reads before the track ended", reads.Load())
 	}
-	now = now.Add(time.Second)
+	now = now.Add(time.Millisecond)
 	read()
 	if reads.Load() != 2 {
 		t.Fatalf("%d reads after the track ended", reads.Load())
 	}
 }
+
+// stalePlayback is a reply that stays the same however much time passes,
+// as from a device that stalled at the end of a track.
+func stalePlayback(progress int) string {
+	return strings.Replace(fixturePlayback, `"progress_ms": 61000`, `"progress_ms": `+strconv.Itoa(progress), 1)
+}
+
+// Spotify can keep reporting a playing track at or just before its end.
+// Tabs that poll every two seconds right before the expected end, window
+// focus and three tabs each reading every second must not spend more than
+// about one request per playerStallTTL while that lasts.
+func TestStalePlaybackAtTrackEndIsReadSparingly(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		progress int
+		pollsPer time.Duration
+		tabs     int
+	}{
+		{"half a second before the end, one tab every two seconds", 199500, 2 * time.Second, 1},
+		{"at the end, one tab every two seconds", 200000, 2 * time.Second, 1},
+		{"half a second before the end, three tabs every second", 199500, time.Second, 3},
+		{"at the end, three tabs every second", 200000, time.Second, 3},
+		{"twenty seconds before the end, one tab every second", 180000, time.Second, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var reads atomic.Int32
+			s := fixtureService(t, func(*http.Request) (*http.Response, error) {
+				reads.Add(1)
+				return fixtureResponse(200, stalePlayback(tc.progress)), nil
+			})
+			start := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+			now := start
+			s.now = func() time.Time { return now }
+			poll := func(until time.Time) {
+				for ; now.Before(until); now = now.Add(tc.pollsPer) {
+					for range tc.tabs {
+						if _, err := s.GetPlayer(t.Context(), &yourspotifyv1.GetPlayerRequest{}); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+			}
+			poll(start.Add(10 * time.Minute))
+			// Reads at 0, 2, 6, 14, 30 and 62 seconds, then once a minute.
+			if got := reads.Load(); got > 15 {
+				t.Errorf("%d requests in ten minutes", got)
+			}
+			poll(start.Add(time.Hour))
+			if got := reads.Load(); got > 65 {
+				t.Errorf("%d requests in an hour", got)
+			}
+		})
+	}
+}
+
+// The next track ends the backoff, so ordinary track changes and commands
+// are seen promptly.
+func TestTrackChangeAndCommandsResetTheStallBackoff(t *testing.T) {
+	var reads atomic.Int32
+	reply := stalePlayback(199500)
+	s := fixtureService(t, func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet {
+			return fixtureResponse(204, ""), nil
+		}
+		reads.Add(1)
+		return fixtureResponse(200, reply), nil
+	})
+	start := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	now := start
+	s.now = func() time.Time { return now }
+	read := func() *yourspotifyv1.PlayerState {
+		t.Helper()
+		res, err := s.GetPlayer(t.Context(), &yourspotifyv1.GetPlayerRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.State
+	}
+
+	// An ordinary transition: the read after the expected end shows the next track.
+	read()
+	now = now.Add(playerEndMinTTL)
+	reply = strings.Replace(fixturePlayback, `"Fixture Song"`, `"Next Song"`, 1)
+	if state := read(); state.Item.Name != "Next Song" || reads.Load() != 2 {
+		t.Fatalf("read after the end = %v after %d requests", state.Item, reads.Load())
+	}
+
+	// A stall backs off, and a command reads Spotify again right away.
+	reply = stalePlayback(199500)
+	for range 6 {
+		now = now.Add(playerStallTTL)
+		read()
+	}
+	before := reads.Load()
+	now = now.Add(5 * time.Second)
+	read()
+	if reads.Load() != before {
+		t.Fatalf("stalled state was read again after five seconds")
+	}
+	if _, err := s.ControlPlayer(t.Context(), &yourspotifyv1.ControlPlayerRequest{
+		Command: &yourspotifyv1.ControlPlayerRequest_Next{Next: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reply = strings.Replace(fixturePlayback, `"Fixture Song"`, `"Next Song"`, 1)
+	if state := read(); state.Item.Name != "Next Song" || reads.Load() != before+1 {
+		t.Fatalf("read after the command = %v after %d requests", state.Item, reads.Load())
+	}
+}
+
 
 func TestControlPlayerSendsDocumentedCommands(t *testing.T) {
 	for _, tc := range []struct {
@@ -325,5 +436,61 @@ func TestQueueTracksKeepsOrderAndReportsConfirmedPrefix(t *testing.T) {
 	}
 	if progress == nil || progress.QueuedCount != 2 || !progress.OutcomeUncertain {
 		t.Fatalf("progress = %v", progress)
+	}
+}
+
+// Another tab can read the player after a command but before Spotify
+// applies it. That stale reply must not be shared with the commanding tab's
+// read once Spotify settles, and sharing resumes once the command had time
+// to apply.
+func TestReadsNearACommandAreNotSharedWhileSpotifyApplies(t *testing.T) {
+	var reads atomic.Int32
+	var paused atomic.Bool
+	s := fixtureService(t, func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet {
+			return fixtureResponse(204, ""), nil
+		}
+		reads.Add(1)
+		if paused.Load() {
+			return fixtureResponse(200, strings.Replace(fixturePlayback, `"is_playing": true`, `"is_playing": false`, 1)), nil
+		}
+		return fixtureResponse(200, fixturePlayback), nil
+	})
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	read := func() *yourspotifyv1.PlayerState {
+		t.Helper()
+		res, err := s.GetPlayer(t.Context(), &yourspotifyv1.GetPlayerRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.State
+	}
+
+	read()
+	if _, err := s.ControlPlayer(t.Context(), &yourspotifyv1.ControlPlayerRequest{
+		Command: &yourspotifyv1.ControlPlayerRequest_Pause{Pause: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Tab B reads before Spotify applies the pause.
+	now = now.Add(100 * time.Millisecond)
+	if state := read(); !state.Playing || reads.Load() != 2 {
+		t.Fatal("Spotify had not applied the pause yet")
+	}
+	// Spotify applies the pause, and tab A reads once it settled.
+	paused.Store(true)
+	now = now.Add(800 * time.Millisecond)
+	if state := read(); state.Playing || reads.Load() != 3 {
+		t.Fatalf("settled read playing=%v after %d requests", state.Playing, reads.Load())
+	}
+
+	// Once the command settled, reads are shared again.
+	now = now.Add(playerCommandSettle)
+	read()
+	now = now.Add(time.Second)
+	read()
+	if reads.Load() != 4 {
+		t.Fatalf("%d requests after the command settled", reads.Load())
 	}
 }

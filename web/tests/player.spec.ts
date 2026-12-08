@@ -1,6 +1,6 @@
 import { create, toBinary } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { expect, test, type Page } from "@playwright/test";
+import { type BrowserContext, expect, test, type Page } from "@playwright/test";
 
 import {
   QueueProgressSchema,
@@ -40,16 +40,19 @@ function playerState(overrides: Record<string, unknown> = {}) {
 }
 
 async function fixture(
-  page: Page,
+  page: Page | BrowserContext,
   options: {
     player?: Record<string, unknown> | null;
     playerFailure?: Failure & { details?: unknown[] };
     controlFailure?: Failure;
     queueFailure?: Failure & { details?: unknown[] };
+    // Reads after a command that still show the state from before it.
+    staleReads?: number;
   } = {},
 ) {
   const calls: Call[] = [];
   let state = options.player === undefined ? playerState() : options.player;
+  let stale: { state: typeof state; reads: number } | undefined;
   const items = Array.from({ length: 3 }, (_, index) => ({
     id: trackId(index + 1),
     name: `Track ${index + 1}`,
@@ -101,6 +104,11 @@ async function fixture(
             json: options.playerFailure,
           });
         }
+        if (stale && stale.reads-- > 0) {
+          return route.fulfill({
+            json: stale.state ? { state: stale.state } : {},
+          });
+        }
         return route.fulfill({ json: state ? { state } : {} });
       case "ControlPlayer":
         if (options.controlFailure) {
@@ -109,6 +117,7 @@ async function fixture(
             json: options.controlFailure,
           });
         }
+        stale = { state, reads: options.staleReads ?? 0 };
         if (state && "pause" in request) state = { ...state, playing: false };
         if (state && "resume" in request) state = { ...state, playing: true };
         return route.fulfill({ json: {} });
@@ -208,6 +217,47 @@ for (const colorScheme of ["dark", "light"] as const) {
     await expect(page).toHaveURL(new RegExp(`/song/${songId}$`));
   });
 }
+
+test("keeps an accepted pause in every tab while Spotify still reports playback", async ({
+  context,
+}) => {
+  // The other tab and the commanding tab both read before Spotify applies the pause.
+  const calls = await fixture(context, { staleReads: 2 });
+  const pages = [await context.newPage(), await context.newPage()];
+  const players = pages.map((page) =>
+    page.getByRole("region", { name: "Spotify player" }),
+  );
+  for (const [index, page] of pages.entries()) {
+    await page.goto("/history");
+    await expect(
+      players[index].getByRole("button", { name: "Pause", exact: true }),
+    ).toBeVisible();
+  }
+  const reads = calls("GetPlayer").length;
+
+  await players[0].getByRole("button", { name: "Pause", exact: true }).click();
+  await expect
+    .poll(() => calls("GetPlayer").length)
+    .toBeGreaterThanOrEqual(reads + 2);
+  await pages[0].waitForTimeout(300);
+  for (const player of players) {
+    await expect(
+      player.getByRole("button", { name: "Play", exact: true }),
+    ).toBeVisible();
+  }
+
+  // Both tabs read again once the confirmation window ends and show the
+  // pause that Spotify now reports.
+  await expect
+    .poll(() => calls("GetPlayer").length, { timeout: 10_000 })
+    .toBeGreaterThanOrEqual(reads + 4);
+  await pages[0].waitForTimeout(300);
+  for (const player of players) {
+    await expect(
+      player.getByRole("button", { name: "Play", exact: true }),
+    ).toBeVisible();
+  }
+});
 
 test("hides the player with no active device and never polls shared pages", async ({
   page,
