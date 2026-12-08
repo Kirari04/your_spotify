@@ -8,6 +8,7 @@ import {
   startOfMonth,
   startOfWeek,
   startOfYear,
+  type Day,
 } from "date-fns";
 
 export const presets = [
@@ -22,7 +23,7 @@ export const presets = [
     id: "week",
     label: "Week",
     current: "This week",
-    start: (date: Date) => startOfWeek(date, { weekStartsOn: 1 }),
+    start: startOfWeek,
     shift: addWeeks,
   },
   {
@@ -71,7 +72,27 @@ export function timeZoneOrLocal(zone: string) {
   }
 }
 
-export function periodBounds(period: Period, now: Date, zone: string) {
+export function dateLocale(format?: string) {
+  if (!format || format === "default") return undefined;
+  try {
+    return Intl.getCanonicalLocales(format)[0];
+  } catch {
+    return undefined;
+  }
+}
+
+export function weekStart(day?: number): Day {
+  return day !== undefined && Number.isInteger(day) && day >= 0 && day <= 6
+    ? (day as Day)
+    : 1;
+}
+
+export function periodBounds(
+  period: Period,
+  now: Date,
+  zone: string,
+  weekStartsOn: Day = 1,
+) {
   if (period.kind === "all") return undefined;
   if (period.kind === "custom") {
     const start = parseDay(period.from, zone);
@@ -84,7 +105,7 @@ export function periodBounds(period: Period, now: Date, zone: string) {
   const anchor =
     (period.anchor && parseDay(period.anchor, zone)) ||
     new TZDate(now.getTime(), zone);
-  const start = preset.start(anchor);
+  const start = preset.start(anchor, { weekStartsOn });
   return { start, end: preset.shift(start, 1) };
 }
 
@@ -93,9 +114,10 @@ export function stepPeriod(
   change: number,
   now: Date,
   zone: string,
+  weekStartsOn: Day = 1,
 ): Period {
   const preset = presets.find((option) => option.id === period.unit)!;
-  const range = periodBounds(period, now, zone)!;
+  const range = periodBounds(period, now, zone, weekStartsOn)!;
   return { ...period, anchor: dayOf(preset.shift(range.start, change)) };
 }
 
@@ -120,12 +142,18 @@ export function readPeriod(
   return { kind: "preset", unit: preset?.id ?? "day", anchor };
 }
 
-export function rangeLabel(period: Period, now: Date, zone: string) {
+export function rangeLabel(
+  period: Period,
+  now: Date,
+  zone: string,
+  weekStartsOn: Day = 1,
+  locale?: string,
+) {
   if (period.kind === "all") return "All time";
-  const bounds = periodBounds(period, now, zone);
+  const bounds = periodBounds(period, now, zone, weekStartsOn);
   if (!bounds) return "Choose dates";
   const format = (date: Date, options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat("en-US", { ...options, timeZone: zone }).format(
+    new Intl.DateTimeFormat(locale, { ...options, timeZone: zone }).format(
       date,
     );
   const { start, end } = bounds;
@@ -137,6 +165,7 @@ export function rangeLabel(period: Period, now: Date, zone: string) {
       { kind: "preset", unit: period.unit },
       now,
       zone,
+      weekStartsOn,
     )!;
     if (current.start.getTime() === start.getTime())
       return presets.find((option) => option.id === period.unit)!.current;

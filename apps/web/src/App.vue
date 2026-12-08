@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useMutation, useQuery } from "@tanstack/vue-query";
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import {
@@ -12,6 +12,7 @@ import {
   sessionKey,
 } from "./api";
 import AppShell from "./components/AppShell.vue";
+import { rememberHistory, takeHistoryReturn } from "./router";
 
 const route = useRoute();
 const router = useRouter();
@@ -21,26 +22,32 @@ const session = useQuery({
 });
 const { data: user, isError, isPending, refetch } = session;
 const logoutError = ref(false);
+const loginFailed = computed(
+  () => route.name === "login" && Boolean(route.query.error),
+);
 
-watch([user, () => route.name], ([current, page], [previous]) => {
-  if (previous && previous.id !== current?.id) {
-    const oldHistoryKey = [...historyKey, previous.id];
-    void queryClient.cancelQueries({ queryKey: oldHistoryKey });
-    queryClient.removeQueries({ queryKey: oldHistoryKey });
-  }
-  if (current === null && page !== "login") {
-    if (page === "history")
-      sessionStorage.setItem("yourspotify-return", route.fullPath);
-    void router.replace({ name: "login" });
-  }
-  if (current && page === "login") {
-    const path = sessionStorage.getItem("yourspotify-return");
-    sessionStorage.removeItem("yourspotify-return");
-    void router.replace(
-      path && router.resolve(path).name === "history" ? path : "/history",
-    );
-  }
-});
+watch(
+  [user, () => route.name, loginFailed],
+  ([current, page, failed], [previous]) => {
+    if (previous && previous.id !== current?.id) {
+      const oldHistoryKey = [...historyKey, previous.id];
+      void queryClient.cancelQueries({ queryKey: oldHistoryKey });
+      queryClient.removeQueries({ queryKey: oldHistoryKey });
+    }
+    if (
+      current === null &&
+      page &&
+      page !== "login" &&
+      page !== "registrations-disabled"
+    ) {
+      if (page === "history") rememberHistory(route.fullPath);
+      void router.replace({ name: "login" });
+    }
+    if (current && page === "login" && !failed) {
+      void router.replace(takeHistoryReturn());
+    }
+  },
+);
 
 const logout = useMutation({
   mutationFn: async () => {
@@ -64,7 +71,11 @@ const logout = useMutation({
 </script>
 
 <template>
-  <RouterView v-if="route.name === 'login' && !user" />
+  <RouterView
+    v-if="
+      (route.name === 'login' && (loginFailed || (!user && !isPending))) ||
+      route.name === 'registrations-disabled'
+    " />
   <AppShell
     v-else-if="user && route.name !== 'login'"
     :key="user.id"

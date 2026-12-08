@@ -5,6 +5,7 @@ import {
   mdiChevronLeft,
   mdiChevronRight,
 } from "@mdi/js";
+import type { Day } from "date-fns";
 import {
   DialogClose,
   DialogContent,
@@ -28,7 +29,13 @@ import {
   type Unit,
 } from "./period";
 
-const props = defineProps<{ modelValue: Period; now: Date; zone: string }>();
+const props = defineProps<{
+  modelValue: Period;
+  now: Date;
+  zone: string;
+  weekStartsOn: Day;
+  locale?: string;
+}>();
 const emit = defineEmits<{ "update:modelValue": [period: Period] }>();
 const open = ref(false);
 const from = ref("");
@@ -37,10 +44,16 @@ const today = computed(() =>
   dayOf(new TZDate(props.now.getTime(), props.zone)),
 );
 const label = computed(() =>
-  rangeLabel(props.modelValue, props.now, props.zone),
+  rangeLabel(
+    props.modelValue,
+    props.now,
+    props.zone,
+    props.weekStartsOn,
+    props.locale,
+  ),
 );
 const bounds = computed(() =>
-  periodBounds(props.modelValue, props.now, props.zone),
+  periodBounds(props.modelValue, props.now, props.zone, props.weekStartsOn),
 );
 const custom = computed<Period>(() => ({
   kind: "custom",
@@ -67,7 +80,13 @@ function step(change: number) {
   if (props.modelValue.kind === "preset") {
     emit(
       "update:modelValue",
-      stepPeriod(props.modelValue, change, props.now, props.zone),
+      stepPeriod(
+        props.modelValue,
+        change,
+        props.now,
+        props.zone,
+        props.weekStartsOn,
+      ),
     );
   }
 }

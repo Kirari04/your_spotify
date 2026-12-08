@@ -23,7 +23,9 @@ import { duration, listenDate, listenedAt, spotifyUrl } from "./listens";
 const props = defineProps<{
   listen: HistoryListen;
   zone: string;
+  locale?: string;
   now: Date;
+  active: boolean;
   selected: boolean;
   optionCount: number;
   disabled: boolean;
@@ -31,11 +33,15 @@ const props = defineProps<{
 const emit = defineEmits<{
   select: [event: MouseEvent | KeyboardEvent];
   context: [];
+  activate: [];
+  clear: [];
   change: [group: boolean];
   navigate: [step: number];
 }>();
 
 const contextOpen = ref(false);
+const row = ref<HTMLElement>();
+const inActions = ref(false);
 const failedCover = ref(false);
 watch(
   () => props.listen.coverUrl,
@@ -46,13 +52,33 @@ watch(
 const trackUrl = computed(() => spotifyUrl("track", props.listen.trackId));
 const albumUrl = computed(() => spotifyUrl("album", props.listen.albumId));
 const timestamp = computed(() => listenDate(props.listen)?.toISOString());
-const played = computed(() => listenedAt(props.listen, props.zone, props.now));
+const played = computed(() =>
+  listenedAt(props.listen, props.zone, props.now, props.locale),
+);
 const trackName = computed(() => props.listen.trackName || "Unknown track");
 const action = computed(() => (props.listen.removed ? "Restore" : "Remove"));
 
 function openContext(open: boolean) {
-  if (open) emit("context");
+  if (open) {
+    row.value?.focus({ preventScroll: true });
+    emit("context");
+  }
   contextOpen.value = open;
+}
+
+function leaveRow(event: FocusEvent) {
+  if (
+    !(
+      event.relatedTarget instanceof Node &&
+      row.value?.contains(event.relatedTarget)
+    )
+  )
+    inActions.value = false;
+}
+
+function activateRow(event: FocusEvent) {
+  if (event.target === row.value) inActions.value = false;
+  emit("activate");
 }
 
 function click(event: MouseEvent) {
@@ -65,6 +91,16 @@ function click(event: MouseEvent) {
 }
 
 function keydown(event: KeyboardEvent) {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    if (inActions.value) {
+      inActions.value = false;
+      row.value?.focus();
+    } else {
+      emit("clear");
+    }
+    return;
+  }
   if (event.target !== event.currentTarget) return;
   switch (event.key) {
     case " ":
@@ -82,6 +118,20 @@ function keydown(event: KeyboardEvent) {
       event.preventDefault();
       openContext(true);
       break;
+    case "F2": {
+      event.preventDefault();
+      const actions = row.value?.querySelectorAll<HTMLElement>(
+        ".names a[href], .album-cell a[href], button",
+      );
+      const firstAction = Array.from(actions ?? []).find(
+        (control) => control.getClientRects().length,
+      );
+      if (firstAction) {
+        inActions.value = true;
+        firstAction.focus();
+      }
+      break;
+    }
     case "ArrowUp":
     case "ArrowDown":
       event.preventDefault();
@@ -96,115 +146,124 @@ function keydown(event: KeyboardEvent) {
     :open="contextOpen"
     :press-open-delay="300"
     @update:open="openContext">
-    <ContextMenuTrigger
-      as="div"
-      class="history-grid history-row"
-      :data-listen-id="listen.id"
-      role="row"
-      :aria-selected="selected"
-      tabindex="0"
-      @click="click"
-      @keydown="keydown">
-      <div role="gridcell" class="cover-cell">
-        <component
-          :is="trackUrl ? 'a' : 'span'"
-          class="row-cover"
-          :href="trackUrl"
-          :aria-label="trackUrl ? `Open ${trackName} in Spotify` : undefined"
-          :target="trackUrl ? '_blank' : undefined"
-          :rel="trackUrl ? 'noopener noreferrer' : undefined">
-          <img
-            v-if="listen.coverUrl && !failedCover"
-            :src="listen.coverUrl"
-            alt=""
-            loading="lazy"
-            @error="failedCover = true" />
-          <Icon v-else :path="mdiMusicNote" :size="18" />
-          <Icon v-if="trackUrl" class="play" :path="mdiPlay" :size="22" />
-        </component>
-      </div>
-      <div role="gridcell" class="names">
-        <div class="truncate track-name" :title="trackName">
-          <a
-            v-if="trackUrl"
+    <ContextMenuTrigger as-child>
+      <div
+        ref="row"
+        class="history-grid history-row"
+        :data-listen-id="listen.id"
+        role="row"
+        :aria-selected="selected"
+        :tabindex="active ? 0 : -1"
+        @focusin="activateRow"
+        @focusout="leaveRow"
+        @click="click"
+        @keydown="keydown">
+        <div role="gridcell" class="cover-cell">
+          <component
+            :is="trackUrl ? 'a' : 'span'"
+            class="row-cover"
             :href="trackUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            >{{ trackName }}</a
-          >
-          <template v-else>{{ trackName }}</template>
+            :tabindex="trackUrl ? -1 : undefined"
+            :aria-label="trackUrl ? `Open ${trackName} in Spotify` : undefined"
+            :target="trackUrl ? '_blank' : undefined"
+            :rel="trackUrl ? 'noopener noreferrer' : undefined">
+            <img
+              v-if="listen.coverUrl && !failedCover"
+              :src="listen.coverUrl"
+              alt=""
+              loading="lazy"
+              @error="failedCover = true" />
+            <Icon v-else :path="mdiMusicNote" :size="18" />
+            <Icon v-if="trackUrl" class="play" :path="mdiPlay" :size="22" />
+          </component>
         </div>
-        <div
-          v-if="listen.artists.length"
-          class="subtitle truncate"
-          :title="listen.artists.map((artist) => artist.name).join(', ')">
-          <template v-for="(artist, index) in listen.artists" :key="index">
-            <template v-if="index > 0">, </template>
+        <div role="gridcell" class="names">
+          <div class="truncate track-name" :title="trackName">
             <a
-              v-if="artist.id"
-              :href="spotifyUrl('artist', artist.id)"
+              v-if="trackUrl"
+              :href="trackUrl"
+              :tabindex="inActions ? 0 : -1"
               target="_blank"
               rel="noopener noreferrer"
-              >{{ artist.name }}</a
+              >{{ trackName }}</a
             >
-            <template v-else>{{ artist.name }}</template>
-          </template>
+            <template v-else>{{ trackName }}</template>
+          </div>
+          <div
+            v-if="listen.artists.length"
+            class="subtitle truncate"
+            :title="listen.artists.map((artist) => artist.name).join(', ')">
+            <template v-for="(artist, index) in listen.artists" :key="index">
+              <template v-if="index > 0">, </template>
+              <a
+                v-if="artist.id"
+                :href="spotifyUrl('artist', artist.id)"
+                :tabindex="inActions ? 0 : -1"
+                target="_blank"
+                rel="noopener noreferrer"
+                >{{ artist.name }}</a
+              >
+              <template v-else>{{ artist.name }}</template>
+            </template>
+          </div>
+          <div class="subtitle phone-date num">
+            <time :datetime="timestamp">{{ played }}</time>
+          </div>
         </div>
-        <div class="subtitle phone-date num">
+        <div
+          role="gridcell"
+          class="album-cell truncate"
+          :title="listen.albumName">
+          <a
+            v-if="albumUrl"
+            :href="albumUrl"
+            :tabindex="inActions ? 0 : -1"
+            target="_blank"
+            rel="noopener noreferrer"
+            >{{ listen.albumName }}</a
+          >
+          <template v-else>{{ listen.albumName }}</template>
+        </div>
+        <div role="gridcell" class="duration-cell num">
+          {{ duration(listen.durationMs) }}
+        </div>
+        <div role="gridcell" class="date-cell num">
           <time :datetime="timestamp">{{ played }}</time>
         </div>
-      </div>
-      <div
-        role="gridcell"
-        class="album-cell truncate"
-        :title="listen.albumName">
-        <a
-          v-if="albumUrl"
-          :href="albumUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          >{{ listen.albumName }}</a
-        >
-        <template v-else>{{ listen.albumName }}</template>
-      </div>
-      <div role="gridcell" class="duration-cell num">
-        {{ duration(listen.durationMs) }}
-      </div>
-      <div role="gridcell" class="date-cell num">
-        <time :datetime="timestamp">{{ played }}</time>
-      </div>
-      <div role="gridcell" class="options-cell">
-        <DropdownMenuRoot>
-          <DropdownMenuTrigger as-child>
-            <button
-              type="button"
-              class="icon-button options"
-              :aria-label="`Options for ${trackName}`">
-              <Icon :path="mdiDotsVertical" :size="20" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuPortal>
-            <DropdownMenuContent
-              class="menu"
-              align="end"
-              :collision-padding="8">
-              <DropdownMenuLabel class="menu-label">{{
-                trackName
-              }}</DropdownMenuLabel>
-              <DropdownMenuItem v-if="trackUrl" as-child class="menu-item">
-                <a :href="trackUrl" target="_blank" rel="noopener noreferrer"
-                  >Open in Spotify</a
+        <div role="gridcell" class="options-cell">
+          <DropdownMenuRoot>
+            <DropdownMenuTrigger as-child>
+              <button
+                type="button"
+                class="icon-button options"
+                :tabindex="inActions ? 0 : -1"
+                :aria-label="`Options for ${trackName}`">
+                <Icon :path="mdiDotsVertical" :size="20" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuPortal>
+              <DropdownMenuContent
+                class="menu"
+                align="end"
+                :collision-padding="8">
+                <DropdownMenuLabel class="menu-label">{{
+                  trackName
+                }}</DropdownMenuLabel>
+                <DropdownMenuItem v-if="trackUrl" as-child class="menu-item">
+                  <a :href="trackUrl" target="_blank" rel="noopener noreferrer"
+                    >Open in Spotify</a
+                  >
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  :class="['menu-item', { destructive: !listen.removed }]"
+                  :disabled="disabled"
+                  @select="emit('change', false)"
+                  >{{ action }} listen</DropdownMenuItem
                 >
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                :class="['menu-item', { destructive: !listen.removed }]"
-                :disabled="disabled"
-                @select="emit('change', false)"
-                >{{ action }} listen</DropdownMenuItem
-              >
-            </DropdownMenuContent>
-          </DropdownMenuPortal>
-        </DropdownMenuRoot>
+              </DropdownMenuContent>
+            </DropdownMenuPortal>
+          </DropdownMenuRoot>
+        </div>
       </div>
     </ContextMenuTrigger>
 
@@ -310,17 +369,6 @@ function keydown(event: KeyboardEvent) {
 @media (max-width: 900px) {
   .phone-date {
     display: block;
-  }
-  .options {
-    height: 40px;
-  }
-  @media (pointer: fine) {
-    .options:not(:focus-visible):not([data-state="open"]) {
-      opacity: 0;
-    }
-    .history-row:hover .options {
-      opacity: 1;
-    }
   }
 }
 </style>

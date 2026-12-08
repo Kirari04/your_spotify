@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { timestampDate, timestampFromDate } from "@bufbuild/protobuf/wkt";
 import {
   infiniteQueryOptions,
   useInfiniteQuery,
@@ -22,12 +22,15 @@ import {
   type HistoryListen,
   type SessionUser,
 } from "../gen/yourspotify/v1/app_pb";
+import { rememberHistory } from "../router";
 import HistoryRow from "./HistoryRow.vue";
 import { listenDate, listenedAt, selectListen, spotifyUrl } from "./listens";
 import {
+  dateLocale,
   periodBounds,
   readPeriod,
   timeZoneOrLocal,
+  weekStart,
   type Period,
 } from "./period";
 import PeriodSelector from "./PeriodSelector.vue";
@@ -41,6 +44,7 @@ const timer = window.setInterval(() => {
 }, 30_000);
 const followPeriod = ref(true);
 const selected = ref<string[]>([]);
+const focusedId = ref<string>();
 const listElement = ref<HTMLElement>();
 const heading = ref<HTMLElement>();
 const pager = ref<HTMLElement>();
@@ -51,6 +55,18 @@ let toastTimer: number | undefined;
 let viewRevision = 0;
 
 const zone = computed(() => timeZoneOrLocal(props.user.timezone));
+const locale = computed(() => dateLocale(props.user.dateFormat));
+const weekStartsOn = computed(() => weekStart(props.user.weekStartsOn));
+const blockedUntil = computed(() => {
+  if (!props.user.spotifyBlockedUntil) return;
+  const until = timestampDate(props.user.spotifyBlockedUntil);
+  if (until <= now.value) return;
+  return new Intl.DateTimeFormat(locale.value, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: zone.value,
+  }).format(until);
+});
 const viewerKey = computed(
   () => [...historyKey, props.user.id, zone.value] as const,
 );
@@ -58,7 +74,7 @@ const period = computed(() => readPeriod(route.query, zone.value));
 const removed = computed(() => route.query.removed === "1");
 const bounds = computed(() =>
   followPeriod.value
-    ? periodBounds(period.value, now.value, zone.value)
+    ? periodBounds(period.value, now.value, zone.value, weekStartsOn.value)
     : undefined,
 );
 const start = computed(() => bounds.value?.start.getTime());
@@ -151,6 +167,11 @@ const listens = computed(
   () => data.value?.pages.flatMap((page) => page.listens) ?? [],
 );
 const rowIds = computed(() => listens.value.map((listen) => listen.id));
+const activeId = computed(() =>
+  focusedId.value && rowIds.value.includes(focusedId.value)
+    ? focusedId.value
+    : rowIds.value[0],
+);
 const selection = computed(() =>
   selected.value.filter((id) => rowIds.value.includes(id)),
 );
@@ -158,6 +179,7 @@ const selection = computed(() =>
 watch([start, end, removed, zone], () => {
   viewRevision++;
   selected.value = [];
+  focusedId.value = undefined;
   closeToast();
 });
 watch(
@@ -185,6 +207,11 @@ function focusRow(index: number) {
 function moveFocus(index: number, step: number) {
   const next = index + step;
   if (next >= 0 && next < listens.value.length) focusRow(next);
+}
+
+function dismissToast() {
+  focusRow(rowIds.value.indexOf(activeId.value ?? ""));
+  closeToast();
 }
 
 function select(id: string, event: MouseEvent | KeyboardEvent) {
@@ -238,12 +265,14 @@ const update = useMutation({
           ? "Listen restored"
           : `${action.ids.length} listens restored`,
       );
+    await nextTick();
     if (
-      action.index !== undefined &&
+      before.viewRevision === viewRevision &&
       document.activeElement === document.body
     ) {
-      await nextTick();
-      focusRow(Math.min(action.index, listens.value.length - 1));
+      const index =
+        action.index ?? rowIds.value.findIndex((id) => action.ids.includes(id));
+      focusRow(Math.min(index, rowIds.value.length - 1));
     }
   },
   onError: (error, action, before) => {
@@ -289,7 +318,7 @@ function changeListens(listen: HistoryListen, group: boolean) {
     ids: picked,
     restore: listen.removed,
     offerUndo: !listen.removed,
-    index: rowIds.value.indexOf(listen.id),
+    index: rowIds.value.findIndex((id) => picked.includes(id)),
   });
 }
 
@@ -322,11 +351,13 @@ onUnmounted(() => {
         :model-value="period"
         :now="now"
         :zone="zone"
+        :locale="locale"
+        :week-starts-on="weekStartsOn"
         @update:model-value="changePeriod" />
     </template>
     <template v-if="last" #meta>
       <template v-if="listenDate(last)"
-        >Last played {{ listenedAt(last, zone, now) }}</template
+        >Last played {{ listenedAt(last, zone, now, locale) }}</template
       >
       <template v-if="last.artists.length"
         >{{ listenDate(last) ? " · " : ""
@@ -334,6 +365,18 @@ onUnmounted(() => {
       >
     </template>
   </PageHero>
+  <div v-if="user.spotifyReauthRequired || blockedUntil" role="status">
+    <p v-if="user.spotifyReauthRequired" class="status-strip">
+      Spotify needs you to log in again before new plays can be fetched.
+      <a href="/oauth/spotify" @click="rememberHistory(route.fullPath)"
+        >Log in again</a
+      >
+    </p>
+    <p v-if="blockedUntil" class="status-strip">
+      Spotify is blocking requests until {{ blockedUntil }}. New plays are
+      fetched after that.
+    </p>
+  </div>
   <p v-if="latest.isError.value && !isError" class="status-strip">
     <button type="button" class="button" @click="latest.refetch()">
       Retry latest listen
@@ -354,10 +397,15 @@ onUnmounted(() => {
       </div>
     </div>
 
+    <p id="listens-help" class="sr-only">
+      Use the up and down arrow keys to move between listens. Press Space to
+      select, F2 to access links, or Shift+F10 to open the listen menu.
+    </p>
     <div
       ref="listElement"
       role="grid"
       aria-labelledby="listens-heading"
+      aria-describedby="listens-help"
       aria-multiselectable="true"
       :aria-busy="isFetching">
       <div class="history-grid table-head" role="row">
@@ -388,12 +436,16 @@ onUnmounted(() => {
         :key="listen.id"
         :listen="listen"
         :zone="zone"
+        :locale="locale"
         :now="now"
+        :active="listen.id === activeId"
         :selected="selection.includes(listen.id)"
         :option-count="selection.includes(listen.id) ? selection.length : 1"
         :disabled="update.isPending.value"
         @select="select(listen.id, $event)"
         @context="selectContext(listen.id)"
+        @activate="focusedId = listen.id"
+        @clear="selected = []"
         @change="changeListens(listen, $event)"
         @navigate="moveFocus(index, $event)" />
     </div>
@@ -405,7 +457,9 @@ onUnmounted(() => {
       <span>Could not load the listens.</span>
       <button type="button" class="button" @click="refetch()">Try again</button>
     </div>
-    <p v-else-if="!listens.length" class="empty-state">
+    <p
+      v-else-if="!listens.length && (removed || last || latest.isError.value)"
+      class="empty-state">
       {{
         removed
           ? "No removed listens in this period."
@@ -434,7 +488,10 @@ onUnmounted(() => {
     </div>
   </section>
 
-  <div v-if="message || failure" class="history-toast">
+  <div
+    v-if="message || failure"
+    class="history-toast"
+    @keydown.esc.stop="dismissToast">
     <div v-if="message" role="status">{{ message }}</div>
     <div v-if="failure" role="alert">{{ failure }}</div>
     <button
@@ -449,7 +506,7 @@ onUnmounted(() => {
       type="button"
       aria-label="Dismiss message"
       class="icon-button"
-      @click="closeToast">
+      @click="dismissToast">
       ×
     </button>
   </div>
@@ -477,10 +534,11 @@ onUnmounted(() => {
 
 @media (max-width: 900px) {
   .history-grid {
-    grid-template-columns: 40px minmax(0, 1fr) 32px;
+    grid-template-columns: 40px minmax(0, 1fr);
   }
   .history-grid .duration-cell,
-  .history-grid .date-cell {
+  .history-grid .date-cell,
+  .history-grid .options-cell {
     display: none;
   }
 }

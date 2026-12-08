@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 
+defineProps<{ registrationsClosed?: boolean }>();
 const route = useRoute();
 const error = computed(() => {
   if (!route.query.error) return "";
@@ -22,8 +23,14 @@ const error = computed(() => {
 
 <template>
   <main class="centered">
-    <h1 class="wordmark">Your Spotify</h1>
-    <p class="welcome">
+    <h1 class="wordmark">
+      {{ registrationsClosed ? "Registrations are closed" : "Your Spotify" }}
+    </h1>
+    <p v-if="registrationsClosed" class="welcome">
+      This server is closed to new accounts. Existing listeners can log in with
+      their Spotify account.
+    </p>
+    <p v-else class="welcome">
       Your complete listening history, on your own server. Log in with the
       Spotify account it records.
     </p>

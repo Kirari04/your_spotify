@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { duration, selectListen } from "./listens";
-import { periodBounds, rangeLabel, readPeriod, stepPeriod } from "./period";
+import {
+  dateLocale,
+  periodBounds,
+  rangeLabel,
+  readPeriod,
+  stepPeriod,
+  weekStart,
+} from "./period";
 
 const zone = "Europe/Helsinki";
 const now = new Date("2026-03-29T12:00:00Z");
@@ -26,6 +33,32 @@ describe("listening period", () => {
       "2026-03-22T22:00:00.000Z",
     ]);
     expect(rangeLabel(previous, now, zone)).toBe("Last week");
+  });
+
+  it("uses Sunday when configured and falls back for an invalid weekday", () => {
+    const current = { kind: "preset", unit: "week" } as const;
+    const sunday = weekStart(0);
+    expect(isoBounds(periodBounds(current, now, zone, sunday))).toStrictEqual([
+      "2026-03-28T22:00:00.000Z",
+      "2026-04-04T21:00:00.000Z",
+    ]);
+    expect(
+      rangeLabel(stepPeriod(current, -1, now, zone, sunday), now, zone, sunday),
+    ).toBe("Last week");
+    expect(weekStart(7)).toBe(1);
+  });
+
+  it("formats calendar labels in the configured locale", () => {
+    const period = {
+      kind: "custom",
+      from: "2026-03-29",
+      to: "2026-03-29",
+    } as const;
+    expect(rangeLabel(period, now, zone, 1, dateLocale("en-GB"))).toBe(
+      "29 Mar 2026",
+    );
+    expect(dateLocale("default")).toBeUndefined();
+    expect(dateLocale("invalid_locale")).toBeUndefined();
   });
 
   it("accepts a calendar range, with an exclusive upper boundary", () => {

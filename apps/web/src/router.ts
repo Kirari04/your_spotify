@@ -3,7 +3,7 @@ import { createRouter, createWebHistory } from "vue-router";
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: "/", redirect: "/history" },
+    { path: "/", redirect: { name: "login" } },
     {
       path: "/history",
       name: "history",
@@ -14,9 +14,32 @@ export const router = createRouter({
       name: "login",
       component: () => import("./LoginPage.vue"),
     },
-    { path: "/:pathMatch(.*)*", component: () => import("./NotFound.vue") },
+    {
+      path: "/registrations-disabled",
+      name: "registrations-disabled",
+      component: () => import("./LoginPage.vue"),
+      props: { registrationsClosed: true },
+    },
+    {
+      path: "/:pathMatch(.*)*",
+      name: "not-found",
+      component: () => import("./NotFound.vue"),
+    },
   ],
   scrollBehavior(to, from, savedPosition) {
     return savedPosition ?? (to.path !== from.path ? { top: 0 } : undefined);
   },
 });
+
+const returnKey = "yourspotify-return";
+const historyPath = /^\/history\/?(?:[?#]|$)/i;
+
+export function rememberHistory(path: string) {
+  if (historyPath.test(path)) sessionStorage.setItem(returnKey, path);
+}
+
+export function takeHistoryReturn() {
+  const path = sessionStorage.getItem(returnKey);
+  sessionStorage.removeItem(returnKey);
+  return path && historyPath.test(path) ? path : "/history";
+}

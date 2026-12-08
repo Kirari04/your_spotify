@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+test.use({ locale: "en-US", timezoneId: "Europe/Helsinki" });
+
 const now = new Date("2026-10-10T12:00:00Z");
 const artist = { id: "artist", name: "Fixture Artist" };
 const fixture = Array.from({ length: 42 }, (_, index) => ({
@@ -24,13 +26,31 @@ async function installFixture(
     authenticated?: boolean;
     failOnce?: boolean;
     empty?: boolean;
+    reauth?: boolean;
+    dateFormat?: string;
+    weekStartsOn?: number;
+    spotifyBlockedUntil?: string;
   } = {},
 ) {
   let authenticated = options.authenticated ?? true;
   let failList = options.failOnce ?? false;
   const listens = options.empty ? [] : structuredClone(fixture);
   const updated: string[][] = [];
-  await page.clock.setFixedTime(now);
+  // Keep the subclass prototype intact when date-fns constructs a TZDate.
+  await page.addInitScript((time) => {
+    window.Date = new Proxy(Date, {
+      construct(target, args, newTarget) {
+        return Reflect.construct(
+          target,
+          args.length ? args : [time],
+          newTarget,
+        );
+      },
+      get(target, key, receiver) {
+        return key === "now" ? () => time : Reflect.get(target, key, receiver);
+      },
+    });
+  }, now.getTime());
   await page.route("**/fixture-cover.svg", (route) =>
     route.fulfill({
       contentType: "image/svg+xml",
@@ -48,6 +68,10 @@ async function installFixture(
                 id: "fixture",
                 displayName: "Fixture Listener",
                 timezone: "UTC",
+                spotifyReauthRequired: options.reauth,
+                dateFormat: options.dateFormat,
+                weekStartsOn: options.weekStartsOn,
+                spotifyBlockedUntil: options.spotifyBlockedUntil,
               },
             }
           : {},
@@ -105,6 +129,9 @@ async function installFixture(
     expire: () => {
       authenticated = false;
     },
+    authenticate: () => {
+      authenticated = true;
+    },
   };
 }
 
@@ -120,11 +147,15 @@ test("loads the desktop list, fetches a second page, removes a keyboard selectio
   ).toBeVisible();
   const first = page.locator("[data-listen-id='42']");
   const second = page.locator("[data-listen-id='41']");
+  const third = page.locator("[data-listen-id='40']");
   await expect(first).toContainText("3m 20s");
   await expect(
     page.getByText("Last played 11:59 AM · Fixture Artist"),
   ).toBeVisible();
   await expect(page.getByRole("grid")).toHaveCount(1);
+  const grid = page.getByRole("grid");
+  await expect(grid.locator('[tabindex="0"]')).toHaveCount(1);
+  await expect(first).toHaveAttribute("tabindex", "0");
 
   await page
     .getByRole("button", { name: "Load more" })
@@ -134,18 +165,44 @@ test("loads the desktop list, fetches a second page, removes a keyboard selectio
   await first.press("Space");
   await first.press("ArrowDown");
   await expect(second).toBeFocused();
+  await expect(second).toHaveAttribute("tabindex", "0");
+  await expect(first).toHaveAttribute("tabindex", "-1");
+  await second.press("F2");
+  const track = second.getByRole("link", {
+    name: "Fixture Track 2",
+    exact: true,
+  });
+  await expect(track).toBeFocused();
+  await track.press("Tab");
+  const artistLink = second.getByRole("link", { name: "Fixture Artist" });
+  await expect(artistLink).toBeFocused();
+  await artistLink.press("Escape");
+  await expect(second).toBeFocused();
+  await expect(track).toHaveAttribute("tabindex", "-1");
   await second.press("Shift+Space");
+  await first.click({ button: "right" });
+  await page
+    .getByRole("menuitem", { name: "Remove 2 listens" })
+    .press("Escape");
+  await expect(first).toBeFocused();
+  await first.press("ArrowDown");
   await second.press("Shift+F10");
   await page.getByRole("menuitem", { name: "Remove 2 listens" }).click();
   await expect(first).toHaveCount(0);
   await expect(second).toHaveCount(0);
+  await expect(third).toBeFocused();
   expect(updated).toStrictEqual([["42", "41"]]);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(first).toBeVisible();
+  await expect(first).toBeFocused();
   expect(updated).toStrictEqual([
     ["42", "41"],
     ["42", "41"],
   ]);
+  const dismiss = page.getByRole("button", { name: "Dismiss message" });
+  await dismiss.press("Escape");
+  await expect(dismiss).toHaveCount(0);
+  await expect(first).toBeFocused();
 });
 
 test("period controls filter the list while keeping the all-time hero and support retry", async ({
@@ -223,12 +280,91 @@ test("phone navigation supports theme, removed listens and logout", async ({
 test("redirects unauthenticated visitors on a direct History URL", async ({
   page,
 }) => {
-  await installFixture(page, { authenticated: false });
-  await page.goto("/history?period=all");
+  const { authenticate } = await installFixture(page, { authenticated: false });
+  const destination = "/history?period=week&at=2026-10-10";
+  await page.goto(destination);
   await expect(page).toHaveURL(/\/login$/);
   await expect(
     page.getByRole("heading", { name: "Your Spotify" }),
   ).toBeVisible();
+  await page.route("**/oauth/spotify", (route) => {
+    authenticate();
+    return route.fulfill({ status: 303, headers: { location: "/" } });
+  });
+  await page.getByRole("link", { name: "Log in with Spotify" }).click();
+  await expect(page).toHaveURL(destination);
+  await expect(page.getByRole("grid")).toBeVisible();
+});
+
+test("shows the registration error from the Spotify callback", async ({
+  page,
+}) => {
+  await installFixture(page, { authenticated: false });
+  await page.goto("/registrations-disabled");
+  await expect(
+    page.getByRole("heading", { name: "Registrations are closed" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Log in with Spotify" }),
+  ).toBeVisible();
+});
+
+test("puts the reauthorization strip under the hero and returns to the current period after retry", async ({
+  page,
+}) => {
+  await installFixture(page, { reauth: true });
+  const destination = "/history?period=all";
+  await page.goto(destination);
+  const strip = page.locator(".page-hero + [role='status']");
+  await expect(strip).toContainText("Spotify needs you to log in again");
+  let firstAttempt = true;
+  await page.route("**/oauth/spotify", (route) => {
+    const location = firstAttempt ? "/login?error=login_failed" : "/";
+    firstAttempt = false;
+    return route.fulfill({ status: 303, headers: { location } });
+  });
+  await strip.getByRole("link", { name: "Log in again" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Logging in with Spotify failed.",
+  );
+  await page.getByRole("link", { name: "Log in with Spotify" }).click();
+  await expect(page).toHaveURL(destination);
+  await expect(page.getByRole("grid")).toBeVisible();
+});
+
+test("uses History for an unsafe saved OAuth destination", async ({ page }) => {
+  await installFixture(page);
+  await page.addInitScript(() =>
+    sessionStorage.setItem("yourspotify-return", "//example.com/history"),
+  );
+  await page.goto("/");
+  await expect(page).toHaveURL("/history");
+  await expect(page.getByRole("grid")).toBeVisible();
+});
+
+test("applies the session's date, week, and Spotify block settings", async ({
+  page,
+}) => {
+  await installFixture(page, {
+    dateFormat: "en-GB",
+    weekStartsOn: 0,
+    spotifyBlockedUntil: "2026-10-12T12:00:00Z",
+  });
+  const listRequest = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/ListHistory") &&
+      request.postDataJSON().pageSize === 40,
+  );
+  await page.goto("/history?period=week");
+  expect((await listRequest).postDataJSON().start).toBe(
+    "2026-10-03T23:59:59.999Z",
+  );
+  await expect(
+    page.getByText("Last played 11:59 · Fixture Artist"),
+  ).toBeVisible();
+  await expect(page.locator(".page-hero + [role='status']")).toContainText(
+    "Spotify is blocking requests until 12 Oct 2026, 12:00.",
+  );
 });
 
 test("clears history when a request discovers an expired session", async ({
@@ -250,6 +386,7 @@ test("shows an empty history and uses the tablet rail", async ({ page }) => {
   await expect(
     page.getByText("Nothing played yet", { exact: true }),
   ).toBeVisible();
+  await expect(page.getByText(/^Nothing played yet[.]?$/)).toHaveCount(1);
   await expect(
     page.getByRole("columnheader", { name: "Album name" }),
   ).toHaveCount(0);
@@ -261,6 +398,67 @@ test("shows an empty history and uses the tablet rail", async ({ page }) => {
     "page",
   );
 });
+
+for (const [layout, width] of [
+  ["desktop", 1440],
+  ["rail", 1000],
+  ["phone", 390],
+] as const) {
+  for (const colorScheme of ["dark", "light"] as const) {
+    test(`applies computed hero and row styles on ${layout} in ${colorScheme} mode`, async ({
+      page,
+    }) => {
+      await installFixture(page);
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/history");
+
+      const hero = page.locator(".page-hero");
+      const expected =
+        colorScheme === "dark" ? "rgb(255, 255, 255)" : "rgb(27, 26, 30)";
+      await expect(hero).toHaveCSS("color", expected);
+      await expect(hero.getByRole("heading", { name: "History" })).toHaveCSS(
+        "color",
+        expected,
+      );
+      await expect(
+        hero.getByRole("link", { name: "Fixture Track 1" }),
+      ).toHaveCSS("color", expected);
+      await expect(
+        hero.getByRole("button", { name: "Choose dates: Today" }),
+      ).toHaveCSS("color", expected);
+      const lastPlayed = hero.getByText(/^Last played /);
+      const metaColor =
+        colorScheme === "dark" ? "1 1 1" : "0.105882 0.101961 0.117647";
+      await expect(lastPlayed).toHaveCSS(
+        "color",
+        `color(srgb ${metaColor} / 0.88)`,
+      );
+
+      const row = page.locator("[data-listen-id='42']");
+      await expect(row).toHaveCSS("min-height", "52px");
+      await expect(row).toHaveCSS("font-size", "16px");
+      await expect(row).toHaveCSS("border-bottom-style", "solid");
+      await expect(row).toHaveCSS("border-bottom-width", "1px");
+      await expect(row).toHaveCSS("border-bottom-color", /\/ 0\.7\)$/);
+      await expect(row).toHaveCSS("user-select", "none");
+      await expect(row).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await row.hover();
+      await expect(row).toHaveCSS("background-color", /\/ 0\.06\)$/);
+      await row.press("Space");
+      await expect(row).toHaveAttribute("aria-selected", "true");
+      await expect(row).toHaveCSS("background-color", /\/ 0\.12\)$/);
+      await row.press("Escape");
+      await expect(row).toHaveAttribute("aria-selected", "false");
+      await expect(row).toBeFocused();
+      const options = row.getByRole("button", {
+        name: "Options for Fixture Track 1",
+      });
+      if (layout === "phone") await expect(options).toBeHidden();
+      else await expect(options).toBeVisible();
+    });
+  }
+}
 
 test.describe("touch history", () => {
   test.use({

@@ -103,16 +103,13 @@ onUnmounted(() => tintVars.forEach((name) => style.removeProperty(name)));
 <style scoped>
 .page-hero {
   padding: 18px 28px 26px;
-  color: #fff;
+  color: var(--hero-text);
   background: linear-gradient(
     180deg,
     var(--tint-deep) 0%,
     var(--tint-mid) 68%,
     var(--bg) 100%
   );
-}
-:global(.light-vars) .page-hero {
-  color: var(--text);
 }
 .title-row {
   display: flex;

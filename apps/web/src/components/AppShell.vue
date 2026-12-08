@@ -112,7 +112,7 @@ const removedLocation = {
     </RouterLink>
     <button class="search" type="button" disabled aria-label="Search">
       <Icon :path="mdiMagnify" :size="18" />
-      <span class="wide">Search</span><kbd class="wide shortcut">/</kbd>
+      <span class="wide">Search</span><kbd class="wide shortcut">Ctrl+K</kbd>
     </button>
     <nav aria-label="Main" class="navigation">
       <div v-for="group in groups" :key="group.label" class="group">
@@ -189,11 +189,6 @@ const removedLocation = {
   </aside>
 
   <main id="main" class="content" tabindex="-1">
-    <p v-if="user.spotifyReauthRequired" class="status-strip">
-      Your Spotify connection expired.
-      <a href="/oauth/spotify">Log in with Spotify</a> to resume collecting
-      listens.
-    </p>
     <slot />
   </main>
 
@@ -344,6 +339,14 @@ a.nav-item:hover {
 .nav-item.active {
   color: var(--text);
   background: color-mix(in srgb, var(--tint) 18%, transparent);
+}
+.nav-item[aria-disabled="true"] {
+  color: var(--muted);
+}
+.search:disabled,
+.nav-item[aria-disabled="true"],
+.phone-button:disabled {
+  opacity: 0.72;
 }
 .footer {
   margin-top: auto;

@@ -32,6 +32,7 @@ h6 {
   --surface: #141317;
   --line: #24232a;
   --text: #f3f1f5;
+  --hero-text: #fff;
   --muted: #a8a3b0;
   --up: #5fd38d;
   --down: #f08080;
@@ -82,6 +83,7 @@ h6 {
   --surface: #ffffff;
   --line: #e7e3de;
   --text: #1b1a1e;
+  --hero-text: var(--text);
   --muted: #5f5a66;
   --up: #18733f;
   --down: #c23b3b;

@@ -21,7 +21,12 @@ export function listenDate(listen: HistoryListen) {
   return listen.playedAt ? timestampDate(listen.playedAt) : undefined;
 }
 
-export function listenedAt(listen: HistoryListen, timeZone: string, now: Date) {
+export function listenedAt(
+  listen: HistoryListen,
+  timeZone: string,
+  now: Date,
+  locale?: string,
+) {
   const date = listenDate(listen);
   if (!date) return "—";
   const time: Intl.DateTimeFormatOptions = {
@@ -33,7 +38,7 @@ export function listenedAt(listen: HistoryListen, timeZone: string, now: Date) {
     now.getTime() - date.getTime() < 86_400_000
       ? time
       : { ...time, day: "numeric", month: "short", year: "numeric" };
-  return new Intl.DateTimeFormat("en-US", dateOptions).format(date);
+  return new Intl.DateTimeFormat(locale, dateOptions).format(date);
 }
 
 export function spotifyUrl(type: "track" | "artist" | "album", id: string) {
