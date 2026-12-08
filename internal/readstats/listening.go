@@ -32,6 +32,7 @@ type OverviewOptions struct {
 	Size             BucketSize // Defaults to Day.
 	InstanceTimezone *time.Location
 	Now              time.Time // Defaults to the current time.
+	SessionLimit     int       // Include summaries of the longest sessions when positive.
 }
 
 // TimeBucket uses a civil date and wall-clock hour in the selected timezone.
@@ -46,6 +47,7 @@ type Overview struct {
 	stats.ListeningOverview
 	Timeline []TimeBucket
 	Timezone string
+	Sessions []stats.SessionSummary
 }
 
 type bucketKey struct {
@@ -108,8 +110,10 @@ func (r *Repository) Overview(ctx context.Context, scope Scope, options Overview
 		buckets := make(map[bucketKey]stats.Counts)
 		var scanErr error
 		listens := streamListens(ctx, q, scope.UserID, b, true, &scanErr)
+		sessions := stats.NewSessionRanking(DefaultSessionGap, options.SessionLimit)
 		out.ListeningOverview = stats.SummarizeListeningSeq(func(yield func(stats.Listen) bool) {
 			for listen := range listens {
+				sessions.Add(listen)
 				if options.Size == Hour {
 					addBucket(buckets, options.Size.key(listen.PlayedAt.In(loc), 0),
 						stats.Counts{Plays: 1, DurationMS: listen.DurationMS})
@@ -122,6 +126,7 @@ func (r *Repository) Overview(ctx context.Context, scope Scope, options Overview
 		if scanErr != nil {
 			return fmt.Errorf("stream overview listens: %w", scanErr)
 		}
+		out.Sessions = sessions.Finish()
 		if options.Size != Hour {
 			for _, daily := range out.Days {
 				year, month, day := daily.Day.Date()

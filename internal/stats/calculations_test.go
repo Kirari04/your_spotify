@@ -123,6 +123,14 @@ func TestSessionOverlapUsesImmediatelyPrecedingEnd(t *testing.T) {
 		{Listens: listens[2:], ElapsedMS: 2 * 60_000},
 	}
 	assertEqual(t, LongestSessions(listens, 10*time.Minute, 5), want)
+	ranking := NewSessionRanking(10*time.Minute, 5)
+	for _, listen := range listens {
+		ranking.Add(listen)
+	}
+	assertEqual(t, ranking.Finish(), []SessionSummary{
+		{Start: listens[0].PlayedAt, ElapsedMS: 12 * 60_000, Counts: Counts{Plays: 2, DurationMS: 62 * 60_000}},
+		{Start: listens[2].PlayedAt, ElapsedMS: 2 * 60_000, Counts: Counts{Plays: 1, DurationMS: 2 * 60_000}},
+	})
 }
 
 func TestLongestSessionsCutoff(t *testing.T) {
@@ -140,6 +148,14 @@ func TestLongestSessionsCutoff(t *testing.T) {
 	got := LongestSessions(listens, 0, 2)
 	assertEqual(t, got, want)
 	assertEqual(t, LongestSessionsSeq(slices.Values(listens), 0, 2), want)
+	ranking := NewSessionRanking(0, 2)
+	for _, listen := range listens {
+		ranking.Add(listen)
+	}
+	assertEqual(t, ranking.Finish(), []SessionSummary{
+		{Start: listens[3].PlayedAt, ElapsedMS: 10, Counts: Counts{Plays: 1, DurationMS: 10}},
+		{Start: listens[1].PlayedAt, ElapsedMS: 5, Counts: Counts{Plays: 1, DurationMS: 5}},
+	})
 	listens[3].DurationMS++
 	assertEqual(t, got, want)
 

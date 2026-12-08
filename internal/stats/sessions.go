@@ -5,6 +5,7 @@ import (
 	"container/heap"
 	"iter"
 	"slices"
+	"sort"
 	"time"
 )
 
@@ -60,10 +61,9 @@ func longestSessions(listens iter.Seq[Listen], source []Listen, maxGap time.Dura
 		}
 	}
 	for listen := range listens {
-		pause := listen.PlayedAt.Sub(previous.PlayedAt) - time.Duration(previous.DurationMS)*time.Millisecond
 		if end == 0 {
 			first = listen
-		} else if pause > maxGap {
+		} else if startsSession(previous, listen, maxGap) {
 			finish()
 			buffer = buffer[:0]
 			first, start = listen, end
@@ -88,6 +88,66 @@ func longestSessions(listens iter.Seq[Listen], source []Listen, maxGap time.Dura
 		}
 	}
 	return result
+}
+
+func startsSession(previous, next Listen, maxGap time.Duration) bool {
+	return next.PlayedAt.Sub(previous.PlayedAt)-time.Duration(previous.DurationMS)*time.Millisecond > maxGap
+}
+
+type SessionSummary struct {
+	Start     time.Time
+	ElapsedMS int64
+	Counts
+}
+
+// SessionRanking keeps the longest sessions from a chronological stream. Only
+// the active session and the requested summaries remain in memory.
+type SessionRanking struct {
+	maxGap   time.Duration
+	limit    int
+	active   SessionSummary
+	previous Listen
+	top      []SessionSummary
+}
+
+func NewSessionRanking(maxGap time.Duration, limit int) *SessionRanking {
+	return &SessionRanking{maxGap: maxGap, limit: limit}
+}
+
+func (r *SessionRanking) Add(listen Listen) {
+	if r.limit <= 0 {
+		return
+	}
+	if r.active.Plays > 0 && startsSession(r.previous, listen, r.maxGap) {
+		r.finish()
+	}
+	if r.active.Plays == 0 {
+		r.active.Start = listen.PlayedAt
+	}
+	r.active.Counts = r.active.Counts.add(listen.counts())
+	r.active.ElapsedMS = listen.PlayedAt.Sub(r.active.Start).Milliseconds() + listen.DurationMS
+	r.previous = listen
+}
+
+// Finish completes the final session and returns summaries in ranked order.
+func (r *SessionRanking) Finish() []SessionSummary {
+	if r.active.Plays > 0 {
+		r.finish()
+	}
+	return r.top
+}
+
+func (r *SessionRanking) finish() {
+	index := sort.Search(len(r.top), func(i int) bool {
+		return r.top[i].ElapsedMS < r.active.ElapsedMS
+	})
+	if index < r.limit {
+		if len(r.top) == r.limit {
+			r.top = r.top[:r.limit-1]
+		}
+		r.top = slices.Insert(r.top, index, r.active)
+	}
+	r.active = SessionSummary{}
 }
 
 type rankedSession struct {

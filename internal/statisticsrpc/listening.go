@@ -31,15 +31,12 @@ func (s *Service) GetOverview(ctx context.Context, req *yourspotifyv1.GetOvervie
 	if err != nil {
 		return nil, err
 	}
-	overview, err := s.stats.Overview(ctx, scope, readstats.OverviewOptions{InstanceTimezone: s.instanceTimezone})
+	overview, err := s.stats.Overview(ctx, scope, readstats.OverviewOptions{
+		InstanceTimezone: s.instanceTimezone, SessionLimit: sessionLimit,
+	})
 	if err != nil {
 		return nil, queryError(ctx, "read listening overview", err)
 	}
-	sessions, err := s.stats.Sessions(ctx, scope, readstats.DefaultSessionGap, sessionLimit)
-	if err != nil {
-		return nil, queryError(ctx, "read listening sessions", err)
-	}
-
 	out := &yourspotifyv1.GetOverviewResponse{
 		Total: listeningTotal(overview.Counts), Days: listeningDays(overview.Days),
 		DistinctTracks: uint64(overview.DistinctTracks), DistinctAlbums: uint64(overview.DistinctAlbums),
@@ -54,15 +51,10 @@ func (s *Service) GetOverview(ctx context.Context, req *yourspotifyv1.GetOvervie
 			Weekday: uint32(cell.Weekday), Hour: uint32(cell.Hour), Total: listeningTotal(cell.Counts),
 		})
 	}
-	for _, session := range sessions {
-		start := session.Listens[0].PlayedAt
-		end := time.UnixMilli(start.UnixMilli() + session.ElapsedMS).UTC()
-		counts := stats.Counts{Plays: int64(len(session.Listens))}
-		for _, listen := range session.Listens {
-			counts.DurationMS += listen.DurationMS
-		}
+	for _, session := range overview.Sessions {
+		end := time.UnixMilli(session.Start.UnixMilli() + session.ElapsedMS).UTC()
 		out.Sessions = append(out.Sessions, &yourspotifyv1.ListeningSession{
-			Start: timestamppb.New(start), End: timestamppb.New(end), Total: listeningTotal(counts),
+			Start: timestamppb.New(session.Start), End: timestamppb.New(end), Total: listeningTotal(session.Counts),
 		})
 	}
 	return out, nil
