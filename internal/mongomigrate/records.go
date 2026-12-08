@@ -68,6 +68,49 @@ type AccountSettings struct {
 	BlacklistedArtists   []string `bson:"blacklistedArtists"`
 }
 
+func defaultAccountSettings() AccountSettings {
+	return AccountSettings{
+		HistoryLine: true, PreferredStatsPeriod: "day", NBElements: 10,
+		MetricUsed: "number", DarkMode: "follow", DateFormat: "default", WeekStartsOn: 1,
+	}
+}
+
+// WithDefaults replaces unsupported preferences while retaining valid values.
+// The decoder keeps the source record intact for the migration report.
+func (s AccountSettings) WithDefaults() (AccountSettings, bool) {
+	defaults := defaultAccountSettings()
+	var corrected bool
+	switch s.PreferredStatsPeriod {
+	case "day", "week", "month", "year":
+	default:
+		s.PreferredStatsPeriod = defaults.PreferredStatsPeriod
+		corrected = true
+	}
+	if s.NBElements < 5 || s.NBElements > 50 {
+		s.NBElements = defaults.NBElements
+		corrected = true
+	}
+	if s.WeekStartsOn < 0 || s.WeekStartsOn > 6 {
+		s.WeekStartsOn = defaults.WeekStartsOn
+		corrected = true
+	}
+	if s.MetricUsed != "number" && s.MetricUsed != "duration" {
+		s.MetricUsed = defaults.MetricUsed
+		corrected = true
+	}
+	switch s.DarkMode {
+	case "follow", "dark", "light":
+	default:
+		s.DarkMode = defaults.DarkMode
+		corrected = true
+	}
+	if s.DateFormat == "" {
+		s.DateFormat = defaults.DateFormat
+		corrected = true
+	}
+	return s, corrected
+}
+
 type Listen struct {
 	Identity        `bson:",inline"`
 	OwnerID         SourceID   `bson:"owner"`

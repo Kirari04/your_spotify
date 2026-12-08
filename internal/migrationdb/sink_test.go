@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -235,8 +236,49 @@ func TestMigrateSQLiteAndResume(t *testing.T) {
 			if _, err := mongomigrate.Run(ctx, f, sink, mongomigrate.Options{}); !errors.Is(err, ErrComplete) {
 				t.Fatalf("completed rerun returned %v", err)
 			}
+			different, err = f.Inspect(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			different.Database = "other"
+			if err := sink.Begin(ctx, different, mongomigrate.ContractVersion); err == nil || errors.Is(err, ErrComplete) {
+				t.Fatalf("completed rerun from another source returned %v", err)
+			}
 			checkMigratedFixture(t, db, sink, opts, edition)
 		})
+	}
+}
+
+func TestMigrationReviewableAccounts(t *testing.T) {
+	ctx := t.Context()
+	f := sourceFixture(t, mongomigrate.Hanuta)
+	f.add(t, mongomigrate.Users, 3, bson.M{
+		"username": "Unsupported settings", "spotifyId": "review-user",
+		"settings": bson.M{"darkMode": "auto", "nbElements": 0, "weekStartsOn": 8, "metricUsed": "duration"},
+	})
+	f.add(t, mongomigrate.Users, 4, bson.M{
+		"username": "Unusable account", "accessToken": "discard-access",
+		"refreshToken": "discard-refresh", "publicToken": "discard-share",
+	})
+	db, sink := openSink(t, filepath.Join(t.TempDir(), "migration.sqlite"), Options{})
+	report, err := mongomigrate.Run(ctx, f, sink, mongomigrate.Options{})
+	if err != nil || !report.Validated || report.Issues[mongomigrate.InvalidAccountSettings].Count != 1 {
+		t.Fatalf("migration result %+v, error %v", report, err)
+	}
+	projected := lookupMapping(t, db, mongomigrate.Users, 3)
+	settings, err := db.Read().GetUserSettings(ctx, projected.DestinationID.Int64)
+	if err != nil || settings.DarkMode != "follow" || settings.NbElements != 10 ||
+		settings.WeekStartsOn != 1 || settings.MetricUsed != "duration" {
+		t.Fatalf("projected settings %+v, error %v", settings, err)
+	}
+	details, err := decodeDetails[accountDetails](projected)
+	if err != nil || details.OriginalSettings == nil || details.OriginalSettings.DarkMode != "auto" ||
+		details.OriginalSettings.NBElements != 0 || details.OriginalSettings.WeekStartsOn != 8 {
+		t.Fatalf("original settings %+v, error %v", details.OriginalSettings, err)
+	}
+	unprojected := lookupMapping(t, db, mongomigrate.Users, 4)
+	if unprojected.DestinationID.Valid || strings.Contains(unprojected.DetailsJSON, "discard-") {
+		t.Fatal("unusable account or its credentials were stored")
 	}
 }
 

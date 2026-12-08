@@ -62,11 +62,7 @@ func Decode(collection Collection, raw bson.Raw) (Record, []IssueCode, error) {
 	var record Record
 	switch collection {
 	case Users:
-		record = &Account{Settings: AccountSettings{
-			HistoryLine: true, PreferredStatsPeriod: "day", NBElements: 10,
-			MetricUsed: "number", DarkMode: "follow", DateFormat: "default",
-			WeekStartsOn: 1,
-		}}
+		record = &Account{Settings: defaultAccountSettings()}
 	case Artists:
 		record = &Artist{}
 	case Albums:
@@ -234,17 +230,10 @@ func accountIssues(row *Account) []IssueCode {
 		(!row.SpotifyReauthRequired && nonempty(row.AccessToken) && !nonempty(row.RefreshToken)) {
 		issues = append(issues, IncompleteSpotifyGrant)
 	}
-	settings := row.Settings
-	switch settings.PreferredStatsPeriod {
-	case "day", "week", "month", "year":
-		if settings.NBElements >= 5 && settings.NBElements <= 50 &&
-			settings.WeekStartsOn >= 0 && settings.WeekStartsOn <= 6 &&
-			(settings.MetricUsed == "number" || settings.MetricUsed == "duration") &&
-			(settings.DarkMode == "follow" || settings.DarkMode == "dark" || settings.DarkMode == "light") {
-			return issues
-		}
+	if _, corrected := row.Settings.WithDefaults(); corrected {
+		issues = append(issues, InvalidAccountSettings)
 	}
-	return append(issues, InvalidAccountSettings)
+	return issues
 }
 
 func catalogIssues(spotifyID string) []IssueCode {

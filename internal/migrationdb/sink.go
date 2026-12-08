@@ -137,10 +137,9 @@ func (s *Sink) Begin(ctx context.Context, source mongomigrate.SourceInfo, versio
 			return putMarker(ctx, tx, expected)
 		case err != nil:
 			return err
-		case current.Complete:
-			return ErrComplete
 		}
 		expected.UploadNamespace = current.UploadNamespace
+		expected.Complete = current.Complete
 		want, err := json.Marshal(expected)
 		if err != nil {
 			return err
@@ -151,6 +150,9 @@ func (s *Sink) Begin(ctx context.Context, source mongomigrate.SourceInfo, versio
 		}
 		if string(got) != string(want) {
 			return errors.New("SQLite destination is bound to another source, contract version, or upload destination")
+		}
+		if current.Complete {
+			return ErrComplete
 		}
 		return nil
 	})

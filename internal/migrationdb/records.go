@@ -93,10 +93,8 @@ type mergeJobDetails struct {
 type accountDetails struct {
 	LastPollAtMS       *int64
 	BlacklistedArtists []string
-	Unprojected        *mongomigrate.Account `json:",omitempty"`
-	AccessToken        *string               `json:",omitempty"`
-	RefreshToken       *string               `json:",omitempty"`
-	ShareToken         *string               `json:",omitempty"`
+	Unprojected        *mongomigrate.Account         `json:",omitempty"`
+	OriginalSettings   *mongomigrate.AccountSettings `json:",omitempty"`
 }
 
 func writeAccount(ctx context.Context, tx *storage.Tx, row *mongomigrate.Account, existing sql.NullInt64) (projection, error) {
@@ -104,8 +102,7 @@ func writeAccount(ctx context.Context, tx *storage.Tx, row *mongomigrate.Account
 	p := projection{details: details}
 	spotifyID := stringValue(row.SpotifyID)
 	if spotifyID.String == "" {
-		p.details = accountDetails{Unprojected: row, AccessToken: row.AccessToken,
-			RefreshToken: row.RefreshToken, ShareToken: row.PublicToken}
+		p.details = accountDetails{Unprojected: row}
 		p.issue("unprojected-user")
 		return p, nil
 	}
@@ -123,7 +120,12 @@ func writeAccount(ctx context.Context, tx *storage.Tx, row *mongomigrate.Account
 			return p, err
 		}
 	}
-	settings := row.Settings
+	settings, corrected := row.Settings.WithDefaults()
+	if corrected {
+		details.OriginalSettings = &row.Settings
+		p.details = details
+		p.issue("account-settings-defaulted")
+	}
 	if err := tx.PutUserSettings(ctx, storedb.PutUserSettingsParams{
 		UserID: id, HistoryLine: settings.HistoryLine, PreferredStatsPeriod: settings.PreferredStatsPeriod,
 		NbElements: settings.NBElements, MetricUsed: settings.MetricUsed, DarkMode: settings.DarkMode,
