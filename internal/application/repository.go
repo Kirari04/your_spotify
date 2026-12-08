@@ -129,6 +129,13 @@ func (r repository) SaveSpotifyLogin(ctx context.Context, account oauthflow.Acco
 			ExpiresAtMS:    sql.NullInt64{Int64: account.ExpiresAt.UnixMilli(), Valid: !account.ExpiresAt.IsZero()},
 			AuthorizedAtMS: sql.NullInt64{Int64: time.Now().UnixMilli(), Valid: true},
 		}
+		if !credentials.RefreshToken.Valid {
+			previous, err := tx.GetSpotifyCredentials(ctx, id)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			credentials.RefreshToken = previous.RefreshToken
+		}
 		if _, err := tx.PutSpotifyCredentials(ctx, credentials); err != nil {
 			return err
 		}
@@ -153,11 +160,7 @@ func createAccount(ctx context.Context, tx *storage.Tx, account oauthflow.Accoun
 	if displayName == "" {
 		displayName = account.SpotifyID
 	}
-	user, err := tx.CreateUser(ctx, storedb.CreateUserParams{
+	return tx.CreateUser(ctx, storedb.CreateUserParams{
 		SpotifyID: account.SpotifyID, DisplayName: displayName, Admin: count == 0,
 	})
-	if err != nil {
-		return storedb.User{}, err
-	}
-	return user, tx.CreateDefaultUserSettings(ctx, user.ID)
 }
