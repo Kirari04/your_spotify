@@ -1,6 +1,19 @@
 // Picks a cover's main colour and derives the page tint from it.
 
 export type Rgb = [number, number, number];
+
+export function sampleCover(image: HTMLImageElement): Rgb | null {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 24;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return null;
+  try {
+    context.drawImage(image, 0, 0, 24, 24);
+    return dominantColor(context.getImageData(0, 0, 24, 24).data);
+  } catch {
+    return null;
+  }
+}
 export type ColorMode = "dark" | "light";
 export type Tint = { tint: string; deep: string; mid: string; bar: string };
 

@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useRoute } from "vue-router";
 
 import PageHero from "../components/PageHero.vue";
+import PlaylistAction from "../playback/PlaylistAction.vue";
 import {
   catalog,
   dateLabel,
@@ -29,7 +30,7 @@ import "./styles.css";
 
 const route = useRoute();
 const context = useInsights();
-const { locale, zone, query, bucket } = context;
+const { locale, zone, query, bucket, user } = context;
 const { data, isPending, isError, refetch } = usePeriodInsight(
   context,
   "discoveries",
@@ -191,6 +192,10 @@ const listLocation = (section: string, tab?: string) => ({
           "
           link-label="See all new songs">
           <template #controls>
+            <PlaylistAction
+              :user="user"
+              :track-ids="songs.slice(0, limit).map(({ id }) => id)"
+              label="Create playlist from new songs" />
             <InsightSelect
               v-model="songTab"
               label="New songs by"
@@ -222,6 +227,13 @@ const listLocation = (section: string, tab?: string) => ({
           "
           link-label="See all listening phases">
           <template #controls>
+            <PlaylistAction
+              v-if="phaseTab === 'songs'"
+              :user="user"
+              :track-ids="
+                phases.slice(0, limit).map(({ item }) => item?.id ?? '')
+              "
+              label="Create playlist from hooked songs" />
             <InsightSelect
               v-model="phaseTab"
               label="Hooked catalog"
@@ -327,6 +339,12 @@ const listLocation = (section: string, tab?: string) => ({
             </p>
           </StatsSection>
           <StatsSection title="Songs you kept playing">
+            <template #controls>
+              <PlaylistAction
+                :user="user"
+                :track-ids="keptSongs.slice(0, 5).map(({ id }) => id)"
+                label="Create playlist from songs you kept playing" />
+            </template>
             <RankRows
               v-if="keptSongs.length"
               :items="keptSongs"

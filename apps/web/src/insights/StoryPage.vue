@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 
 import PageHero from "../components/PageHero.vue";
 import { timeZoneOrLocal } from "../history/period";
+import PlaylistAction from "../playback/PlaylistAction.vue";
 import { catalog, itemLocation } from "../statistics/model";
 import QueryState from "../statistics/QueryState.vue";
 import StatsSection from "../statistics/StatsSection.vue";
@@ -25,7 +26,7 @@ import "./story.css";
 const route = useRoute();
 const router = useRouter();
 const context = useStorySession();
-const { locale, day } = context;
+const { locale, day, user } = context;
 const [songs, artists] = catalog;
 const previewLimit = 10;
 const fullLimit = 100;
@@ -212,6 +213,16 @@ function yearLink(year: number) {
               : undefined
           "
           :link-label="`See all forgotten ${group.title.toLowerCase()}`">
+          <template v-if="group.catalog === songs" #controls>
+            <PlaylistAction
+              :user="user"
+              :track-ids="
+                group.forgotten
+                  .slice(0, previewLimit)
+                  .map(({ item }) => item?.id ?? '')
+              "
+              label="Create playlist from forgotten songs" />
+          </template>
           <StoryFavorites
             v-if="group.forgotten.length"
             :items="group.forgotten.slice(0, previewLimit)"
@@ -227,6 +238,12 @@ function yearLink(year: number) {
         class="story-rule"
         :link="!view && data?.hooks.length ? storyLocation('hooks') : undefined"
         link-label="See all hooks">
+        <template #controls>
+          <PlaylistAction
+            :user="user"
+            :track-ids="(data?.hooks ?? []).map(({ item }) => item?.id ?? '')"
+            label="Create playlist from your hooks" />
+        </template>
         <p class="stats-message">
           The songs that took over, strongest first. The bars show how many
           weeks each song held you.
@@ -282,6 +299,16 @@ function yearLink(year: number) {
               : undefined
           "
           :link-label="`See all ${group.loyalTitle.toLowerCase()}`">
+          <template v-if="group.catalog === songs" #controls>
+            <PlaylistAction
+              :user="user"
+              :track-ids="
+                group.loyal
+                  .slice(0, previewLimit)
+                  .map(({ item }) => item?.id ?? '')
+              "
+              label="Create playlist from evergreen songs" />
+          </template>
           <StoryFavorites
             v-if="group.loyal.length"
             :items="group.loyal.slice(0, previewLimit)"
@@ -298,6 +325,20 @@ function yearLink(year: number) {
         :title="category.label"
         class="story-rule">
         <template #controls>
+          <PlaylistAction
+            v-if="category === songs && !isPlaceholderData"
+            :user="user"
+            :track-ids="
+              (view === 'forgotten'
+                ? favorites.forgotten
+                : favorites.loyal
+              ).map(({ item }) => item?.id ?? '')
+            "
+            :label="
+              view === 'forgotten'
+                ? 'Create playlist from forgotten songs'
+                : 'Create playlist from evergreen songs'
+            " />
           <nav class="story-controls" aria-label="Favorite category">
             <RouterLink
               v-for="option in [songs, artists]"

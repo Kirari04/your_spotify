@@ -72,7 +72,7 @@ const groups = [
         label: "On this day",
         to: "/on-this-day",
         icon: mdiCalendarSyncOutline,
-        enabled: false,
+        enabled: true,
       },
     ],
   },
@@ -92,21 +92,21 @@ const groups = [
   {
     label: "Insights",
     items: [
-      { label: "Habits", to: "/habits", icon: mdiClockOutline, enabled: false },
-      { label: "Taste", to: "/taste", icon: mdiChartBar, enabled: false },
+      { label: "Habits", to: "/habits", icon: mdiClockOutline, enabled: true },
+      { label: "Taste", to: "/taste", icon: mdiChartBar, enabled: true },
       {
         label: "Discoveries",
         to: "/discoveries",
         icon: mdiCompassOutline,
-        enabled: false,
+        enabled: true,
       },
       {
         label: "Your story",
         to: "/story",
         icon: mdiBookOpenPageVariantOutline,
-        enabled: false,
+        enabled: true,
       },
-      { label: "Recap", to: "/recap", icon: mdiTextBoxOutline, enabled: false },
+      { label: "Recap", to: "/recap", icon: mdiTextBoxOutline, enabled: true },
     ],
   },
   {

@@ -2,13 +2,14 @@
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { TZDate } from "@date-fns/tz";
-import { computed, ref, watch } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import PageHero from "../components/PageHero.vue";
 import type { RecapRank } from "../gen/yourspotify/v1/insights_pb";
 import { RankingMetric } from "../gen/yourspotify/v1/statistics_pb";
 import { dayOf, timeZoneOrLocal } from "../history/period";
+import PlaylistAction from "../playback/PlaylistAction.vue";
 import {
   catalog,
   dateLabel,
@@ -46,7 +47,7 @@ import "./styles.css";
 const route = useRoute();
 const router = useRouter();
 const context = useInsights();
-const { locale, zone, rankingMetric } = context;
+const { locale, zone, rankingMetric, user } = context;
 const list = computed(() => route.params.list);
 const titles = {
   changes: "Ranking changes",
@@ -348,8 +349,14 @@ const letter = computed(() => {
   return [first, second].filter(Boolean);
 });
 const copyStatus = ref("");
+const imageStatus = ref("");
+const sharing = ref(false);
+let exportVersion = 0;
+onScopeDispose(() => exportVersion++);
 watch(year, () => {
   copyStatus.value = "";
+  imageStatus.value = "";
+  exportVersion++;
 });
 async function copyLetter() {
   try {
@@ -359,6 +366,74 @@ async function copyLetter() {
     copyStatus.value = "Recap copied.";
   } catch {
     copyStatus.value = "Could not copy the recap.";
+  }
+}
+async function shareImage() {
+  if (sharing.value || total.value === 0n) return;
+  sharing.value = true;
+  imageStatus.value = "";
+  const selected = year.value;
+  const version = exportVersion;
+  const minutes = (current.value?.total?.durationMs ?? 0n) / 60_000n;
+  const stat = data.value?.durationChangePercent;
+  const info = {
+    title: `${selected}${data.value?.soFar ? " so far" : ""}`,
+    artists: artists.value
+      .slice(0, 5)
+      .map((item) => ({ name: item.name, image: item.imageUrl })),
+    songs: tracks.value
+      .slice(0, 5)
+      .map((item) => ({ name: item.name, image: item.imageUrl })),
+    facts: [
+      {
+        value: count(minutes, "minute", locale.value),
+        label:
+          stat === undefined
+            ? "listened"
+            : `${stat > 0 ? "+" : ""}${stat}% vs ${previousYear.value}`,
+      },
+      ...(topAlbum.value?.name
+        ? [
+            {
+              value: topAlbum.value.name,
+              label: "top album",
+              image: topAlbum.value.imageUrl,
+            },
+          ]
+        : []),
+      ...(rhythm.value
+        ? [{ value: rhythm.value.label, label: "time of day" }]
+        : []),
+      ...(data.value?.longestStreak?.days
+        ? [
+            {
+              value: count(data.value.longestStreak.days, "day", locale.value),
+              label: "longest streak",
+            },
+          ]
+        : []),
+      ...(taste.value?.genres[0]?.genre
+        ? [{ value: taste.value.genres[0].genre, label: "top genre" }]
+        : []),
+      ...(taste.value?.musicalAge !== undefined
+        ? [
+            {
+              value: count(taste.value.musicalAge, "year", locale.value),
+              label: "musical age",
+            },
+          ]
+        : []),
+    ],
+  };
+  try {
+    const { renderRecapImage, shareRecapImage } = await import("./recapImage");
+    const blob = await renderRecapImage(info);
+    if (version === exportVersion) await shareRecapImage(blob, selected);
+  } catch {
+    if (version === exportVersion)
+      imageStatus.value = "Could not create the recap image. Try again.";
+  } finally {
+    sharing.value = false;
   }
 }
 </script>
@@ -388,6 +463,14 @@ async function copyLetter() {
             </option>
           </select>
         </label>
+        <button
+          v-if="!list && total > 0n"
+          type="button"
+          class="button"
+          :aria-disabled="sharing"
+          @click="shareImage">
+          {{ sharing ? "Creating image…" : "Share recap image" }}
+        </button>
       </template>
       <template #meta>
         <RouterLink
@@ -402,6 +485,7 @@ async function copyLetter() {
         <span v-else-if="data?.soFar">Year so far</span>
       </template>
     </PageHero>
+    <p v-if="imageStatus" class="stats-error" role="alert">{{ imageStatus }}</p>
     <RouterLink
       v-if="list"
       class="insight-back"
@@ -543,8 +627,17 @@ async function copyLetter() {
               : undefined
           "
           link-label="See all listening phases">
-          <template #controls
-            ><InsightSelect
+          <template #controls>
+            <PlaylistAction
+              v-if="phaseTab === 'songs'"
+              :user="user"
+              :track-ids="
+                phases
+                  .slice(0, list ? undefined : 5)
+                  .map(({ item }) => item?.id ?? '')
+              "
+              label="Create playlist from hooked songs this year" />
+            <InsightSelect
               v-model="phaseTab"
               label="Hooked catalog"
               :options="choices"

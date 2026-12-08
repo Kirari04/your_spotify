@@ -2,7 +2,7 @@
 import { computed, onUnmounted, ref, watch, watchEffect } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 
-import { dominantColor, tintFor, type Rgb } from "../coverColor";
+import { sampleCover, tintFor, type Rgb } from "../coverColor";
 import { colorMode } from "../theme";
 
 const props = defineProps<{
@@ -28,16 +28,7 @@ watch(
     const image = new Image();
     image.crossOrigin = "anonymous";
     image.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 24;
-      const context = canvas.getContext("2d", { willReadFrequently: true });
-      if (!context) return;
-      try {
-        context.drawImage(image, 0, 0, 24, 24);
-        rgb.value = dominantColor(context.getImageData(0, 0, 24, 24).data);
-      } catch {
-        // Artwork that cannot be sampled still renders with the neutral tint.
-      }
+      rgb.value = sampleCover(image);
     };
     image.src = url;
     onCleanup(() => {

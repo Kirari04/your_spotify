@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { expect, test, type Page } from "@playwright/test";
 
 const total = { listens: "24", durationMs: "3600000" };
@@ -356,6 +358,25 @@ test("discoveries honors legacy list tabs and exposes phase data", async ({
   await expect(
     page.getByText(/First heard Mar 8, 2025 with Fixture Song/).first(),
   ).toBeVisible();
+});
+
+test("downloads the annual recap as a portrait PNG", async ({ page }) => {
+  await installFixtures(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "canShare", { value: () => false });
+  });
+  await page.goto("/recap?year=2025");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Share recap image" }).click();
+  const result = await download;
+  expect(result.suggestedFilename()).toBe("your-spotify-2025.png");
+  const path = await result.path();
+  expect(path).not.toBeNull();
+  const image = await readFile(path!);
+  expect(image.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+  expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toStrictEqual([
+    1080, 1920,
+  ]);
 });
 
 test("recap year selection, annual comparisons and rankings wrap on mobile", async ({
