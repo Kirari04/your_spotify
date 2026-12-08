@@ -18,6 +18,8 @@ Goose transaction.
 
 1. Copy the full `listen_artists` rows into a temporary staging table.
 2. Create the replacement `listens` table and copy the rows with their IDs.
+   Drop the triggers on `listen_artists` that reference `listens` before
+   renaming the replacement table.
 3. Drop the old table and rename the replacement to `listens`.
 4. Restore the staged credits with a plain `INSERT ... SELECT` so any invalid
    row fails the migration and rolls back the rebuild. Recreate affected

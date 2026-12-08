@@ -23,7 +23,7 @@ The reader supports the upstream `1.20.0` schema and the Hanuta schema used by `
 4. Check the validated counts and issue codes printed by the command. Retain the source copy for inspection. An interrupted migration can run again against the same source and destination. The app rejects an incomplete migration at startup.
 5. Exercise History, date ranges, rankings, and new share links on the migrated volume. For a rehearsal with production-derived data, set `DISABLE_POLLING=true` and `DISABLE_MUSICBRAINZ=true`. Keep the old deployment and its Spotify collector on their own data.
 
-For cutover, stop the legacy app from writing before taking the final backup. After validation, configure the same-origin callback and switch the public proxy to the new service. Existing users establish fresh browser sessions. A Spotify grant that is no longer valid requires Spotify sign-in before collection resumes. Share links can be copied from Settings.
+For cutover, stop the legacy app from writing before taking the final backup. Use the same Spotify application credentials so the migrated grants remain valid. After validation, configure the same-origin callback and switch the public proxy to the new service. Existing users establish fresh browser sessions. A Spotify grant that is no longer valid requires Spotify sign-in before collection resumes. Share links can be copied from Settings.
 
 The migration stores the legacy import checkpoint for review. Pending jobs with all their original files replay from the beginning with the rewrite's duplicate checks. The command reports jobs with missing or unusable upload files.
 
