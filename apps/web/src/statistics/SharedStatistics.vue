@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useTemplateRef, watchPostEffect } from "vue";
 
+import SkeletonBlock from "../components/SkeletonBlock.vue";
 import { provideSharedStatistics } from "./share";
 
 const props = defineProps<{ token: string }>();
@@ -31,9 +32,17 @@ watchPostEffect(() => unavailable.value?.focus());
       <h1>Could not load the shared link</h1>
       <button type="button" class="button" @click="refetch()">Try again</button>
     </section>
-    <p v-else class="share-error" role="status">
-      Loading shared listening stats…
-    </p>
+    <div v-else class="share-loading" role="status">
+      <span class="sr-only">Loading shared listening stats…</span>
+      <SkeletonBlock class="share-loading-title" />
+      <div class="share-loading-lead">
+        <SkeletonBlock class="share-loading-cover" />
+        <div>
+          <SkeletonBlock class="share-loading-name" />
+          <SkeletonBlock class="share-loading-meta" />
+        </div>
+      </div>
+    </div>
   </main>
 </template>
 
@@ -55,6 +64,56 @@ watchPostEffect(() => unavailable.value?.focus());
 
 .share-header span {
   color: var(--muted);
+}
+
+.share-loading {
+  padding: 18px 28px 26px;
+}
+
+.share-loading-title {
+  inline-size: 72px;
+  block-size: 15px;
+  margin-block: 8px 35px;
+}
+
+.share-loading-lead {
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
+}
+
+.share-loading-lead > div {
+  inline-size: min(45vw, 260px);
+}
+
+.share-loading-cover {
+  inline-size: 128px;
+  block-size: 128px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.share-loading-name {
+  block-size: 34px;
+  margin-block-end: 8px;
+}
+
+.share-loading-meta {
+  inline-size: 75%;
+  block-size: 14px;
+}
+
+@media (max-width: 900px) {
+  .share-loading {
+    padding: 14px 16px 20px;
+  }
+  .share-loading-title {
+    margin-block-end: 26px;
+  }
+  .share-loading-cover {
+    inline-size: 72px;
+    block-size: 72px;
+  }
 }
 
 .share-error {

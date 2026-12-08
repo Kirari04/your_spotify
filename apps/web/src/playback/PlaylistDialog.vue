@@ -1,5 +1,11 @@
 <script setup lang="ts">
 import {
+  mdiAlertCircleOutline,
+  mdiCheckCircle,
+  mdiOpenInNew,
+  mdiPlaylistMusic,
+} from "@mdi/js";
+import {
   DialogClose,
   DialogContent,
   DialogDescription,
@@ -11,6 +17,9 @@ import {
 import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useRoute } from "vue-router";
 
+import Icon from "../components/Icon.vue";
+import LoadingSpinner from "../components/LoadingSpinner.vue";
+import SkeletonBlock from "../components/SkeletonBlock.vue";
 import type { Playlist } from "../gen/yourspotify/v1/playback_pb";
 import { rememberReturn } from "../router";
 import {
@@ -255,6 +264,13 @@ function restoreFocus(event: Event) {
             </label>
           </template>
           <template v-else>
+            <div
+              v-if="!playlists.length && listLoading"
+              class="playlist-field"
+              aria-hidden="true">
+              <SkeletonBlock class="playlist-skeleton-label" />
+              <SkeletonBlock class="playlist-skeleton-control" />
+            </div>
             <label v-if="playlists.length" class="playlist-field">
               Your playlists
               <select v-model="selectedId">
@@ -268,26 +284,45 @@ function restoreFocus(event: Event) {
                 </option>
               </select>
             </label>
-            <p v-if="listLoading" role="status">Loading your playlists…</p>
-            <p v-else-if="!playlists.length && !listError">
-              No owned playlists found.
+            <p v-if="listLoading" class="playlist-muted" role="status">
+              Loading your playlists…
             </p>
-            <p v-if="listError" role="alert">
-              {{ listError.message }}
-              <a
-                v-if="listError.reconnect"
-                href="/oauth/spotify"
-                @click="rememberReturn(route.fullPath)">
-                Reconnect Spotify
-              </a>
-            </p>
+            <div
+              v-if="!listLoading && !playlists.length && !listError"
+              class="playlist-empty">
+              <Icon :path="mdiPlaylistMusic" :size="22" />
+              <p>
+                No owned playlists found.
+                <span>Create a new playlist instead.</span>
+              </p>
+            </div>
+            <div v-if="listError" role="alert" class="playlist-note error">
+              <Icon :path="mdiAlertCircleOutline" :size="20" />
+              <p>
+                {{ listError.message }}
+                <a
+                  v-if="listError.reconnect"
+                  href="/oauth/spotify"
+                  @click="rememberReturn(route.fullPath)">
+                  Reconnect Spotify
+                </a>
+              </p>
+            </div>
             <button
-              v-if="nextOffset !== undefined && !listLoading"
+              v-if="
+                nextOffset !== undefined && (!listLoading || playlists.length)
+              "
               type="button"
-              class="button"
+              class="button playlist-more"
+              :aria-disabled="listLoading"
               @click="loadPlaylists">
+              <LoadingSpinner v-if="listLoading" />
               {{
-                listError ? "Retry loading playlists" : "Load more playlists"
+                listLoading
+                  ? "Loading playlists…"
+                  : listError
+                    ? "Retry loading playlists"
+                    : "Load more playlists"
               }}
             </button>
             <p class="playlist-hint">
@@ -305,45 +340,61 @@ function restoreFocus(event: Event) {
           </label>
         </fieldset>
 
-        <p v-if="pending" role="status">
-          Saving to Spotify… {{ trackCount(confirmed) }} confirmed.
-        </p>
-        <p v-if="success" role="status">
-          Added {{ trackCount(confirmed) }} to {{ destination?.name }}.
-        </p>
-        <div v-if="failure" role="alert" class="playlist-error">
-          <p>{{ failure.message }}</p>
-          <p v-if="destination">
-            Spotify confirmed {{ trackCount(confirmed) }} of
-            {{ ids.length }} added.
+        <div v-if="pending" class="playlist-progress">
+          <p role="status">
+            Saving to Spotify… {{ trackCount(confirmed) }} confirmed.
           </p>
-          <p v-if="uncertain">
-            {{
-              destination
-                ? "Spotify may have added more tracks. Inspect the playlist in Spotify before adding anything else."
-                : "Check your Spotify library for the playlist before creating it again."
-            }}
+          <progress
+            :value="confirmed || undefined"
+            :max="ids.length"
+            aria-label="Tracks confirmed by Spotify" />
+        </div>
+        <div v-if="success" class="playlist-note success">
+          <Icon :path="mdiCheckCircle" :size="20" />
+          <p role="status">
+            Added {{ trackCount(confirmed) }} to {{ destination?.name }}.
           </p>
-          <a
-            v-if="failure.reconnect"
-            href="/oauth/spotify"
-            @click="rememberReturn(route.fullPath)"
-            >Reconnect Spotify</a
-          >
+        </div>
+        <div v-if="failure" role="alert" class="playlist-note error">
+          <Icon :path="mdiAlertCircleOutline" :size="20" />
+          <div class="playlist-error">
+            <p>{{ failure.message }}</p>
+            <p v-if="destination">
+              Spotify confirmed {{ trackCount(confirmed) }} of
+              {{ ids.length }} added.
+            </p>
+            <p v-if="uncertain">
+              {{
+                destination
+                  ? "Spotify may have added more tracks. Inspect the playlist in Spotify before adding anything else."
+                  : "Check your Spotify library for the playlist before creating it again."
+              }}
+            </p>
+            <a
+              v-if="failure.reconnect"
+              href="/oauth/spotify"
+              @click="rememberReturn(route.fullPath)"
+              >Reconnect Spotify</a
+            >
+          </div>
         </div>
         <a
           v-if="destination && !pending"
+          class="playlist-link"
           :href="`https://open.spotify.com/playlist/${encodeURIComponent(destination.id)}`"
           target="_blank"
           rel="noopener noreferrer">
           Open playlist in Spotify
+          <Icon :path="mdiOpenInNew" :size="15" />
         </a>
         <a
           v-else-if="uncertain"
+          class="playlist-link"
           href="https://open.spotify.com/collection/playlists"
           target="_blank"
           rel="noopener noreferrer">
           Open Spotify library
+          <Icon :path="mdiOpenInNew" :size="15" />
         </a>
 
         <div class="playlist-buttons">
@@ -357,7 +408,9 @@ function restoreFocus(event: Event) {
             type="button"
             class="button primary"
             :disabled="!canSubmit"
+            :aria-busy="pending"
             @click="submit">
+            <LoadingSpinner v-if="pending" />
             {{ submitLabel }}
           </button>
         </div>
@@ -375,15 +428,18 @@ function restoreFocus(event: Event) {
 }
 
 .playlist-panel {
+  --playlist-top: clamp(12px, 12dvh, 120px);
   position: fixed;
-  inset: 50% auto auto 50%;
+  /* Anchored to the top so the heading stays put as sections appear. */
+  inset: var(--playlist-top) auto auto 50%;
   z-index: 31;
   display: grid;
-  gap: 12px;
-  width: min(29rem, calc(100% - 24px));
-  max-height: calc(100dvh - 24px);
+  gap: 14px;
+  width: min(30rem, calc(100% - 24px));
+  max-height: calc(100dvh - var(--playlist-top) - 12px);
   overflow: auto;
-  transform: translate(-50%, -50%);
+  overscroll-behavior: contain;
+  transform: translateX(-50%);
   padding: clamp(16px, 4vw, 24px);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -393,13 +449,43 @@ function restoreFocus(event: Event) {
   overflow-wrap: anywhere;
 }
 
+.playlist-backdrop[data-state="open"] {
+  animation: playlist-fade 160ms ease-out;
+}
+.playlist-backdrop[data-state="closed"] {
+  animation: playlist-fade 120ms ease-in reverse;
+}
+.playlist-panel[data-state="open"] {
+  animation: playlist-enter 200ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.playlist-panel[data-state="closed"] {
+  animation: playlist-enter 120ms ease-in reverse;
+}
+@keyframes playlist-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes playlist-enter {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px) scale(0.98);
+  }
+}
+
 .playlist-panel h2 {
   font-size: 20px;
+  outline: none;
 }
 
 .playlist-panel p {
   margin: 0;
   line-height: 1.45;
+}
+
+.playlist-panel > p:first-of-type {
+  margin-top: -6px;
+  color: var(--muted);
 }
 
 .playlist-panel fieldset {
@@ -428,34 +514,149 @@ function restoreFocus(event: Event) {
   display: flex;
   min-height: 44px;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   cursor: pointer;
+}
+
+.playlist-modes input,
+.playlist-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--tint, var(--text));
 }
 
 .playlist-field {
   display: grid;
-  gap: 4px;
+  gap: 6px;
 }
 
 .playlist-field :is(input, select) {
   width: 100%;
   min-width: 0;
   min-height: 44px;
-  padding: 6px 8px;
+  padding: 6px 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   background: var(--bg);
   color: var(--text);
   font: inherit;
+  transition: border-color 120ms ease;
+}
+
+.playlist-field :is(input, select):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--text) 30%, var(--line));
+}
+
+.playlist-skeleton-label {
+  width: 7.5em;
+  height: 1em;
+  margin-block: 2px;
+}
+
+.playlist-skeleton-control {
+  width: 100%;
+  height: 44px;
+}
+
+.playlist-hint,
+.playlist-muted {
+  color: var(--muted);
 }
 
 .playlist-hint {
+  font-size: 13px;
+}
+
+.playlist-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
   color: var(--muted);
+}
+
+.playlist-empty p {
+  display: grid;
+  color: var(--text);
+}
+
+.playlist-empty span {
+  color: var(--muted);
+}
+
+.playlist-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  animation: playlist-reveal 180ms ease-out;
+}
+
+.playlist-note > :first-child {
+  flex: none;
+  margin-top: 1px;
+}
+
+.playlist-note.success > :first-child {
+  color: var(--up);
+}
+
+.playlist-note.error {
+  border-color: color-mix(in srgb, var(--down) 45%, var(--line));
+  background: color-mix(in srgb, var(--down) 8%, transparent);
+}
+
+.playlist-note.error > :first-child {
+  color: var(--down);
 }
 
 .playlist-error {
   display: grid;
   gap: 6px;
+}
+
+.playlist-progress {
+  display: grid;
+  gap: 8px;
+}
+
+.playlist-progress progress {
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--line);
+  accent-color: var(--tint, var(--text));
+  appearance: none;
+}
+
+.playlist-progress progress::-webkit-progress-bar {
+  background: var(--line);
+}
+
+.playlist-progress progress::-webkit-progress-value {
+  background: var(--tint, var(--text));
+  transition: width 200ms ease;
+}
+
+.playlist-progress progress::-moz-progress-bar {
+  background: var(--tint, var(--text));
+}
+
+.playlist-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  min-height: 32px;
+  font-weight: 600;
+  text-underline-offset: 3px;
 }
 
 .playlist-buttons {
@@ -465,9 +666,62 @@ function restoreFocus(event: Event) {
 
 .playlist-panel button {
   min-height: 44px;
+  gap: 8px;
+  transition:
+    opacity 120ms ease,
+    background-color 120ms ease;
 }
 
-.playlist-panel button:disabled {
+.playlist-panel
+  .button:not(.primary):hover:not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--text) 7%, var(--surface));
+}
+
+.playlist-panel .button.primary:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.playlist-more {
+  justify-self: start;
+}
+
+.playlist-panel button:disabled,
+.playlist-panel button[aria-disabled="true"] {
   opacity: 0.55;
+}
+
+.playlist-panel .button.primary[aria-busy="true"] {
+  opacity: 0.8;
+}
+
+@keyframes playlist-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+@media (max-width: 560px) {
+  .playlist-panel {
+    --playlist-top: max(12px, env(safe-area-inset-top));
+  }
+
+  .playlist-buttons > * {
+    flex: 1 1 10rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .playlist-backdrop[data-state],
+  .playlist-panel[data-state],
+  .playlist-note {
+    animation: none;
+  }
+
+  .playlist-panel button,
+  .playlist-field :is(input, select),
+  .playlist-progress progress::-webkit-progress-value {
+    transition: none;
+  }
 }
 </style>

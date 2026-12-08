@@ -10,6 +10,7 @@ const props = defineProps<{
   user?: SessionUser | null;
   trackIds: string[];
   label: string;
+  pending?: boolean;
 }>();
 const actions = usePlaybackActions(() => props.user);
 
@@ -22,11 +23,19 @@ function open(event: MouseEvent) {
 <template>
   <button
     v-if="actions.enabled.value && trackIds.some(isSpotifyTrack)"
-    class="button"
+    class="button playlist-action"
     type="button"
+    :disabled="pending"
     :aria-label="label"
     @click="open">
     <Icon :path="mdiPlaylistPlus" :size="18" /> Create playlist
   </button>
   <PlaybackFeedback :actions="actions" />
 </template>
+
+<style scoped>
+.playlist-action {
+  gap: 7px;
+  white-space: nowrap;
+}
+</style>

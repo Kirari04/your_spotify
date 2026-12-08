@@ -19,6 +19,7 @@ import RankRows from "./RankRows.vue";
 import { useStatisticsLinks } from "./share";
 import StatsPeriod from "./StatsPeriod.vue";
 import StatsSection from "./StatsSection.vue";
+import StatsSkeleton from "./StatsSkeleton.vue";
 import StatStrip from "./StatStrip.vue";
 import Timeline from "./Timeline.vue";
 
@@ -42,6 +43,12 @@ const leadShare = computed(() =>
     : undefined,
 );
 
+// Compare only figures that belong together: while one side still shows
+// the earlier period, the change is left out instead of mixing periods.
+const matched = computed(
+  () => overview.isPlaceholderData.value === previous.isPlaceholderData.value,
+);
+const hasPrevious = computed(() => context.lastBounds.value[0] !== undefined);
 const strip = computed(() => {
   const data = overview.data.value;
   if (!data) return [];
@@ -53,14 +60,17 @@ const strip = computed(() => {
     format = (n: bigint) => n.toLocaleString(locale.value),
   ) => {
     const delta =
-      before !== undefined && before > 0n
+      matched.value && before !== undefined && before > 0n
         ? Number(value - before) / Number(before)
         : undefined;
     return {
       label,
       value: format(value),
       delta,
-      note: delta === undefined ? undefined : "vs previous period",
+      note:
+        delta === undefined && !(previous.isFetching.value && before)
+          ? undefined
+          : "vs previous period",
     };
   };
   return [
@@ -95,6 +105,7 @@ const series = computed(() => {
   <div class="stats-page">
     <PageHero
       class="stats-artist-hero"
+      :class="{ 'stats-busy': artists.isPlaceholderData.value }"
       title="Overview"
       :name="lead?.name"
       :cover="lead?.imageUrl"
@@ -121,15 +132,29 @@ const series = computed(() => {
       </template>
     </PageHero>
 
-    <StatStrip v-if="overview.data.value" :stats="strip" :locale="locale" />
+    <StatStrip
+      v-if="overview.data.value"
+      :stats="strip"
+      :locale="locale"
+      :busy="
+        overview.isPlaceholderData.value || previous.isPlaceholderData.value
+      " />
+    <StatsSkeleton
+      v-else-if="overview.isPending.value"
+      kind="strip"
+      :count="4"
+      :notes="hasPrevious" />
 
     <div class="stats-columns">
-      <StatsSection title="Listening over time">
+      <StatsSection
+        title="Listening over time"
+        :busy="overview.isPlaceholderData.value">
         <QueryState
           subject="listening activity"
           :pending="overview.isPending.value"
           :failed="overview.isError.value"
           @retry="overview.refetch()">
+          <template #loading><StatsSkeleton kind="chart" notes /></template>
           <Timeline
             v-bind="series"
             :locale="locale"
@@ -140,13 +165,17 @@ const series = computed(() => {
       <StatsSection
         title="Top songs"
         :link="topLocation(song, query)"
-        link-label="All songs">
+        link-label="All songs"
+        :busy="songs.isPlaceholderData.value">
         <QueryState
           subject="top songs"
           :pending="songs.isPending.value"
           :failed="songs.isError.value"
           :empty="!songs.data.value?.items.length"
           @retry="songs.refetch()">
+          <template #loading>
+            <StatsSkeleton kind="rows" :count="summaryLimit()" />
+          </template>
           <RankRows
             :query="query"
             :items="songs.data.value?.items ?? []"
@@ -154,12 +183,15 @@ const series = computed(() => {
             :locale="locale" />
         </QueryState>
       </StatsSection>
-      <StatsSection :title="shared ? 'Listening habits' : 'When you listen'">
+      <StatsSection
+        :title="shared ? 'Listening habits' : 'When you listen'"
+        :busy="overview.isPlaceholderData.value">
         <QueryState
           subject="listening activity"
           :pending="overview.isPending.value"
           :failed="overview.isError.value"
           @retry="overview.refetch()">
+          <template #loading><StatsSkeleton kind="heatmap" /></template>
           <ListeningHeatmap
             :hours="overview.data.value?.heatmap ?? []"
             :locale="locale"
@@ -169,13 +201,17 @@ const series = computed(() => {
       <StatsSection
         title="Top artists"
         :link="topLocation(artist, query)"
-        link-label="All artists">
+        link-label="All artists"
+        :busy="artists.isPlaceholderData.value">
         <QueryState
           subject="top artists"
           :pending="artists.isPending.value"
           :failed="artists.isError.value"
           :empty="!artists.data.value?.items.length"
           @retry="artists.refetch()">
+          <template #loading>
+            <StatsSkeleton kind="rows" :count="summaryLimit()" round />
+          </template>
           <RankRows
             :query="query"
             :items="artists.data.value?.items ?? []"

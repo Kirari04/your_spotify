@@ -84,6 +84,29 @@
   text-underline-offset: 3px;
 }
 
+.story-row.story-link {
+  margin-inline: -4px;
+  padding-inline: 4px;
+  border-radius: var(--radius-s);
+  transition: background-color 0.15s ease;
+}
+
+.story-row.story-link:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  text-decoration: none;
+}
+
+.story-row.story-link:hover .story-name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-row.story-link {
+    transition: none;
+  }
+}
+
 .story-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) max-content;

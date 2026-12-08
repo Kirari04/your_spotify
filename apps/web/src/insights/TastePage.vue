@@ -15,6 +15,8 @@ import StatsPeriod from "../statistics/StatsPeriod.vue";
 import StatsSection from "../statistics/StatsSection.vue";
 import StatStrip from "../statistics/StatStrip.vue";
 import InsightChart from "./InsightChart.vue";
+import InsightSkeleton from "./InsightSkeleton.vue";
+import InsightSkeletonSection from "./InsightSkeletonSection.vue";
 import { count, percent, topLocation } from "./model";
 import {
   insightBucket,
@@ -28,11 +30,10 @@ import "./styles.css";
 const route = useRoute();
 const context = useInsights("all");
 const { locale, query } = context;
-const { data, isPending, isError, refetch } = usePeriodInsight(
-  context,
-  "taste",
-  (input, signal) => insightsClient.getTaste(input, { signal }),
-);
+const { data, isPending, isError, isPlaceholderData, refetch } =
+  usePeriodInsight(context, "taste", (input, signal) =>
+    insightsClient.getTaste(input, { signal }),
+  );
 const taste = computed(() => data.value?.taste);
 const total = computed(
   () =>
@@ -193,199 +194,258 @@ function releaseLabel(value: string) {
       :failed="isError"
       :empty="total === 0n"
       @retry="refetch">
-      <StatStrip v-if="!list" :stats="statValues" :locale="locale" />
-      <div :class="{ 'insight-columns': !list }">
-        <StatsSection
-          v-if="!list || list === 'genres'"
-          title="Genres"
-          :link="
-            !list && genres.length >= 10
-              ? { name: 'taste-list', params: { list: 'genres' }, query }
-              : undefined
-          "
-          link-label="See all genres">
-          <p v-if="!genres.length" class="stats-message">
-            No genre tags are available for these plays.
-          </p>
-          <template v-else>
-            <p class="insight-note">
-              {{ percent(taste?.genreCoveredListens ?? 0n, total, locale) }} of
-              plays have a known genre. Artists can have multiple genre tags.
+      <template #loading>
+        <div class="insight-skeleton">
+          <InsightSkeleton v-if="!list" kind="strip" :count="4" />
+          <div :class="{ 'insight-columns': !list }">
+            <InsightSkeletonSection
+              v-if="!list || list === 'genres'"
+              title="Genres"
+              :controls="list ? 0 : 1">
+              <InsightSkeleton kind="genres" :count="list ? 15 : 10" />
+            </InsightSkeletonSection>
+            <InsightSkeletonSection
+              v-if="!list || list === 'release-years'"
+              title="Most played release years"
+              :controls="list ? 0 : 1">
+              <InsightSkeleton kind="years" :count="list ? 15 : 10" />
+            </InsightSkeletonSection>
+          </div>
+          <template v-if="!list">
+            <InsightSkeletonSection title="Top artists over time" :controls="1">
+              <InsightSkeleton kind="chart" :count="3" />
+              <InsightSkeleton kind="rows" round />
+            </InsightSkeletonSection>
+            <InsightSkeletonSection title="Release years">
+              <InsightSkeleton kind="chart" :count="1" />
+            </InsightSkeletonSection>
+            <div class="insight-columns">
+              <InsightSkeletonSection title="Release decades over time">
+                <InsightSkeleton kind="chart" :count="3" />
+              </InsightSkeletonSection>
+              <InsightSkeletonSection title="Musical age over time">
+                <InsightSkeleton kind="chart" :count="1" />
+              </InsightSkeletonSection>
+            </div>
+            <div class="insight-columns">
+              <InsightSkeletonSection title="Release types">
+                <InsightSkeleton kind="chart" :count="1" />
+              </InsightSkeletonSection>
+              <InsightSkeletonSection title="Song length">
+                <InsightSkeleton kind="chart" :count="1" />
+              </InsightSkeletonSection>
+            </div>
+          </template>
+        </div>
+      </template>
+      <div
+        class="insight-body"
+        :class="{ 'insight-stale': isPlaceholderData }"
+        :aria-busy="isPlaceholderData || undefined">
+        <StatStrip v-if="!list" :stats="statValues" :locale="locale" />
+        <div :class="{ 'insight-columns': !list }">
+          <StatsSection
+            v-if="!list || list === 'genres'"
+            title="Genres"
+            :link="
+              !list && genres.length >= 10
+                ? { name: 'taste-list', params: { list: 'genres' }, query }
+                : undefined
+            "
+            link-label="See all genres">
+            <p v-if="!genres.length" class="stats-message">
+              No genre tags are available for these plays.
             </p>
-            <ol class="taste-genres" role="list">
-              <li v-for="genre in genreList" :key="genre.genre">
-                <div class="genre-line">
-                  <strong>{{ genre.genre }}</strong>
-                  <span class="genre-track" aria-hidden="true"
-                    ><span
-                      :style="{
-                        inlineSize: percent(
-                          genre.total?.listens ?? 0n,
-                          genres[0]?.total?.listens ?? 0n,
-                          'en-US',
-                        ),
-                      }"></span
-                  ></span>
-                  <span class="num">{{
-                    percent(genre.total?.listens ?? 0n, total, locale)
+            <template v-else>
+              <p class="insight-note">
+                {{ percent(taste?.genreCoveredListens ?? 0n, total, locale) }}
+                of plays have a known genre. Artists can have multiple genre
+                tags.
+              </p>
+              <ol class="taste-genres" role="list">
+                <li v-for="genre in genreList" :key="genre.genre">
+                  <div class="genre-line">
+                    <strong>{{ genre.genre }}</strong>
+                    <span class="genre-track" aria-hidden="true"
+                      ><span
+                        :style="{
+                          inlineSize: percent(
+                            genre.total?.listens ?? 0n,
+                            genres[0]?.total?.listens ?? 0n,
+                            'en-US',
+                          ),
+                        }"></span
+                    ></span>
+                    <span class="num">{{
+                      percent(genre.total?.listens ?? 0n, total, locale)
+                    }}</span>
+                  </div>
+                  <div v-if="genre.artists.length" class="genre-artists">
+                    <template
+                      v-for="example in genre.artists"
+                      :key="example.id">
+                      <RouterLink
+                        v-if="example.id"
+                        :to="itemLocation(catalog[1], example.id, query)"
+                        >{{ example.name || example.id }}</RouterLink
+                      >
+                      <span v-else>{{ example.name || "Unknown artist" }}</span>
+                    </template>
+                  </div>
+                </li>
+              </ol>
+            </template>
+          </StatsSection>
+          <StatsSection
+            v-if="!list || list === 'release-years'"
+            title="Most played release years"
+            :link="
+              !list && years.length > 10
+                ? {
+                    name: 'taste-list',
+                    params: { list: 'release-years' },
+                    query,
+                  }
+                : undefined
+            "
+            link-label="See all release years">
+            <p v-if="!years.length" class="stats-message">
+              Release years are unavailable for these plays.
+            </p>
+            <ol v-else class="insight-list release-years" role="list">
+              <li v-for="row in yearList" :key="row.year">
+                <strong class="num">{{ row.year }}</strong>
+                <span>
+                  <RouterLink
+                    v-if="row.topTrack?.id"
+                    :to="itemLocation(catalog[0], row.topTrack.id, query)"
+                    >{{ row.topTrack.name || row.topTrack.id }}</RouterLink
+                  >
+                  <span v-else>{{
+                    row.topTrack?.name || "Unknown top song"
                   }}</span>
-                </div>
-                <div v-if="genre.artists.length" class="genre-artists">
-                  <template v-for="example in genre.artists" :key="example.id">
-                    <RouterLink
-                      v-if="example.id"
-                      :to="itemLocation(catalog[1], example.id, query)"
-                      >{{ example.name || example.id }}</RouterLink
-                    >
-                    <span v-else>{{ example.name || "Unknown artist" }}</span>
-                  </template>
-                </div>
+                  <small v-if="row.topTrack" class="insight-note">{{
+                    [
+                      row.topTrack.subtitle,
+                      formatPlays(row.topTrack.total?.listens ?? 0n, locale),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  }}</small>
+                </span>
+                <span
+                  class="num release-total"
+                  :aria-label="formatPlays(row.total?.listens ?? 0n, locale)"
+                  >{{ (row.total?.listens ?? 0n).toLocaleString(locale) }}</span
+                >
               </li>
             </ol>
-          </template>
-        </StatsSection>
-        <StatsSection
-          v-if="!list || list === 'release-years'"
-          title="Most played release years"
-          :link="
-            !list && years.length > 10
-              ? { name: 'taste-list', params: { list: 'release-years' }, query }
-              : undefined
-          "
-          link-label="See all release years">
-          <p v-if="!years.length" class="stats-message">
-            Release years are unavailable for these plays.
-          </p>
-          <ol v-else class="insight-list release-years" role="list">
-            <li v-for="row in yearList" :key="row.year">
-              <strong class="num">{{ row.year }}</strong>
-              <span>
-                <RouterLink
-                  v-if="row.topTrack?.id"
-                  :to="itemLocation(catalog[0], row.topTrack.id, query)"
-                  >{{ row.topTrack.name || row.topTrack.id }}</RouterLink
-                >
-                <span v-else>{{
-                  row.topTrack?.name || "Unknown top song"
-                }}</span>
-                <small v-if="row.topTrack" class="insight-note">{{
-                  [
-                    row.topTrack.subtitle,
-                    formatPlays(row.topTrack.total?.listens ?? 0n, locale),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")
-                }}</small>
-              </span>
-              <span
-                class="num release-total"
-                :aria-label="formatPlays(row.total?.listens ?? 0n, locale)"
-                >{{ (row.total?.listens ?? 0n).toLocaleString(locale) }}</span
-              >
-            </li>
-          </ol>
-        </StatsSection>
-      </div>
-      <template v-if="!list">
-        <StatsSection
-          title="Top artists over time"
-          :link="
-            seriesArtists.length ? topLocation('artists', query) : undefined
-          "
-          link-label="See artist rankings">
-          <InsightChart
-            :labels="seriesArtists.length ? labels : []"
-            :series="
-              seriesArtists.map((artist) => ({
-                label: artist.name || artist.id,
-                values: steps.map(
-                  ({ artists }) =>
-                    artists.find(({ id }) => id === artist.id)?.total?.listens,
-                ),
-              }))
-            "
-            :locale="locale"
-            empty="No artist listening history is available." />
-          <p v-if="seriesArtists.length && labels.length" class="insight-note">
-            A dash marks an artist outside that period's returned rankings.
-          </p>
-          <RankRows
-            v-if="seriesArtists.length"
-            :items="seriesArtists"
-            :catalog="catalog[1]"
-            :query="query"
-            :locale="locale" />
-        </StatsSection>
-        <StatsSection title="Release years">
-          <InsightChart
-            :labels="years.map(({ year }) => String(year))"
-            :series="[
-              {
-                label: 'Plays',
-                values: years.map(({ total }) => total?.listens),
-              },
-            ]"
-            :locale="locale"
-            empty="Release years are unavailable for these plays." />
-        </StatsSection>
-        <div class="insight-columns">
-          <StatsSection title="Release decades over time">
-            <InsightChart
-              :labels="decadeSeries.length ? labels : []"
-              :series="decadeSeries"
-              :locale="locale"
-              empty="No release decades are available." />
-          </StatsSection>
-          <StatsSection title="Musical age over time">
-            <InsightChart
-              :labels="
-                steps.some(({ musicalAge }) => musicalAge !== undefined)
-                  ? labels
-                  : []
-              "
-              :series="[
-                {
-                  label: 'Musical age in years',
-                  values: steps.map(({ musicalAge }) => musicalAge),
-                },
-              ]"
-              :locale="locale"
-              empty="No musical ages are available for this period." />
           </StatsSection>
         </div>
-        <div class="insight-columns">
-          <StatsSection title="Release types">
+        <template v-if="!list">
+          <StatsSection
+            title="Top artists over time"
+            :link="
+              seriesArtists.length ? topLocation('artists', query) : undefined
+            "
+            link-label="See artist rankings">
             <InsightChart
-              :labels="
-                taste?.releaseTypes.map(({ releaseType }) =>
-                  releaseLabel(releaseType),
-                ) ?? []
+              :labels="seriesArtists.length ? labels : []"
+              :series="
+                seriesArtists.map((artist) => ({
+                  label: artist.name || artist.id,
+                  values: steps.map(
+                    ({ artists }) =>
+                      artists.find(({ id }) => id === artist.id)?.total
+                        ?.listens,
+                  ),
+                }))
               "
+              :locale="locale"
+              empty="No artist listening history is available." />
+            <p
+              v-if="seriesArtists.length && labels.length"
+              class="insight-note">
+              A dash marks an artist outside that period's returned rankings.
+            </p>
+            <RankRows
+              v-if="seriesArtists.length"
+              :items="seriesArtists"
+              :catalog="catalog[1]"
+              :query="query"
+              :locale="locale" />
+          </StatsSection>
+          <StatsSection title="Release years">
+            <InsightChart
+              :labels="years.map(({ year }) => String(year))"
               :series="[
                 {
                   label: 'Plays',
-                  values:
-                    taste?.releaseTypes.map(({ listens }) => listens) ?? [],
+                  values: years.map(({ total }) => total?.listens),
                 },
               ]"
               :locale="locale"
-              empty="Release types are unavailable for these plays." />
+              empty="Release years are unavailable for these plays." />
           </StatsSection>
-          <StatsSection title="Song length">
-            <InsightChart
-              :labels="
-                taste?.lengthBucketListens.some((value) => value > 0n)
-                  ? lengths
-                  : []
-              "
-              :series="[
-                { label: 'Plays', values: taste?.lengthBucketListens ?? [] },
-              ]"
-              :locale="locale"
-              empty="Song lengths are unavailable for these plays." />
-          </StatsSection>
-        </div>
-      </template>
+          <div class="insight-columns">
+            <StatsSection title="Release decades over time">
+              <InsightChart
+                :labels="decadeSeries.length ? labels : []"
+                :series="decadeSeries"
+                :locale="locale"
+                empty="No release decades are available." />
+            </StatsSection>
+            <StatsSection title="Musical age over time">
+              <InsightChart
+                :labels="
+                  steps.some(({ musicalAge }) => musicalAge !== undefined)
+                    ? labels
+                    : []
+                "
+                :series="[
+                  {
+                    label: 'Musical age in years',
+                    values: steps.map(({ musicalAge }) => musicalAge),
+                  },
+                ]"
+                :locale="locale"
+                empty="No musical ages are available for this period." />
+            </StatsSection>
+          </div>
+          <div class="insight-columns">
+            <StatsSection title="Release types">
+              <InsightChart
+                :labels="
+                  taste?.releaseTypes.map(({ releaseType }) =>
+                    releaseLabel(releaseType),
+                  ) ?? []
+                "
+                :series="[
+                  {
+                    label: 'Plays',
+                    values:
+                      taste?.releaseTypes.map(({ listens }) => listens) ?? [],
+                  },
+                ]"
+                :locale="locale"
+                empty="Release types are unavailable for these plays." />
+            </StatsSection>
+            <StatsSection title="Song length">
+              <InsightChart
+                :labels="
+                  taste?.lengthBucketListens.some((value) => value > 0n)
+                    ? lengths
+                    : []
+                "
+                :series="[
+                  { label: 'Plays', values: taste?.lengthBucketListens ?? [] },
+                ]"
+                :locale="locale"
+                empty="Song lengths are unavailable for these plays." />
+            </StatsSection>
+          </div>
+        </template>
+      </div>
     </QueryState>
   </div>
 </template>
@@ -420,6 +480,12 @@ function releaseLabel(value: string) {
 }
 .genre-track > span {
   background: var(--tint);
+  transition: inline-size 0.3s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .genre-track > span {
+    transition: none;
+  }
 }
 .genre-artists {
   display: flex;

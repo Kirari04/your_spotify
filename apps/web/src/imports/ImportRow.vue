@@ -22,6 +22,7 @@ const props = defineProps<{
   locale?: string;
   zone: string;
   busy: boolean;
+  pending?: "pause" | "retry" | "clear";
   retryBlocked: boolean;
 }>();
 const emit = defineEmits<{ pause: []; retry: []; clear: [] }>();
@@ -71,6 +72,19 @@ const canRetry = computed(
 const canClear = computed(() =>
   ["paused", "waiting", "failure"].includes(props.job.status),
 );
+const primaryLabel = computed(() =>
+  canPause.value ? "Pause" : props.job.status === "paused" ? "Resume" : "Retry",
+);
+const pendingLabel = computed(() =>
+  canPause.value
+    ? "Pausing…"
+    : props.job.status === "paused"
+      ? "Resuming…"
+      : "Retrying…",
+);
+const primaryPending = computed(
+  () => props.pending === "pause" || props.pending === "retry",
+);
 const formatter = computed(
   () =>
     new Intl.DateTimeFormat(props.locale, {
@@ -88,7 +102,7 @@ const retryAt = computed(() =>
 </script>
 
 <template>
-  <li class="job">
+  <li class="job" :aria-busy="Boolean(pending)">
     <div class="summary">
       <h3>{{ label }}</h3>
       <time v-if="created" :datetime="created.toISOString()">
@@ -145,12 +159,18 @@ const retryAt = computed(() =>
         type="button"
         :disabled="busy || (canRetry && retryBlocked)"
         @click="canPause ? emit('pause') : emit('retry')">
-        {{ canPause ? "Pause" : job.status === "paused" ? "Resume" : "Retry" }}
+        <span class="stable-label">
+          <span :aria-hidden="primaryPending">{{ primaryLabel }}</span>
+          <span :aria-hidden="!primaryPending">{{ pendingLabel }}</span>
+        </span>
       </button>
       <AlertDialogRoot v-if="canClear">
         <AlertDialogTrigger as-child>
           <button type="button" class="button clear" :disabled="busy">
-            Clear
+            <span class="stable-label">
+              <span :aria-hidden="pending === 'clear'">Clear</span>
+              <span :aria-hidden="pending !== 'clear'">Clearing…</span>
+            </span>
           </button>
         </AlertDialogTrigger>
         <AlertDialogPortal>
@@ -187,6 +207,10 @@ const retryAt = computed(() =>
 .job:last-child {
   border-bottom: 0;
 }
+.job[aria-busy="true"] .summary,
+.job[aria-busy="true"] .progress {
+  opacity: 0.65;
+}
 .summary h3 {
   font-size: 15px;
   margin-bottom: 3px;
@@ -210,6 +234,32 @@ const retryAt = computed(() =>
 .progress {
   display: grid;
   gap: 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .summary,
+  .progress,
+  .job-status {
+    transition:
+      opacity var(--motion-standard) ease,
+      color var(--motion-standard) ease;
+  }
+  .overlay {
+    animation: import-fade var(--motion-standard) ease-out;
+  }
+  .dialog {
+    animation: import-rise var(--motion-standard) var(--ease-out);
+  }
+}
+@keyframes import-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes import-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 6px));
+  }
 }
 progress {
   display: block;

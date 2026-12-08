@@ -48,6 +48,7 @@ async function installStatisticsFixture(
     topItems?: number;
     shares?: ReadonlyMap<string, string>;
     weekStartsOn?: number;
+    waitForTop?: (request: RPC) => Promise<void> | undefined;
   } = {},
 ) {
   const calls: RPC[] = [];
@@ -157,6 +158,7 @@ async function installStatisticsFixture(
               },
         });
       case "GetTop": {
+        await options.waitForTop?.(request);
         if (options.empty) return route.fulfill({ json: { items: [] } });
         if (!options.rankedCount)
           return route.fulfill({ json: { items: [item] } });
@@ -526,6 +528,34 @@ test("rankings use the saved metric until the viewer changes it", async ({
       () => calls.filter(({ method }) => method === "GetTop").at(-1)?.metric,
     )
     .toBe("RANKING_METRIC_LISTENS");
+});
+
+test("keeps rankings in place during a slow metric change", async ({
+  page,
+}) => {
+  let releaseRanking!: () => void;
+  const waitForRanking = new Promise<void>((resolve) => {
+    releaseRanking = resolve;
+  });
+  await installStatisticsFixture(page, {
+    waitForTop: ({ metric }) =>
+      metric === "RANKING_METRIC_DURATION" ? waitForRanking : undefined,
+  });
+  await page.goto("/top/songs");
+  const section = page.getByRole("region", { name: "Songs", exact: true });
+  const row = section.getByRole("listitem").first();
+  await expect(row).toContainText("Fixture Song");
+  const firstPosition = await row.boundingBox();
+  try {
+    await section.getByRole("button", { name: "Time", exact: true }).click();
+    await expect(section.locator('[aria-busy="true"]')).toHaveCount(1);
+    await expect(row).toContainText("Fixture Song");
+    expect(await row.boundingBox()).toStrictEqual(firstPosition);
+  } finally {
+    releaseRanking();
+  }
+  await expect(section.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(row).toContainText("Fixture Song");
 });
 
 test("top pages append results and keep each chart's ranking separate", async ({

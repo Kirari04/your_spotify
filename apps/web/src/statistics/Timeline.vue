@@ -9,6 +9,7 @@ import {
   type Bucket,
   type Point,
 } from "./model";
+import StatsSkeleton from "./StatsSkeleton.vue";
 
 defineProps<{
   points: Point[];
@@ -31,7 +32,10 @@ const ChartPlot = defineAsyncComponent({
       .then(({ default: plot }) => plot)
       .catch(() => chartUnavailable),
   loadingComponent: () =>
-    h("div", { class: "stats-chart", "aria-hidden": "true" }),
+    h("div", { role: "status" }, [
+      h("span", { class: "sr-only" }, "Loading listening timeline…"),
+      h(StatsSkeleton, { kind: "chart" }),
+    ]),
   delay: 0,
 });
 </script>

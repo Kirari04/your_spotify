@@ -24,6 +24,8 @@ import StatStrip from "../statistics/StatStrip.vue";
 import Timeline from "../statistics/Timeline.vue";
 import InsightSection from "./InsightSection.vue";
 import InsightSelect from "./InsightSelect.vue";
+import InsightSkeleton from "./InsightSkeleton.vue";
+import InsightSkeletonSection from "./InsightSkeletonSection.vue";
 import {
   bestDay,
   count,
@@ -58,18 +60,17 @@ const requestedYear = computed(() => {
   const { year } = route.query;
   return typeof year === "string" && /^\d{1,4}$/.test(year) ? Number(year) : 0;
 });
-const { data, isPending, isError, error, refetch } = useInsight(
-  context,
-  "recap",
-  () => {
+const { data, isPending, isError, isPlaceholderData, error, refetch } =
+  useInsight(context, "recap", () => {
     const year = requestedYear.value;
     const limit = list.value ? 500 : 30;
     return {
-      key: [year, limit],
+      // A different year is a different recap, so it never stands in.
+      retainWithin: [year],
+      key: [limit],
       fetch: (signal) => insightsClient.getRecap({ year, limit }, { signal }),
     };
-  },
-);
+  });
 const year = computed(() => data.value?.year || requestedYear.value);
 const years = computed(() => {
   if (!data.value) return year.value ? [year.value] : [];
@@ -312,6 +313,7 @@ function changeRows(kind: "artists" | "songs", dropped = false) {
       ];
     });
 }
+const skeletonRows = computed(() => (list.value ? 15 : 5));
 function listLink(section: string, tab: string) {
   return {
     name: "recap-list",
@@ -520,173 +522,241 @@ async function shareImage(location: typeof imageLocation.value) {
       :empty="total === 0n"
       :empty-text="`You did not listen to anything in ${year}.`"
       @retry="refetch">
-      <template v-if="!list">
-        <StatStrip :stats="statValues" :locale="locale" />
-        <StatStrip :stats="answers" :locale="locale" class="recap-answers" />
-        <div class="insight-columns recap-tops">
-          <InsightSection
-            v-for="(rows, index) in [tracks, artists, data?.albums ?? []]"
-            :key="catalog[index].path"
-            :title="`Top ${catalog[index].path}`"
-            :link="topLocation(catalog[index].path, query)"
-            :link-label="`See all ${catalog[index].path}`">
-            <RankRows
-              v-if="rows.length"
-              :items="rows.slice(0, 5)"
-              :catalog="catalog[index]"
-              :metric="rankingMetric"
-              :full="rankingMetric === RankingMetric.DURATION"
-              :query="query"
-              :locale="locale" />
-            <p v-else class="stats-message">
-              No ranked {{ catalog[index].path }} this year.
-            </p>
-          </InsightSection>
+      <template #loading>
+        <div class="insight-skeleton">
+          <template v-if="!list">
+            <InsightSkeleton kind="strip" :count="4" />
+            <InsightSkeleton kind="strip" :count="6" class="recap-answers" />
+            <div class="insight-columns recap-tops">
+              <InsightSkeletonSection
+                v-for="kind in catalog"
+                :key="kind.path"
+                :title="`Top ${kind.path}`"
+                :controls="1">
+                <InsightSkeleton
+                  kind="rows"
+                  :round="kind.detail === 'artist'"
+                  :full="rankingMetric === RankingMetric.DURATION" />
+              </InsightSkeletonSection>
+            </div>
+            <InsightSkeletonSection title="Hours per month" :controls="1">
+              <InsightSkeleton kind="note" />
+              <InsightSkeleton kind="timeline" />
+            </InsightSkeletonSection>
+          </template>
+          <div
+            v-if="!list || list === 'changes'"
+            :class="{ 'insight-columns': !list }">
+            <InsightSkeletonSection
+              v-for="kind in changeKinds"
+              :key="kind"
+              :controls="1">
+              <InsightSkeleton
+                kind="rows"
+                :count="skeletonRows"
+                :round="kind === 'artists'" />
+            </InsightSkeletonSection>
+          </div>
+          <div :class="{ 'insight-columns': !list }">
+            <InsightSkeletonSection
+              v-if="!list || list === 'discoveries'"
+              title="Best discoveries"
+              :controls="1">
+              <InsightSkeleton
+                kind="rows"
+                :count="skeletonRows"
+                :round="discoveryTab === 'artists'" />
+            </InsightSkeletonSection>
+            <InsightSkeletonSection
+              v-if="!list || list === 'hooked'"
+              title="Hooked this year"
+              :controls="2">
+              <InsightSkeleton kind="list" :count="skeletonRows" />
+            </InsightSkeletonSection>
+          </div>
+          <InsightSkeletonSection v-if="!list" :title="`Your ${yearText}`">
+            <InsightSkeleton kind="text" :count="4" />
+          </InsightSkeletonSection>
         </div>
-        <InsightSection
-          title="Hours per month"
-          :link="busiest && dayTop(busiest.date)"
-          link-label="Busiest day's top songs">
-          <p v-if="peak?.durationMs" class="insight-note">
-            Most in {{ dateLabel(peak.date, "month", locale) }}
-          </p>
-          <Timeline
-            :points="charts.points"
-            :bucket="charts.bucket"
-            :locale="locale"
-            :metric="RankingMetric.DURATION"
-            bars />
-        </InsightSection>
       </template>
-      <template v-if="!list || list === 'changes'">
-        <div v-if="hasPrevious" :class="{ 'insight-columns': !list }">
-          <InsightSection
-            v-for="kind in changeKinds"
-            :key="kind"
-            :title="`Top ${kind} since ${previousYear}`"
-            :link="!list ? listLink('changes', kind) : undefined"
-            :link-label="`See all ${kind} changes`">
-            <template v-if="list" #controls
-              ><InsightSelect
-                v-model="changesTab"
-                label="Rank changes catalog"
-                :options="choices"
-            /></template>
-            <RankRows
-              v-if="changeRows(kind).length"
-              :items="changeRows(kind)"
-              :catalog="catalog[kind === 'artists' ? 1 : 0]"
-              :metric="rankingMetric"
-              :full="rankingMetric === RankingMetric.DURATION"
-              :query="query"
-              :locale="locale" />
-            <p v-else class="stats-message">No ranked {{ kind }} to compare.</p>
-            <details v-if="changeRows(kind, true).length" class="insight-data">
-              <summary>Dropped out of the rankings</summary>
+      <div
+        class="insight-body"
+        :class="{ 'insight-stale': isPlaceholderData }"
+        :aria-busy="isPlaceholderData || undefined">
+        <template v-if="!list">
+          <StatStrip :stats="statValues" :locale="locale" />
+          <StatStrip :stats="answers" :locale="locale" class="recap-answers" />
+          <div class="insight-columns recap-tops">
+            <InsightSection
+              v-for="(rows, index) in [tracks, artists, data?.albums ?? []]"
+              :key="catalog[index].path"
+              :title="`Top ${catalog[index].path}`"
+              :link="topLocation(catalog[index].path, query)"
+              :link-label="`See all ${catalog[index].path}`">
               <RankRows
-                :items="changeRows(kind, true)"
+                v-if="rows.length"
+                :items="rows.slice(0, 5)"
+                :catalog="catalog[index]"
+                :metric="rankingMetric"
+                :full="rankingMetric === RankingMetric.DURATION"
+                :query="query"
+                :locale="locale" />
+              <p v-else class="stats-message">
+                No ranked {{ catalog[index].path }} this year.
+              </p>
+            </InsightSection>
+          </div>
+          <InsightSection
+            title="Hours per month"
+            :link="busiest && dayTop(busiest.date)"
+            link-label="Busiest day's top songs">
+            <p v-if="peak?.durationMs" class="insight-note">
+              Most in {{ dateLabel(peak.date, "month", locale) }}
+            </p>
+            <Timeline
+              :points="charts.points"
+              :bucket="charts.bucket"
+              :locale="locale"
+              :metric="RankingMetric.DURATION"
+              bars />
+          </InsightSection>
+        </template>
+        <template v-if="!list || list === 'changes'">
+          <div v-if="hasPrevious" :class="{ 'insight-columns': !list }">
+            <InsightSection
+              v-for="kind in changeKinds"
+              :key="kind"
+              :title="`Top ${kind} since ${previousYear}`"
+              :link="!list ? listLink('changes', kind) : undefined"
+              :link-label="`See all ${kind} changes`">
+              <template v-if="list" #controls
+                ><InsightSelect
+                  v-model="changesTab"
+                  label="Rank changes catalog"
+                  :options="choices"
+              /></template>
+              <RankRows
+                v-if="changeRows(kind).length"
+                :items="changeRows(kind)"
                 :catalog="catalog[kind === 'artists' ? 1 : 0]"
                 :metric="rankingMetric"
                 :full="rankingMetric === RankingMetric.DURATION"
-                :query="{ period: 'year', at: `${previousYear}-01-01` }"
+                :query="query"
                 :locale="locale" />
-            </details>
+              <p v-else class="stats-message">
+                No ranked {{ kind }} to compare.
+              </p>
+              <details
+                v-if="changeRows(kind, true).length"
+                class="insight-data">
+                <summary>Dropped out of the rankings</summary>
+                <RankRows
+                  :items="changeRows(kind, true)"
+                  :catalog="catalog[kind === 'artists' ? 1 : 0]"
+                  :metric="rankingMetric"
+                  :full="rankingMetric === RankingMetric.DURATION"
+                  :query="{ period: 'year', at: `${previousYear}-01-01` }"
+                  :locale="locale" />
+              </details>
+            </InsightSection>
+          </div>
+          <InsightSection v-else title="Ranking changes">
+            <p class="stats-message">
+              No plays in the comparison period in {{ previousYear }}.
+            </p>
+          </InsightSection>
+        </template>
+        <div :class="{ 'insight-columns': !list }">
+          <InsightSection
+            v-if="!list || list === 'discoveries'"
+            title="Best discoveries"
+            :link="
+              !list && discoveries.length > 5
+                ? listLink('discoveries', discoveryTab)
+                : undefined
+            "
+            link-label="See all best discoveries">
+            <template #controls
+              ><PlaylistAction
+                v-if="list === 'discoveries' && discoveryTab === 'songs'"
+                :user="user"
+                :pending="isPlaceholderData"
+                :track-ids="discoveries.map(({ id }) => id)"
+                label="Create playlist from best discoveries" />
+              <InsightSelect
+                v-model="discoveryTab"
+                label="Best discoveries catalog"
+                :options="choices"
+            /></template>
+            <RankRows
+              v-if="discoveries.length"
+              :items="discoveries.slice(0, list ? undefined : 5)"
+              :catalog="catalog[discoveryTab === 'artists' ? 1 : 0]"
+              :query="query"
+              :locale="locale" />
+            <p v-else class="stats-message">
+              No new {{ discoveryTab }} had enough repeat plays to appear here.
+            </p>
+          </InsightSection>
+          <InsightSection
+            v-if="!list || list === 'hooked'"
+            title="Hooked this year"
+            :link="
+              !list && phases.length > 5
+                ? listLink('hooked', phaseTab)
+                : undefined
+            "
+            link-label="See all listening phases">
+            <template #controls>
+              <PlaylistAction
+                v-if="phaseTab === 'songs'"
+                :user="user"
+                :pending="isPlaceholderData"
+                :track-ids="
+                  phases
+                    .slice(0, list ? undefined : 5)
+                    .map(({ item }) => item?.id ?? '')
+                "
+                label="Create playlist from hooked songs this year" />
+              <InsightSelect
+                v-model="phaseTab"
+                label="Hooked catalog"
+                :options="choices"
+            /></template>
+            <PhaseRows
+              :phases="phases.slice(0, list ? undefined : 5)"
+              :kind="catalog[phaseTab === 'artists' ? 1 : 0]"
+              :query="query"
+              :locale="locale"
+              :empty="`No ${phaseTab} reached a listening phase this year.`" />
           </InsightSection>
         </div>
-        <InsightSection v-else title="Ranking changes">
-          <p class="stats-message">
-            No plays in the comparison period in {{ previousYear }}.
-          </p>
-        </InsightSection>
-      </template>
-      <div :class="{ 'insight-columns': !list }">
         <InsightSection
-          v-if="!list || list === 'discoveries'"
-          title="Best discoveries"
-          :link="
-            !list && discoveries.length > 5
-              ? listLink('discoveries', discoveryTab)
-              : undefined
-          "
-          link-label="See all best discoveries">
-          <template #controls
-            ><PlaylistAction
-              v-if="list === 'discoveries' && discoveryTab === 'songs'"
-              :user="user"
-              :track-ids="discoveries.map(({ id }) => id)"
-              label="Create playlist from best discoveries" />
-            <InsightSelect
-              v-model="discoveryTab"
-              label="Best discoveries catalog"
-              :options="choices"
-          /></template>
-          <RankRows
-            v-if="discoveries.length"
-            :items="discoveries.slice(0, list ? undefined : 5)"
-            :catalog="catalog[discoveryTab === 'artists' ? 1 : 0]"
-            :query="query"
-            :locale="locale" />
-          <p v-else class="stats-message">
-            No new {{ discoveryTab }} had enough repeat plays to appear here.
+          v-if="!list"
+          :title="`Your ${yearText}`"
+          class="recap-letter">
+          <p v-for="paragraph in letter" :key="paragraph">{{ paragraph }}</p>
+          <div class="insight-controls">
+            <button type="button" class="button" @click="copyLetter">
+              Copy recap text
+            </button>
+            <button
+              type="button"
+              class="button"
+              :aria-disabled="sharing"
+              @click="shareImage('letter')">
+              {{ sharing ? "Creating image…" : "Share recap image" }}
+            </button>
+            <span role="status">{{ copyStatus }}</span>
+          </div>
+          <p
+            v-if="imageStatus && imageLocation === 'letter'"
+            class="stats-error"
+            role="alert">
+            {{ imageStatus }}
           </p>
-        </InsightSection>
-        <InsightSection
-          v-if="!list || list === 'hooked'"
-          title="Hooked this year"
-          :link="
-            !list && phases.length > 5
-              ? listLink('hooked', phaseTab)
-              : undefined
-          "
-          link-label="See all listening phases">
-          <template #controls>
-            <PlaylistAction
-              v-if="phaseTab === 'songs'"
-              :user="user"
-              :track-ids="
-                phases
-                  .slice(0, list ? undefined : 5)
-                  .map(({ item }) => item?.id ?? '')
-              "
-              label="Create playlist from hooked songs this year" />
-            <InsightSelect
-              v-model="phaseTab"
-              label="Hooked catalog"
-              :options="choices"
-          /></template>
-          <PhaseRows
-            :phases="phases.slice(0, list ? undefined : 5)"
-            :kind="catalog[phaseTab === 'artists' ? 1 : 0]"
-            :query="query"
-            :locale="locale"
-            :empty="`No ${phaseTab} reached a listening phase this year.`" />
         </InsightSection>
       </div>
-      <InsightSection
-        v-if="!list"
-        :title="`Your ${yearText}`"
-        class="recap-letter">
-        <p v-for="paragraph in letter" :key="paragraph">{{ paragraph }}</p>
-        <div class="insight-controls">
-          <button type="button" class="button" @click="copyLetter">
-            Copy recap text
-          </button>
-          <button
-            type="button"
-            class="button"
-            :aria-disabled="sharing"
-            @click="shareImage('letter')">
-            {{ sharing ? "Creating image…" : "Share recap image" }}
-          </button>
-          <span role="status">{{ copyStatus }}</span>
-        </div>
-        <p
-          v-if="imageStatus && imageLocation === 'letter'"
-          class="stats-error"
-          role="alert">
-          {{ imageStatus }}
-        </p>
-      </InsightSection>
     </QueryState>
   </div>
 </template>

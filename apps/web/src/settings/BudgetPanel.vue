@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 
+import SkeletonBlock from "../components/SkeletonBlock.vue";
 import {
   settingsError,
   useAdminSettings,
@@ -58,9 +59,16 @@ async function saveBudget() {
       this budget. Polling still runs and counts toward the total.
     </p>
 
-    <p v-if="isPending" class="settings-status" role="status">
-      Loading request budget…
-    </p>
+    <template v-if="isPending">
+      <p class="sr-only" role="status">Loading request budget…</p>
+      <div class="settings-form budget-form" aria-hidden="true">
+        <span class="settings-field">
+          <SkeletonBlock class="settings-skeleton-label" />
+          <SkeletonBlock class="settings-skeleton-control" />
+        </span>
+        <SkeletonBlock class="settings-skeleton-button" />
+      </div>
+    </template>
     <template v-else-if="saved === undefined">
       <p class="settings-error" role="alert">
         Could not load the request budget.
@@ -91,7 +99,10 @@ async function saveBudget() {
             @input="editBudget" />
         </label>
         <button type="submit" class="button primary" :aria-disabled="!canSave">
-          {{ save.isPending.value ? "Saving…" : "Save budget" }}
+          <span class="stable-label">
+            <span :aria-hidden="save.isPending.value">Save budget</span>
+            <span :aria-hidden="!save.isPending.value">Saving…</span>
+          </span>
         </button>
       </form>
       <p v-if="!valid" id="budget-hint" class="settings-status">
@@ -119,5 +130,9 @@ async function saveBudget() {
 <style scoped>
 .budget-form {
   max-width: 23rem;
+}
+.budget-form .settings-skeleton-label {
+  height: 14px;
+  margin-block: 3px;
 }
 </style>

@@ -36,6 +36,7 @@ import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import { useSaveTheme } from "../settings/account";
 import { theme } from "../theme";
 import Icon from "./Icon.vue";
+import LoadingSpinner from "./LoadingSpinner.vue";
 
 defineProps<{ user: SessionUser; loggingOut: boolean }>();
 const emit = defineEmits<{ logout: [] }>();
@@ -199,9 +200,12 @@ const removedLocation = {
       <DropdownMenuRoot>
         <DropdownMenuTrigger as-child>
           <button type="button" class="account" aria-label="Account">
-            <span class="avatar" aria-hidden="true">{{
-              (user.displayName || user.id).slice(0, 1).toUpperCase()
-            }}</span>
+            <span class="avatar" aria-hidden="true">
+              <LoadingSpinner v-if="loggingOut" />
+              <template v-else>{{
+                (user.displayName || user.id).slice(0, 1).toUpperCase()
+              }}</template>
+            </span>
             <span class="username wide">{{ user.displayName || user.id }}</span>
             <Icon class="chevron wide" :path="mdiChevronUp" :size="20" />
           </button>
@@ -235,7 +239,7 @@ const removedLocation = {
               class="menu-item"
               :disabled="loggingOut"
               @select="emit('logout')"
-              >Log out</DropdownMenuItem
+              >{{ loggingOut ? "Logging out…" : "Log out" }}</DropdownMenuItem
             >
           </DropdownMenuContent>
         </DropdownMenuPortal>
@@ -244,6 +248,7 @@ const removedLocation = {
   </aside>
 
   <main id="main" class="content" tabindex="-1">
+    <span v-if="loggingOut" class="sr-only" role="status">Logging out…</span>
     <p v-if="themeError" class="status-strip" role="alert">{{ themeError }}</p>
     <slot />
   </main>
@@ -252,13 +257,15 @@ const removedLocation = {
     <RouterLink
       to="/overview"
       class="phone-button"
-      :class="{ active: route.name === 'overview' }">
+      :class="{ active: route.name === 'overview' }"
+      :aria-current="route.name === 'overview' ? 'page' : undefined">
       <Icon :path="mdiHomeOutline" />Overview
     </RouterLink>
     <RouterLink
       to="/top"
       class="phone-button"
-      :class="{ active: route.name === 'stats-top' }">
+      :class="{ active: route.name === 'stats-top' }"
+      :aria-current="route.name === 'stats-top' ? 'page' : undefined">
       <Icon :path="mdiMusicNote" />Charts
     </RouterLink>
     <button type="button" class="phone-button" @click="searchOpen = true">
@@ -270,7 +277,11 @@ const removedLocation = {
           type="button"
           class="phone-button"
           :class="{ active: route.name === 'history' }">
-          <Icon :path="mdiDotsHorizontal" />More
+          <span class="phone-icon">
+            <LoadingSpinner v-if="loggingOut" />
+            <Icon v-else :path="mdiDotsHorizontal" />
+          </span>
+          More
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuPortal>
@@ -319,7 +330,7 @@ const removedLocation = {
             class="menu-item"
             :disabled="loggingOut"
             @select="emit('logout')"
-            >Log out</DropdownMenuItem
+            >{{ loggingOut ? "Logging out…" : "Log out" }}</DropdownMenuItem
           >
         </DropdownMenuContent>
       </DropdownMenuPortal>
@@ -373,6 +384,7 @@ const removedLocation = {
   color: var(--muted);
   padding: 7px 10px;
   margin-bottom: 14px;
+  cursor: pointer;
 }
 .shortcut {
   margin-left: auto;
@@ -467,6 +479,36 @@ a.nav-item:hover {
   outline: none;
 }
 
+.search:hover,
+.account:hover,
+.account[data-state="open"] {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.search:active,
+.account:active,
+.nav-item:active,
+.phone-button:active {
+  background: color-mix(in srgb, var(--tint) 18%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .search,
+  .account,
+  .nav-item,
+  .phone-button {
+    transition:
+      background-color var(--motion-fast) ease,
+      color var(--motion-fast) ease;
+  }
+  .chevron {
+    transition: rotate var(--motion-standard) var(--ease-out);
+  }
+  .account[data-state="open"] .chevron {
+    rotate: 180deg;
+  }
+}
+
 @media (max-width: 1100px) {
   .sidebar {
     width: 64px;
@@ -522,18 +564,27 @@ a.nav-item:hover {
     flex-direction: column;
     align-items: center;
     gap: 2px;
+    justify-content: center;
+    min-height: 48px;
     padding: 4px 0;
     border: 0;
     color: var(--muted);
     background: transparent;
     font-size: 12px;
     cursor: pointer;
+    text-decoration: none;
   }
   .phone-button.active {
     color: var(--text);
   }
   .active svg {
     color: var(--tint);
+  }
+  .phone-icon {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
   }
 }
 </style>

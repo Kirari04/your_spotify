@@ -2,11 +2,12 @@
 defineProps<{
   stats: { label: string; value: string; note?: string; delta?: number }[];
   locale?: string;
+  busy?: boolean;
 }>();
 </script>
 
 <template>
-  <dl class="stats-strip">
+  <dl class="stats-strip stats-busy" :aria-busy="busy || undefined">
     <div v-for="stat in stats" :key="stat.label">
       <dt class="label">{{ stat.label }}</dt>
       <dd class="num stats-stat-value">{{ stat.value }}</dd>

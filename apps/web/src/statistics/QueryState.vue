@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import LoadingSpinner from "../components/LoadingSpinner.vue";
+
 defineProps<{
   pending?: boolean;
   failed?: boolean;
@@ -11,9 +13,15 @@ defineEmits<{ retry: [] }>();
 </script>
 
 <template>
-  <p v-if="pending" class="stats-message" role="status">
-    Loading {{ subject }}…
-  </p>
+  <div v-if="pending" role="status">
+    <template v-if="$slots.loading">
+      <span class="sr-only">Loading {{ subject }}…</span>
+      <slot name="loading" />
+    </template>
+    <p v-else class="stats-message loading-message">
+      <LoadingSpinner /> Loading {{ subject }}…
+    </p>
+  </div>
   <div v-else-if="failed" class="stats-error" role="alert">
     <p>{{ errorText ?? `Could not load ${subject}.` }}</p>
     <button class="button" type="button" @click="$emit('retry')">

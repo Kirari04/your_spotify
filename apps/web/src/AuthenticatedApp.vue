@@ -12,7 +12,9 @@ import {
   sessionKey,
 } from "./api";
 import AppShell from "./components/AppShell.vue";
+import RouteContent from "./components/RouteContent.vue";
 import SpotifyReconnectReminder from "./components/SpotifyReconnectReminder.vue";
+import StartupState from "./components/StartupState.vue";
 import { rememberReturn, takeReturn } from "./router";
 import { syncAccountTheme } from "./settings/account";
 
@@ -79,7 +81,7 @@ const logout = useMutation({
 <template>
   <RouterView
     v-if="
-      (route.name === 'login' && (loginFailed || (!user && !isPending))) ||
+      (route.name === 'login' && (loginFailed || user === null)) ||
       route.name === 'registrations-disabled'
     " />
   <AppShell
@@ -92,23 +94,19 @@ const logout = useMutation({
       Could not log out. Please try again.
     </p>
     <SpotifyReconnectReminder :user="user" />
-    <RouterView v-slot="{ Component }">
-      <component
-        :is="Component"
-        v-bind="route.name === 'history' ? { user } : {}" />
-    </RouterView>
+    <RouteContent>
+      <RouterView v-slot="{ Component }">
+        <component
+          :is="Component"
+          v-bind="route.name === 'history' ? { user } : {}" />
+      </RouterView>
+    </RouteContent>
   </AppShell>
-  <main v-else class="centered">
-    <p v-if="isError && !isPending" role="alert">
-      Could not load your session.
-    </p>
-    <button
-      v-if="isError && !isPending"
-      type="button"
-      class="button"
-      @click="refetch()">
-      Try again
-    </button>
-    <p v-else role="status">Loading Your Spotify…</p>
-  </main>
+  <StartupState
+    v-else
+    :message="
+      isError ? 'Could not load your session.' : 'Loading your session…'
+    "
+    :failed="isError && !isPending"
+    @retry="refetch()" />
 </template>

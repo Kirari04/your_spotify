@@ -25,6 +25,8 @@ const props = defineProps<{
 }>();
 const { itemLocation } = useStatisticsLinks();
 const errors = ref(new Set<string>());
+// Artwork fades in over the initial once it has loaded.
+const loaded = ref(new Set<string>());
 watch(
   () => props.items,
   () => {
@@ -65,13 +67,15 @@ function share(item: RankedItem) {
           class="stats-row-cover"
           :class="{ 'stats-round': catalog.detail === 'artist' }"
           aria-hidden="true">
+          <span>{{ item.name.slice(0, 1).toUpperCase() }}</span>
           <img
             v-if="item.imageUrl && !errors.has(item.id)"
             :src="item.imageUrl"
             alt=""
             loading="lazy"
+            :class="{ 'stats-loaded': loaded.has(item.imageUrl) }"
+            @load="loaded.add(item.imageUrl)"
             @error="errors.add(item.id)" />
-          <span v-else>{{ item.name.slice(0, 1).toUpperCase() }}</span>
         </span>
         <span class="stats-row-name">
           <strong>{{

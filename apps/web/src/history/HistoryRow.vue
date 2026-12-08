@@ -35,6 +35,7 @@ const props = defineProps<{
   selected: boolean;
   optionCount: number;
   disabled: boolean;
+  changing?: boolean;
   playback: boolean;
   playing: boolean;
 }>();
@@ -166,6 +167,7 @@ function keydown(event: KeyboardEvent) {
         :data-listen-id="listen.id"
         role="row"
         :aria-selected="selected"
+        :aria-busy="changing || undefined"
         :tabindex="active ? 0 : -1"
         @focusin="activateRow"
         @focusout="leaveRow"
@@ -371,6 +373,10 @@ function keydown(event: KeyboardEvent) {
 .history-row:hover[aria-selected="false"] {
   background: color-mix(in srgb, var(--text) 6%, transparent);
 }
+.history-row[aria-busy="true"] {
+  opacity: 0.5;
+  cursor: progress;
+}
 .row-cover {
   position: relative;
   display: grid;
@@ -423,6 +429,19 @@ function keydown(event: KeyboardEvent) {
 .phone-date {
   display: none;
   font-size: 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .history-row {
+    transition:
+      background-color var(--motion-fast) ease,
+      opacity var(--motion-standard) ease;
+  }
+  .play,
+  .row-cover img {
+    transition:
+      opacity var(--motion-fast) ease,
+      filter var(--motion-fast) ease;
+  }
 }
 .options {
   width: 32px;

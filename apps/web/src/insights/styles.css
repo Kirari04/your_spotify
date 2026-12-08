@@ -3,6 +3,8 @@
 }
 
 .insight-page > .stats-section,
+.insight-body > .stats-section,
+.insight-skeleton > .stats-section,
 .insight-columns {
   border-block-end: 1px solid var(--line);
 }
@@ -117,6 +119,21 @@
   max-inline-size: 48px;
   border-radius: 3px 3px 0 0;
   background: var(--series);
+  transform-origin: bottom;
+  animation: insight-grow 0.42s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+  transition:
+    block-size 0.3s ease,
+    opacity 0.15s ease;
+}
+@keyframes insight-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+@media (hover: hover) {
+  .insight-plot:hover .insight-chart-column:not(:hover) .insight-bars > span {
+    opacity: 0.5;
+  }
 }
 .insight-x-axis {
   display: block;
@@ -197,4 +214,37 @@
   display: inline-block;
   margin: 4px 28px 12px;
   font-size: 13px;
+}
+
+/* A previous answer stays visible while the next period or list loads. */
+.insight-body {
+  min-width: 0;
+  animation: insight-fade 0.24s ease backwards;
+  transition: opacity 0.15s ease;
+}
+.insight-stale {
+  opacity: 0.55;
+  transition-delay: 0.12s;
+}
+
+.insight-skeleton {
+  min-width: 0;
+  animation: insight-fade 0.2s ease 0.1s backwards;
+}
+@keyframes insight-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .insight-bars > span,
+  .insight-skeleton,
+  .insight-body {
+    animation: none;
+  }
+  .insight-bars > span,
+  .insight-body {
+    transition: none;
+  }
 }

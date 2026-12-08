@@ -8,6 +8,7 @@ import {
 import { computed, nextTick, ref, watch } from "vue";
 
 import { expireSessionOn, queryClient, refreshListeningData } from "../api";
+import SkeletonBlock from "../components/SkeletonBlock.vue";
 import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import type {
   HistoryImport,
@@ -35,6 +36,7 @@ const {
   isPending,
   isError,
   isFetching,
+  isFetchingNextPage,
   hasNextPage,
   fetchNextPage,
   refetch,
@@ -206,6 +208,9 @@ const manage = useMutation({
   },
 });
 const busy = computed(() => upload.isPending.value || manage.isPending.value);
+const pendingAction = computed(() =>
+  manage.isPending.value ? manage.variables.value : undefined,
+);
 const uploadDisabled = computed(
   () => busy.value || !data.value || Boolean(unfinished.value),
 );
@@ -304,7 +309,10 @@ function act(action: Action, id: string) {
             type="submit"
             class="button primary"
             :disabled="!files.length || Boolean(validation)">
-            {{ upload.isPending.value ? "Uploading…" : "Upload files" }}
+            <span class="stable-label">
+              <span :aria-hidden="upload.isPending.value">Upload files</span>
+              <span :aria-hidden="!upload.isPending.value">Uploading…</span>
+            </span>
           </button>
         </fieldset>
       </form>
@@ -338,7 +346,23 @@ function act(action: Action, id: string) {
           Try again
         </button>
       </div>
-      <p v-else-if="isPending" role="status">Loading imports…</p>
+      <template v-else-if="isPending">
+        <p class="sr-only" role="status">Loading imports…</p>
+        <ul class="jobs" aria-hidden="true">
+          <li v-for="row in 3" :key="row" class="job-skeleton">
+            <span>
+              <SkeletonBlock class="skeleton-title" />
+              <SkeletonBlock class="skeleton-date" />
+              <SkeletonBlock class="skeleton-status" />
+            </span>
+            <span class="skeleton-progress">
+              <SkeletonBlock class="skeleton-count" />
+              <SkeletonBlock class="skeleton-bar" />
+            </span>
+            <SkeletonBlock class="skeleton-action" />
+          </li>
+        </ul>
+      </template>
       <p v-else-if="!jobs.length" class="muted">No imports yet.</p>
       <ul v-if="jobs.length" class="jobs">
         <ImportRow
@@ -348,6 +372,9 @@ function act(action: Action, id: string) {
           :locale="locale"
           :zone="zone"
           :busy="busy"
+          :pending="
+            pendingAction?.id === job.id ? pendingAction.action : undefined
+          "
           :retry-blocked="Boolean(unfinished && unfinished.id !== job.id)"
           @pause="act('pause', job.id)"
           @retry="act('retry', job.id)"
@@ -358,8 +385,12 @@ function act(action: Action, id: string) {
         class="button older"
         type="button"
         :disabled="isFetching || busy"
+        :aria-busy="isFetchingNextPage"
         @click="fetchNextPage()">
-        Load older imports
+        <span class="stable-label">
+          <span :aria-hidden="isFetchingNextPage">Load older imports</span>
+          <span :aria-hidden="!isFetchingNextPage">Loading imports…</span>
+        </span>
       </button>
     </section>
   </div>
@@ -464,5 +495,54 @@ legend {
 }
 .older {
   margin-top: 12px;
+}
+.job-skeleton {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) auto;
+  align-items: start;
+  gap: 14px 22px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+.job-skeleton:last-child {
+  border-bottom: 0;
+}
+.skeleton-title {
+  width: min(80%, 11rem);
+  height: 16px;
+  margin-block: 2px 6px;
+}
+.skeleton-date {
+  width: min(60%, 9rem);
+  height: 14px;
+  margin-block: 3px;
+}
+.skeleton-status {
+  width: 5rem;
+  height: 14px;
+  margin-top: 9px;
+}
+.skeleton-progress {
+  display: grid;
+  gap: 9px;
+  padding-top: 3px;
+}
+.skeleton-count {
+  width: min(70%, 12rem);
+  height: 14px;
+}
+.skeleton-bar {
+  height: 8px;
+  border-radius: 999px;
+}
+.skeleton-action {
+  width: 4.75rem;
+  height: 36px;
+  border-radius: var(--radius);
+}
+@media (max-width: 700px) {
+  .job-skeleton {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

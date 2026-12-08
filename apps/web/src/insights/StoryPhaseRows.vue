@@ -60,6 +60,21 @@ defineProps<{ phases: ListeningPhase[]; longest: number; locale?: string }>();
   background: var(--tint);
   border-radius: inherit;
   height: 6px;
+  transform-origin: left;
+  animation: phase-grow 0.42s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+.phase-track > span:dir(rtl) {
+  transform-origin: right;
+}
+@keyframes phase-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .phase-track > span {
+    animation: none;
+  }
 }
 @media (max-width: 600px) {
   .phase {

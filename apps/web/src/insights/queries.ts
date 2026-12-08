@@ -75,29 +75,46 @@ export function useInsights(defaultPeriod = "year") {
 }
 
 type InsightContext = ReturnType<typeof useInsights>;
+// Mirrors TanStack's guard on placeholder data, which it does not export.
+type Retained<T> = T extends Function ? never : T;
 
 export function useInsight<T>(
   context: InsightContext,
   name: string,
   request: () => {
     key: readonly unknown[];
+    // Values that must match before a previous answer stays on screen while
+    // the next one loads.
+    retainWithin?: readonly unknown[];
     fetch: (signal: AbortSignal) => Promise<T>;
   },
 ) {
   return useQuery(
     computed(() => {
-      const { key, fetch } = request();
+      const { key, retainWithin = [], fetch } = request();
+      const scope = [
+        ...insightsKey,
+        context.user.value?.id,
+        name,
+        context.zone.value,
+        context.weekStartsOn.value,
+        context.rankingMetric.value,
+        ...retainWithin,
+      ];
       return {
-        queryKey: [
-          ...insightsKey,
-          context.user.value?.id,
-          name,
-          context.zone.value,
-          context.weekStartsOn.value,
-          context.rankingMetric.value,
-          ...key,
-        ],
+        queryKey: [...scope, ...key],
         enabled: context.enabled.value,
+        // Keep the last answer for the same viewer and settings so a new
+        // period or list length dims the page instead of blanking it.
+        placeholderData: (
+          previous: Retained<T> | undefined,
+          previousQuery: { queryKey: readonly unknown[] } | undefined,
+        ) =>
+          scope.every(
+            (value, index) => previousQuery?.queryKey[index] === value,
+          )
+            ? previous
+            : undefined,
         queryFn: ({ signal }: { signal: AbortSignal }) =>
           statisticsRequest(signal, fetch(signal)),
       };

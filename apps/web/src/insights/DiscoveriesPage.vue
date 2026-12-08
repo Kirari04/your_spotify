@@ -17,6 +17,8 @@ import StatStrip from "../statistics/StatStrip.vue";
 import InsightChart from "./InsightChart.vue";
 import InsightSection from "./InsightSection.vue";
 import InsightSelect from "./InsightSelect.vue";
+import InsightSkeleton from "./InsightSkeleton.vue";
+import InsightSkeletonSection from "./InsightSkeletonSection.vue";
 import { discoveryRows, localDate, percent } from "./model";
 import PhaseRows from "./PhaseRows.vue";
 import {
@@ -32,11 +34,10 @@ import "./styles.css";
 const route = useRoute();
 const context = useInsights();
 const { locale, zone, query, user } = context;
-const { data, isPending, isError, refetch } = usePeriodInsight(
-  context,
-  "discoveries",
-  (input, signal) => insightsClient.getDiscoveries(input, { signal }),
-);
+const { data, isPending, isError, isPlaceholderData, refetch } =
+  usePeriodInsight(context, "discoveries", (input, signal) =>
+    insightsClient.getDiscoveries(input, { signal }),
+  );
 const summary = computed(() => data.value?.discoveries);
 const bucket = computed(() =>
   insightBucket(data.value?.trendStep, context.bucket.value),
@@ -121,6 +122,8 @@ const stats = computed(() => {
 const limit = computed(() =>
   list.value ? undefined : context.topItems.value || 10,
 );
+// Never build a playlist from an answer that is about to be replaced.
+const skeletonRows = computed(() => (list.value ? 15 : limit.value));
 const listLocation = (section: string, tab?: string) => ({
   name: "discoveries-list",
   params: { list: section },
@@ -167,202 +170,267 @@ const listLocation = (section: string, tab?: string) => ({
       :failed="isError"
       :empty="!summary?.listens"
       @retry="refetch">
-      <StatStrip v-if="!list" :stats="stats" :locale="locale" />
-      <div :class="{ 'insight-columns': !list }">
-        <InsightSection
-          v-if="!list || list === 'new-artists'"
-          title="New artists"
-          :link="
-            !list && artists.length >= 10
-              ? listLocation('new-artists')
-              : undefined
-          "
-          link-label="See all new artists">
-          <RankRows
-            v-if="artists.length"
-            :items="artists.slice(0, limit)"
-            :catalog="catalog[1]"
-            :query="query"
-            :locale="locale" />
-          <p v-else class="stats-message">
-            You heard no new artists in this period.
-          </p>
-        </InsightSection>
-        <InsightSection
-          v-if="!list || list === 'new-songs'"
-          title="New songs"
-          :link="
-            !list && songs.length >= 10
-              ? listLocation('new-songs', songTab)
-              : undefined
-          "
-          link-label="See all new songs">
-          <template #controls>
-            <PlaylistAction
-              :user="user"
-              :track-ids="songs.slice(0, limit).map(({ id }) => id)"
-              label="Create playlist from new songs" />
-            <InsightSelect
-              v-model="songTab"
-              label="New songs by"
-              :options="[
-                { value: 'new', label: 'By new artists' },
-                { value: 'known', label: 'By known artists' },
-              ]" />
+      <template #loading>
+        <div class="insight-skeleton">
+          <InsightSkeleton v-if="!list" kind="strip" :count="3" />
+          <div :class="{ 'insight-columns': !list }">
+            <InsightSkeletonSection
+              v-if="!list || list === 'new-artists'"
+              title="New artists"
+              :controls="list ? 0 : 1">
+              <InsightSkeleton kind="rows" :count="skeletonRows" round />
+            </InsightSkeletonSection>
+            <InsightSkeletonSection
+              v-if="!list || list === 'new-songs'"
+              title="New songs"
+              :controls="2">
+              <InsightSkeleton kind="rows" :count="skeletonRows" />
+            </InsightSkeletonSection>
+          </div>
+          <div :class="{ 'insight-columns': !list }">
+            <InsightSkeletonSection
+              v-if="!list || list === 'hooked'"
+              title="Hooked"
+              :controls="2">
+              <InsightSkeleton kind="note" />
+              <InsightSkeleton kind="list" :count="skeletonRows" />
+            </InsightSkeletonSection>
+            <InsightSkeletonSection
+              v-if="!list || list === 'comebacks'"
+              title="Back after a break"
+              :controls="list ? 0 : 1">
+              <InsightSkeleton kind="rows" :count="skeletonRows" round />
+            </InsightSkeletonSection>
+          </div>
+          <template v-if="!list">
+            <div class="insight-columns">
+              <InsightSkeletonSection title="Did they stick?">
+                <InsightSkeleton kind="chart" :count="1" />
+                <InsightSkeleton kind="rows" :count="3" round />
+              </InsightSkeletonSection>
+              <InsightSkeletonSection title="Exploring over time">
+                <InsightSkeleton kind="chart" :count="1" />
+              </InsightSkeletonSection>
+            </div>
+            <div class="insight-columns">
+              <InsightSkeletonSection title="Artists you kept playing">
+                <InsightSkeleton kind="rows" round />
+              </InsightSkeletonSection>
+              <InsightSkeletonSection
+                title="Songs you kept playing"
+                :controls="1">
+                <InsightSkeleton kind="rows" />
+              </InsightSkeletonSection>
+            </div>
           </template>
-          <RankRows
-            v-if="songs.length"
-            :items="songs.slice(0, limit)"
-            :catalog="catalog[0]"
-            :query="query"
-            :locale="locale" />
-          <p v-else class="stats-message">
-            No new songs by {{ songTab === "new" ? "new" : "known" }} artists in
-            this period.
-          </p>
-        </InsightSection>
-      </div>
-      <div :class="{ 'insight-columns': !list }">
-        <InsightSection
-          v-if="!list || list === 'hooked'"
-          title="Hooked"
-          :link="
-            !list && phases.length >= 10
-              ? listLocation('hooked', phaseTab)
-              : undefined
-          "
-          link-label="See all listening phases">
-          <template #controls>
-            <PlaylistAction
-              v-if="phaseTab === 'songs'"
-              :user="user"
-              :track-ids="
-                phases.slice(0, limit).map(({ item }) => item?.id ?? '')
-              "
-              label="Create playlist from hooked songs" />
-            <InsightSelect
-              v-model="phaseTab"
-              label="Hooked catalog"
-              :options="[
-                { value: 'songs', label: 'Songs' },
-                { value: 'artists', label: 'Artists' },
-              ]" />
-          </template>
-          <p
-            v-if="data?.hooks?.hooks && phaseTab === 'songs'"
-            class="insight-note">
-            {{ data.hooks.hooks.toLocaleString(locale) }} hooks ·
-            {{ data.hooks.comebacks.toLocaleString(locale) }} comebacks ·
-            {{ data.hooks.clickedLate.toLocaleString(locale) }} clicked late
-          </p>
-          <PhaseRows
-            :phases="phases.slice(0, limit)"
-            :kind="catalog[phaseTab === 'songs' ? 0 : 1]"
-            :query="query"
-            :locale="locale"
-            :empty="`No ${phaseTab} reached a listening phase in this period.`" />
-        </InsightSection>
-        <InsightSection
-          v-if="!list || list === 'comebacks'"
-          title="Back after a break"
-          :link="
-            !list && comebacks.length >= 10
-              ? listLocation('comebacks')
-              : undefined
-          "
-          link-label="See all comebacks">
-          <RankRows
-            v-if="comebacks.length"
-            :items="comebacks.slice(0, limit)"
-            :catalog="catalog[1]"
-            :query="query"
-            :locale="locale" />
-          <p v-else class="stats-message">
-            No artists returned after a long break in this period.
-          </p>
-        </InsightSection>
-      </div>
-      <template v-if="!list && summary">
-        <div class="insight-columns">
-          <InsightSection title="Did they stick?">
-            <template v-if="summary.newArtists">
-              <InsightChart
-                :labels="['Stuck', 'Faded', 'Too early to tell']"
-                :series="[
-                  {
-                    label: 'Artists',
-                    values: [
-                      summary.stuckArtists,
-                      summary.fadedArtists,
-                      summary.earlyArtists,
-                    ],
-                  },
-                ]"
-                :locale="locale" />
-              <RankRows
-                v-if="sticking.length"
-                :items="sticking"
-                :catalog="catalog[1]"
-                :query="query"
-                :locale="locale" />
-              <p v-else class="insight-note">
-                No new artists have plays three months or more after discovery
-                yet.
-              </p>
-            </template>
-            <p v-else class="stats-message">
-              No new artists to follow in this period.
-            </p>
-          </InsightSection>
-          <InsightSection title="Exploring over time">
-            <InsightChart
-              :labels="steps.map(({ date }) => dateLabel(date, bucket, locale))"
-              :series="[
-                {
-                  label: 'Share of plays of songs first heard in this step',
-                  values: steps.map(({ newTrackListens, listens }) =>
-                    listens
-                      ? (Number(newTrackListens) * 100) / Number(listens)
-                      : undefined,
-                  ),
-                },
-              ]"
-              percent
-              :locale="locale"
-              empty="No discovery history is available for this period." />
-          </InsightSection>
         </div>
-        <div class="insight-columns">
-          <InsightSection title="Artists you kept playing">
+      </template>
+      <div
+        class="insight-body"
+        :class="{ 'insight-stale': isPlaceholderData }"
+        :aria-busy="isPlaceholderData || undefined">
+        <StatStrip v-if="!list" :stats="stats" :locale="locale" />
+        <div :class="{ 'insight-columns': !list }">
+          <InsightSection
+            v-if="!list || list === 'new-artists'"
+            title="New artists"
+            :link="
+              !list && artists.length >= 10
+                ? listLocation('new-artists')
+                : undefined
+            "
+            link-label="See all new artists">
             <RankRows
-              v-if="keptArtists.length"
-              :items="keptArtists"
+              v-if="artists.length"
+              :items="artists.slice(0, limit)"
               :catalog="catalog[1]"
               :query="query"
               :locale="locale" />
             <p v-else class="stats-message">
-              No new artists had enough repeat plays to appear here.
+              You heard no new artists in this period.
             </p>
           </InsightSection>
-          <InsightSection title="Songs you kept playing">
+          <InsightSection
+            v-if="!list || list === 'new-songs'"
+            title="New songs"
+            :link="
+              !list && songs.length >= 10
+                ? listLocation('new-songs', songTab)
+                : undefined
+            "
+            link-label="See all new songs">
             <template #controls>
               <PlaylistAction
                 :user="user"
-                :track-ids="keptSongs.slice(0, 5).map(({ id }) => id)"
-                label="Create playlist from songs you kept playing" />
+                :pending="isPlaceholderData"
+                :track-ids="songs.slice(0, limit).map(({ id }) => id)"
+                label="Create playlist from new songs" />
+              <InsightSelect
+                v-model="songTab"
+                label="New songs by"
+                :options="[
+                  { value: 'new', label: 'By new artists' },
+                  { value: 'known', label: 'By known artists' },
+                ]" />
             </template>
             <RankRows
-              v-if="keptSongs.length"
-              :items="keptSongs"
+              v-if="songs.length"
+              :items="songs.slice(0, limit)"
               :catalog="catalog[0]"
               :query="query"
               :locale="locale" />
             <p v-else class="stats-message">
-              No new songs had enough repeat plays to appear here.
+              No new songs by {{ songTab === "new" ? "new" : "known" }} artists
+              in this period.
             </p>
           </InsightSection>
         </div>
-      </template>
+        <div :class="{ 'insight-columns': !list }">
+          <InsightSection
+            v-if="!list || list === 'hooked'"
+            title="Hooked"
+            :link="
+              !list && phases.length >= 10
+                ? listLocation('hooked', phaseTab)
+                : undefined
+            "
+            link-label="See all listening phases">
+            <template #controls>
+              <PlaylistAction
+                v-if="phaseTab === 'songs'"
+                :user="user"
+                :pending="isPlaceholderData"
+                :track-ids="
+                  phases.slice(0, limit).map(({ item }) => item?.id ?? '')
+                "
+                label="Create playlist from hooked songs" />
+              <InsightSelect
+                v-model="phaseTab"
+                label="Hooked catalog"
+                :options="[
+                  { value: 'songs', label: 'Songs' },
+                  { value: 'artists', label: 'Artists' },
+                ]" />
+            </template>
+            <p
+              v-if="data?.hooks?.hooks && phaseTab === 'songs'"
+              class="insight-note">
+              {{ data.hooks.hooks.toLocaleString(locale) }} hooks ·
+              {{ data.hooks.comebacks.toLocaleString(locale) }} comebacks ·
+              {{ data.hooks.clickedLate.toLocaleString(locale) }} clicked late
+            </p>
+            <PhaseRows
+              :phases="phases.slice(0, limit)"
+              :kind="catalog[phaseTab === 'songs' ? 0 : 1]"
+              :query="query"
+              :locale="locale"
+              :empty="`No ${phaseTab} reached a listening phase in this period.`" />
+          </InsightSection>
+          <InsightSection
+            v-if="!list || list === 'comebacks'"
+            title="Back after a break"
+            :link="
+              !list && comebacks.length >= 10
+                ? listLocation('comebacks')
+                : undefined
+            "
+            link-label="See all comebacks">
+            <RankRows
+              v-if="comebacks.length"
+              :items="comebacks.slice(0, limit)"
+              :catalog="catalog[1]"
+              :query="query"
+              :locale="locale" />
+            <p v-else class="stats-message">
+              No artists returned after a long break in this period.
+            </p>
+          </InsightSection>
+        </div>
+        <template v-if="!list && summary">
+          <div class="insight-columns">
+            <InsightSection title="Did they stick?">
+              <template v-if="summary.newArtists">
+                <InsightChart
+                  :labels="['Stuck', 'Faded', 'Too early to tell']"
+                  :series="[
+                    {
+                      label: 'Artists',
+                      values: [
+                        summary.stuckArtists,
+                        summary.fadedArtists,
+                        summary.earlyArtists,
+                      ],
+                    },
+                  ]"
+                  :locale="locale" />
+                <RankRows
+                  v-if="sticking.length"
+                  :items="sticking"
+                  :catalog="catalog[1]"
+                  :query="query"
+                  :locale="locale" />
+                <p v-else class="insight-note">
+                  No new artists have plays three months or more after discovery
+                  yet.
+                </p>
+              </template>
+              <p v-else class="stats-message">
+                No new artists to follow in this period.
+              </p>
+            </InsightSection>
+            <InsightSection title="Exploring over time">
+              <InsightChart
+                :labels="
+                  steps.map(({ date }) => dateLabel(date, bucket, locale))
+                "
+                :series="[
+                  {
+                    label: 'Share of plays of songs first heard in this step',
+                    values: steps.map(({ newTrackListens, listens }) =>
+                      listens
+                        ? (Number(newTrackListens) * 100) / Number(listens)
+                        : undefined,
+                    ),
+                  },
+                ]"
+                percent
+                :locale="locale"
+                empty="No discovery history is available for this period." />
+            </InsightSection>
+          </div>
+          <div class="insight-columns">
+            <InsightSection title="Artists you kept playing">
+              <RankRows
+                v-if="keptArtists.length"
+                :items="keptArtists"
+                :catalog="catalog[1]"
+                :query="query"
+                :locale="locale" />
+              <p v-else class="stats-message">
+                No new artists had enough repeat plays to appear here.
+              </p>
+            </InsightSection>
+            <InsightSection title="Songs you kept playing">
+              <template #controls>
+                <PlaylistAction
+                  :user="user"
+                  :pending="isPlaceholderData"
+                  :track-ids="keptSongs.slice(0, 5).map(({ id }) => id)"
+                  label="Create playlist from songs you kept playing" />
+              </template>
+              <RankRows
+                v-if="keptSongs.length"
+                :items="keptSongs"
+                :catalog="catalog[0]"
+                :query="query"
+                :locale="locale" />
+              <p v-else class="stats-message">
+                No new songs had enough repeat plays to appear here.
+              </p>
+            </InsightSection>
+          </div>
+        </template>
+      </div>
     </QueryState>
   </div>
 </template>

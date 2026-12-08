@@ -17,6 +17,7 @@ import {
   refreshListeningData,
 } from "../api";
 import PageHero from "../components/PageHero.vue";
+import SkeletonBlock from "../components/SkeletonBlock.vue";
 import {
   ListHistoryRequestSchema,
   type HistoryListen,
@@ -337,6 +338,20 @@ const update = useMutation({
   },
 });
 
+const changingIds = computed(
+  () =>
+    new Set(update.isPending.value ? (update.variables.value?.ids ?? []) : []),
+);
+// Varied widths keep placeholder rows from reading as a uniform block.
+const skeletonRows = [
+  [72, 48, 64, 70],
+  [56, 62, 48, 62],
+  [84, 40, 72, 66],
+  [64, 54, 58, 70],
+  [48, 44, 80, 62],
+  [76, 58, 52, 66],
+];
+
 function closeToast() {
   window.clearTimeout(toastTimer);
   undo.value = [];
@@ -480,15 +495,34 @@ onUnmounted(() => {
       </div>
       <template v-if="isPending">
         <div
-          v-for="row in 6"
+          v-for="(widths, row) in skeletonRows"
           :key="row"
           class="history-grid skeleton-row"
           aria-hidden="true">
-          <span class="skeleton skeleton-cover"></span>
-          <span class="skeleton skeleton-title"></span>
-          <span class="skeleton album-cell"></span>
-          <span class="skeleton duration-cell"></span>
-          <span class="skeleton date-cell"></span>
+          <SkeletonBlock class="skeleton-cover" />
+          <span class="skeleton-names">
+            <SkeletonBlock
+              class="skeleton-title"
+              :style="{ width: `${widths[0]}%` }" />
+            <SkeletonBlock
+              class="skeleton-subtitle"
+              :style="{ width: `${widths[1]}%` }" />
+            <SkeletonBlock class="skeleton-subtitle skeleton-phone-date" />
+          </span>
+          <span class="album-cell">
+            <SkeletonBlock
+              class="skeleton-text"
+              :style="{ width: `${widths[2]}%` }" />
+          </span>
+          <span class="duration-cell">
+            <SkeletonBlock class="skeleton-text skeleton-duration" />
+          </span>
+          <span class="date-cell">
+            <SkeletonBlock
+              class="skeleton-text"
+              :style="{ width: `${widths[3]}%` }" />
+          </span>
+          <span class="options-cell"></span>
         </div>
       </template>
       <template v-for="(listen, index) in listens" :key="listen.id">
@@ -506,6 +540,7 @@ onUnmounted(() => {
           :selected="selection.includes(listen.id)"
           :option-count="selection.includes(listen.id) ? selection.length : 1"
           :disabled="update.isPending.value"
+          :changing="changingIds.has(listen.id)"
           :playback="
             playback.enabled.value &&
             (selection.includes(listen.id)
@@ -523,6 +558,30 @@ onUnmounted(() => {
           @clear="selected = []"
           @change="changeListens(listen, $event)"
           @navigate="moveFocus(index, $event)" />
+      </template>
+      <template v-if="isFetchingNextPage">
+        <div
+          v-for="row in 2"
+          :key="`more-${row}`"
+          class="history-grid skeleton-row"
+          aria-hidden="true">
+          <SkeletonBlock class="skeleton-cover" />
+          <span class="skeleton-names">
+            <SkeletonBlock class="skeleton-title" />
+            <SkeletonBlock class="skeleton-subtitle" />
+            <SkeletonBlock class="skeleton-subtitle skeleton-phone-date" />
+          </span>
+          <span class="album-cell">
+            <SkeletonBlock class="skeleton-text" />
+          </span>
+          <span class="duration-cell">
+            <SkeletonBlock class="skeleton-text skeleton-duration" />
+          </span>
+          <span class="date-cell">
+            <SkeletonBlock class="skeleton-text" />
+          </span>
+          <span class="options-cell"></span>
+        </div>
       </template>
     </div>
     <p v-if="isPending" role="status" class="sr-only">Loading listens…</p>
@@ -550,8 +609,9 @@ onUnmounted(() => {
       </p>
       <button
         type="button"
-        class="button"
+        class="button pager-button"
         :disabled="isFetching"
+        :aria-busy="isFetchingNextPage"
         @click="fetchNextPage({ cancelRefetch: false })">
         {{
           isFetchingNextPage
@@ -565,29 +625,31 @@ onUnmounted(() => {
   </section>
 
   <PlaybackFeedback :actions="playback" />
-  <div
-    v-if="message || failure"
-    class="history-toast"
-    @focusout="scheduleToastDismissal"
-    @keydown.esc.stop="dismissToast">
-    <div v-if="message" role="status">{{ message }}</div>
-    <div v-if="failure" role="alert">{{ failure }}</div>
-    <button
-      v-if="undo.length"
-      type="button"
-      class="button"
-      :disabled="update.isPending.value"
-      @click="undoRemoval">
-      Undo
-    </button>
-    <button
-      type="button"
-      aria-label="Dismiss message"
-      class="icon-button"
-      @click="dismissToast">
-      ×
-    </button>
-  </div>
+  <Transition name="history-toast">
+    <div
+      v-if="message || failure"
+      class="history-toast"
+      @focusout="scheduleToastDismissal"
+      @keydown.esc.stop="dismissToast">
+      <div v-if="message" role="status">{{ message }}</div>
+      <div v-if="failure" role="alert">{{ failure }}</div>
+      <button
+        v-if="undo.length"
+        type="button"
+        class="button"
+        :disabled="update.isPending.value"
+        @click="undoRemoval">
+        Undo
+      </button>
+      <button
+        type="button"
+        aria-label="Dismiss message"
+        class="icon-button"
+        @click="dismissToast">
+        ×
+      </button>
+    </div>
+  </Transition>
 </template>
 
 <style>
@@ -675,13 +737,47 @@ onUnmounted(() => {
   min-height: 52px;
   border-bottom: 1px solid var(--line);
 }
-.skeleton-row .skeleton {
-  height: 14px;
-  width: min(80%, 180px);
+.skeleton-row {
+  padding: 6px 0;
+  border-bottom-color: color-mix(in srgb, var(--line) 70%, transparent);
 }
-.skeleton-row .skeleton-cover {
+.skeleton-cover {
   height: 40px;
   width: 40px;
+}
+.skeleton-names {
+  display: grid;
+  gap: 8px;
+  padding-block: 3px;
+}
+.skeleton-title {
+  height: 14px;
+  max-width: 260px;
+}
+.skeleton-subtitle {
+  height: 12px;
+  max-width: 180px;
+}
+.skeleton-text {
+  height: 14px;
+  width: 70%;
+  max-width: 200px;
+}
+.skeleton-title,
+.skeleton-subtitle,
+.skeleton-text {
+  min-width: 40px;
+}
+.skeleton-duration {
+  width: 40px;
+  min-width: 0;
+}
+.skeleton-phone-date {
+  display: none;
+  width: 96px;
+}
+.pager-button {
+  min-width: 10rem;
 }
 .empty-state,
 .pager {
@@ -721,5 +817,25 @@ onUnmounted(() => {
   .history-section {
     padding: 16px;
   }
+  .skeleton-phone-date {
+    display: block;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .history-toast-enter-active {
+    transition:
+      opacity var(--motion-standard) ease-out,
+      translate var(--motion-standard) var(--ease-out);
+  }
+  .history-toast-leave-active {
+    transition: opacity var(--motion-fast) ease-in;
+  }
+  .history-toast-enter-from {
+    translate: 0 -6px;
+  }
+}
+.history-toast-enter-from,
+.history-toast-leave-to {
+  opacity: 0;
 }
 </style>

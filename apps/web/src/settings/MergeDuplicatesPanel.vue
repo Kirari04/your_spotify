@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
 
+import SkeletonBlock from "../components/SkeletonBlock.vue";
 import { settingsError } from "./account";
 import ConfirmAction from "./ConfirmAction.vue";
 import {
@@ -151,9 +152,16 @@ function closeConfirmation() {
       preserves the album each listen came from.
     </p>
 
-    <p v-if="statusQuery.isPending.value" class="settings-status" role="status">
-      Loading merge status…
-    </p>
+    <template v-if="statusQuery.isPending.value">
+      <p class="sr-only" role="status">Loading merge status…</p>
+      <div class="settings-skeleton-line" aria-hidden="true">
+        <SkeletonBlock class="settings-skeleton-label" />
+        <span class="lookup-state">
+          <SkeletonBlock class="merge-skeleton-state" />
+          <SkeletonBlock class="merge-skeleton-action" />
+        </span>
+      </div>
+    </template>
     <template v-else-if="status">
       <div class="settings-line">
         <strong>Lookup on Spotify</strong>
@@ -165,7 +173,12 @@ function closeConfirmation() {
             class="button"
             :disabled="busy"
             @click="run(active ? 'pause' : 'start')">
-            {{ lookupButton }}
+            <span class="stable-label">
+              <span :aria-hidden="lookupButton !== 'Restart'">Restart</span>
+              <span :aria-hidden="lookupButton === 'Restart'">{{
+                lookupButton
+              }}</span>
+            </span>
           </button>
         </div>
       </div>
@@ -203,22 +216,43 @@ function closeConfirmation() {
         type="button"
         class="button"
         :disabled="previewQuery.isFetching.value"
+        :aria-busy="previewQuery.isFetching.value"
         @click="previewQuery.refetch()">
-        Refresh preview
+        <span class="stable-label">
+          <span :aria-hidden="previewQuery.isFetching.value"
+            >Refresh preview</span
+          >
+          <span :aria-hidden="!previewQuery.isFetching.value">Refreshing…</span>
+        </span>
       </button>
     </div>
-    <p
-      v-if="previewQuery.isPending.value"
-      class="settings-status"
-      role="status">
-      Loading merge preview…
-    </p>
+    <template
+      v-if="previewQuery.isPending.value && previewQuery.isFetching.value">
+      <p class="sr-only" role="status">Loading merge preview…</p>
+      <div aria-hidden="true">
+        <div v-for="line in 3" :key="line" class="settings-skeleton-line">
+          <SkeletonBlock class="settings-skeleton-label" />
+          <SkeletonBlock class="merge-skeleton-count" />
+        </div>
+        <div v-for="group in 2" :key="group" class="merge-skeleton-group">
+          <SkeletonBlock class="merge-skeleton-cover" />
+          <span class="merge-title">
+            <SkeletonBlock class="merge-skeleton-name" />
+            <SkeletonBlock class="merge-skeleton-meta" />
+          </span>
+          <SkeletonBlock class="merge-skeleton-count" />
+        </div>
+      </div>
+    </template>
     <p v-if="previewQuery.isError.value" class="settings-error" role="alert">
       {{
         settingsError(previewQuery.error.value, "Could not load merge preview.")
       }}
     </p>
-    <template v-if="preview">
+    <div
+      v-if="preview"
+      class="merge-preview"
+      :aria-busy="previewQuery.isFetching.value">
       <p v-if="!hasWork" class="settings-note">
         No duplicate versions or recording codes to apply yet.
       </p>
@@ -321,7 +355,7 @@ function closeConfirmation() {
           Next page
         </button>
       </div>
-    </template>
+    </div>
 
     <ConfirmAction
       v-if="confirming"
@@ -403,5 +437,51 @@ function closeConfirmation() {
 }
 .pages {
   margin-top: 12px;
+}
+.merge-preview[aria-busy="true"] {
+  opacity: 0.6;
+}
+.merge-skeleton-state {
+  width: 10rem;
+  height: 14px;
+}
+.merge-skeleton-action {
+  width: 4.5rem;
+  height: 36px;
+  border-radius: var(--radius);
+}
+.merge-skeleton-count {
+  width: 3.5rem;
+  height: 14px;
+}
+.merge-skeleton-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.merge-skeleton-cover {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius);
+}
+.merge-skeleton-name {
+  width: min(70%, 14rem);
+  height: 15px;
+}
+.merge-skeleton-meta {
+  width: min(50%, 10rem);
+  height: 12px;
+  margin-top: 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .merge-preview {
+    transition: opacity var(--motion-standard) ease;
+  }
+  .merge-group summary::after {
+    transition: transform var(--motion-standard) var(--ease-out);
+  }
 }
 </style>

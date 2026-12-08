@@ -21,7 +21,9 @@ import {
   dateLabel,
   formatDuration,
   formatPlays,
+  keepSubject,
   metricValue,
+  subjectKey,
   timeline,
   type Point,
 } from "./model";
@@ -31,6 +33,7 @@ import RankRows from "./RankRows.vue";
 import { useStatisticsLinks } from "./share";
 import StatsPeriod from "./StatsPeriod.vue";
 import StatsSection from "./StatsSection.vue";
+import StatsSkeleton from "./StatsSkeleton.vue";
 import StatStrip from "./StatStrip.vue";
 import Timeline from "./Timeline.vue";
 
@@ -47,10 +50,15 @@ const item = useQuery(
     const [start, end] = context.requestBounds.value;
     const { kind } = category.value;
     const id = String(route.params.id);
+    // Another period of the same item keeps its page until the answer
+    // arrives; another item always starts from placeholders.
+    const subject = [...context.sessionScope.value, "item", kind, id];
     return {
       queryKey: [...context.sessionScope.value, "item", start, end, kind, id],
       enabled: context.enabled.value,
       staleTime: 0,
+      meta: { subject: subjectKey(subject) },
+      placeholderData: keepSubject(subject),
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         context.request(
           signal,
@@ -62,7 +70,7 @@ const item = useQuery(
     };
   }),
 );
-const { data, isPending, isError, error, refetch } = item;
+const { data, isPending, isError, error, refetch, isPlaceholderData } = item;
 const result = computed(() => data.value?.item);
 const notFound = computed(
   () => isError.value && ConnectError.from(error.value).code === Code.NotFound,
@@ -87,6 +95,7 @@ const pattern = useQuery(
     const [start, end] = context.requestBounds.value;
     const { kind } = category.value;
     const id = String(route.params.id);
+    const subject = [...context.sessionScope.value, "item-pattern", kind, id];
     return {
       queryKey: [
         ...context.sessionScope.value,
@@ -96,6 +105,8 @@ const pattern = useQuery(
         kind,
         id,
       ],
+      meta: { subject: subjectKey(subject) },
+      placeholderData: keepSubject(subject),
       enabled:
         context.enabled.value &&
         hasPlays.value &&
@@ -163,7 +174,10 @@ const strip = computed(() => {
   <div class="stats-page">
     <PageHero
       :title="category.singular"
-      :class="{ 'stats-artist-hero': category.detail === 'artist' }"
+      :class="{
+        'stats-artist-hero': category.detail === 'artist',
+        'stats-busy': isPlaceholderData,
+      }"
       :cover="result?.imageUrl"
       :name="result?.name"
       :loading="isPending">
@@ -219,8 +233,17 @@ const strip = computed(() => {
         >
       </template>
     </PageHero>
-    <StatStrip v-if="result" :stats="strip" :locale="locale" />
-    <StatsSection :title="chartTitle">
+    <StatStrip
+      v-if="result"
+      :stats="strip"
+      :locale="locale"
+      :busy="isPlaceholderData" />
+    <StatsSkeleton
+      v-else-if="isPending"
+      kind="strip"
+      :count="5"
+      :notes="category.detail === 'artist'" />
+    <StatsSection :title="chartTitle" :busy="isPlaceholderData">
       <template v-if="result && hasPlays" #controls>
         <div class="item-metric" role="group" aria-label="Timeline metric">
           <button
@@ -248,6 +271,7 @@ const strip = computed(() => {
             : 'This item could not be found in your listening history.'
         "
         @retry="refetch()">
+        <template #loading><StatsSkeleton kind="chart" notes /></template>
         <TabsRoot v-model="selectedTab" activation-mode="manual">
           <TabsList
             v-if="hasPlays || selectedTab !== 'months'"
@@ -271,13 +295,20 @@ const strip = computed(() => {
                 :failed="hasPlays && pattern.isError.value"
                 :empty="!hasPlays || !pattern.data.value?.item"
                 @retry="pattern.refetch()">
-                <ItemPatternChart
-                  v-if="pattern.data.value?.item"
-                  :pattern="pattern.data.value"
-                  :category="tab.value"
-                  :week-starts-on="context.weekStartsOn.value"
-                  :locale="locale"
-                  :metric="metric" />
+                <template #loading>
+                  <StatsSkeleton kind="pattern" />
+                </template>
+                <div
+                  class="stats-busy"
+                  :aria-busy="pattern.isPlaceholderData.value || undefined">
+                  <ItemPatternChart
+                    v-if="pattern.data.value?.item"
+                    :pattern="pattern.data.value"
+                    :category="tab.value"
+                    :week-starts-on="context.weekStartsOn.value"
+                    :locale="locale"
+                    :metric="metric" />
+                </div>
               </QueryState>
             </TabsContent>
           </template>
@@ -291,11 +322,18 @@ const strip = computed(() => {
       :query="query"
       @refreshed="refetch()" />
     <StatsSection
-      v-if="
+      v-if="isPending && category.detail !== 'song'"
+      title="Most played songs"
+      class="stats-related">
+      <StatsSkeleton kind="rows" />
+    </StatsSection>
+    <StatsSection
+      v-else-if="
         result && (category.detail !== 'song' || data?.relatedTracks.length)
       "
       title="Most played songs"
-      class="stats-related">
+      class="stats-related"
+      :busy="isPlaceholderData">
       <RankRows
         :query="query"
         v-if="data?.relatedTracks.length"
@@ -307,7 +345,8 @@ const strip = computed(() => {
     <StatsSection
       v-if="data?.relatedAlbums.length"
       title="Albums"
-      class="stats-detail-section">
+      class="stats-detail-section"
+      :busy="isPlaceholderData">
       <RankRows
         :query="query"
         :items="data.relatedAlbums"
@@ -317,7 +356,8 @@ const strip = computed(() => {
     <StatsSection
       v-if="data?.elsewhere.length"
       title="Played from other releases"
-      class="stats-detail-section">
+      class="stats-detail-section"
+      :busy="isPlaceholderData">
       <ul class="item-detail-list" role="list">
         <li
           v-for="row in data.elsewhere"
@@ -346,7 +386,8 @@ const strip = computed(() => {
     <StatsSection
       v-if="data?.rank"
       :title="`Around it in your top ${category.label.toLowerCase()}`"
-      class="stats-detail-section">
+      class="stats-detail-section"
+      :busy="isPlaceholderData">
       <template #controls>
         <span class="num"
           >#{{ data.rank.position.toLocaleString(locale) }} of

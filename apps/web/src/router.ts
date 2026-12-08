@@ -1,4 +1,9 @@
-import { createRouter, createWebHistory } from "vue-router";
+import { ref, shallowRef } from "vue";
+import {
+  createRouter,
+  createWebHistory,
+  type RouteLocationNormalized,
+} from "vue-router";
 
 import { insightRoutes } from "./insights/routes";
 
@@ -115,6 +120,28 @@ export const router = createRouter({
     return savedPosition ?? (to.path !== from.path ? { top: 0 } : undefined);
   },
 });
+
+export const loadingRoute = shallowRef<RouteLocationNormalized>();
+export const failedRoute = ref("");
+
+router.beforeEach((to) => {
+  failedRoute.value = "";
+  loadingRoute.value = to;
+});
+router.afterEach((to) => {
+  if (loadingRoute.value === to) loadingRoute.value = undefined;
+});
+router.onError((_error, to) => {
+  if (loadingRoute.value !== to) return;
+  loadingRoute.value = undefined;
+  failedRoute.value = to.fullPath;
+});
+
+export function retryRoute() {
+  const path = failedRoute.value;
+  // Reload the document so the browser can fetch a failed module again.
+  if (path) window.location.assign(window.location.origin + path);
+}
 
 const returnKey = "yourspotify-return";
 function returnRoute(path: string) {

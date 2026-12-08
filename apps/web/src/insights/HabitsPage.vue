@@ -25,6 +25,8 @@ import HabitsCalendar from "./HabitsCalendar.vue";
 import InsightChart from "./InsightChart.vue";
 import InsightSection from "./InsightSection.vue";
 import InsightSelect from "./InsightSelect.vue";
+import InsightSkeleton from "./InsightSkeleton.vue";
+import InsightSkeletonSection from "./InsightSkeletonSection.vue";
 import { bestDay, count, dayParts, dayTop, localDate, percent } from "./model";
 import {
   insightBucket,
@@ -39,11 +41,10 @@ import "./styles.css";
 const route = useRoute();
 const context = useInsights();
 const { locale, zone, query, rankingMetric } = context;
-const { data, isPending, isError, refetch } = usePeriodInsight(
-  context,
-  "habits",
-  (input, signal) => insightsClient.getHabits(input, { signal }),
-);
+const { data, isPending, isError, isPlaceholderData, refetch } =
+  usePeriodInsight(context, "habits", (input, signal) =>
+    insightsClient.getHabits(input, { signal }),
+  );
 const parts = dayParts.map(({ id }) => id);
 const part = useSelector("part", parts, "morning");
 const type = useSelector("type", ["artists", "tracks"] as const, "artists");
@@ -139,9 +140,7 @@ const stats = computed(() => {
           (Date.parse(stop) - Date.parse(start)) / 86_400_000 + 1,
         )
       : active;
-  const isCurrent =
-    !context.bounds.value ||
-    context.bounds.value.end.getTime() > context.now.value.getTime();
+  const isCurrent = isCurrentPeriod.value;
   return [
     {
       label: "Busiest day",
@@ -205,6 +204,20 @@ const hookLabel = (date: string) =>
   dateLabel(date, date.length === 4 ? "year" : "month", locale.value);
 const timeWindow = (timestamp: Parameters<typeof localDate>[0], time = false) =>
   localDate(timestamp, zone.value, locale.value, time);
+const isCurrentPeriod = computed(
+  () =>
+    !context.bounds.value ||
+    context.bounds.value.end.getTime() > context.now.value.getTime(),
+);
+const skeletonMonths = computed(() => {
+  if (!first.value || !last.value) return 12;
+  const months =
+    (Number(last.value.slice(0, 4)) - Number(first.value.slice(0, 4))) * 12 +
+    Number(last.value.slice(5, 7)) -
+    Number(first.value.slice(5, 7)) +
+    1;
+  return Math.min(12, Math.max(1, months));
+});
 const pace = (value: number) =>
   value.toLocaleString(locale.value, { maximumFractionDigits: 1 });
 </script>
@@ -241,285 +254,335 @@ const pace = (value: number) =>
       :failed="isError"
       :empty="total === 0n"
       @retry="refetch">
-      <template v-if="!list">
-        <StatStrip :stats="stats" :locale="locale" />
-        <InsightSection
-          title="Calendar"
-          :link="busiest && dayTop(busiest.date)"
-          link-label="Busiest day's top songs">
-          <HabitsCalendar
-            :days="days"
-            :first="first"
-            :last="last"
-            :locale="locale"
-            :week-starts-on="weekStartsOn" />
-        </InsightSection>
-        <InsightSection title="Week">
-          <template #controls>
-            <InsightSelect
-              v-model="week"
-              label="Week view"
-              :options="[
-                { value: 'period', label: 'This period' },
-                { value: 'usual', label: 'Compared with usual' },
-              ]" />
+      <template #loading>
+        <div class="insight-skeleton">
+          <template v-if="!list">
+            <InsightSkeleton kind="strip" :count="isCurrentPeriod ? 5 : 4" />
+            <InsightSkeletonSection title="Calendar" :controls="1">
+              <InsightSkeleton kind="calendar" :count="skeletonMonths" />
+            </InsightSkeletonSection>
+            <InsightSkeletonSection title="Week" :controls="1">
+              <InsightSkeleton kind="heatmap" />
+            </InsightSkeletonSection>
           </template>
-          <p
-            v-if="
-              week === 'usual' &&
-              usual?.total?.durationMs &&
-              overview?.total?.durationMs
-            "
-            class="insight-note">
-            {{ weekendShare(overview) }} of listening time was on weekends in
-            this period, compared with {{ weekendShare(usual) }} across your
-            history.
-          </p>
-          <div
-            :class="{
-              'insight-comparison': week === 'usual' && usual?.heatmap.length,
-            }">
-            <div>
-              <p v-if="week === 'usual'" class="insight-note">This period</p>
-              <ListeningHeatmap
-                :hours="overview?.heatmap ?? []"
-                :week-starts-on="weekStartsOn"
-                :locale="locale" />
-            </div>
-            <div v-if="week === 'usual' && usual?.heatmap.length">
-              <p class="insight-note">Whole listening history</p>
-              <ListeningHeatmap
-                :hours="usual.heatmap"
-                :week-starts-on="weekStartsOn"
-                :locale="locale" />
-            </div>
-          </div>
-          <p
-            v-if="week === 'usual' && !usual?.heatmap.length"
-            class="insight-note">
-            No usual listening pattern is available for comparison.
-          </p>
-        </InsightSection>
-      </template>
-
-      <InsightSection
-        v-if="list !== 'sessions'"
-        title="Who you listen to when"
-        :link="
-          !list
-            ? {
-                name: 'habits-list',
-                params: { list: 'parts-of-day' },
-                query: { ...query, type },
-              }
-            : undefined
-        "
-        link-label="See all day-part rankings">
-        <template #controls>
-          <div class="insight-controls">
-            <InsightSelect
-              v-if="list"
-              v-model="part"
-              label="Part of day"
-              :options="
-                dayParts.map(({ id, label }) => ({ value: id, label }))
-              " />
-            <InsightSelect
-              v-model="type"
-              label="Rank by catalog"
-              :options="[
-                { value: 'artists', label: 'Artists' },
-                { value: 'tracks', label: 'Songs' },
-              ]" />
-          </div>
-        </template>
-        <div class="habits-parts">
-          <div v-for="dayPart in selectedParts" :key="dayPart.id">
-            <h3>
-              {{ dayPart.label }}
-              <small class="insight-note">{{ dayPart.hours }}</small>
-            </h3>
-            <template
-              v-for="rank in [
-                data?.dayParts.find(({ part }) => part === dayPart.value),
-              ]"
-              :key="dayPart.id">
-              <p v-if="!rank?.[type].length" class="insight-note">
-                No {{ type === "artists" ? "artists" : "songs" }} played.
-              </p>
-              <template v-else>
-                <p class="insight-note">
-                  {{ formatPlays(rank.total?.listens ?? 0n, locale) }} ·
-                  {{ formatDuration(rank.total?.durationMs ?? 0n, locale) }}
-                </p>
-                <RankRows
-                  :items="rank[type].slice(0, list ? undefined : 5)"
-                  :catalog="catalog[type === 'artists' ? 1 : 0]"
-                  :metric="rankingMetric"
-                  :full="rankingMetric === RankingMetric.DURATION"
-                  :locale="locale"
-                  :query="query" />
-              </template>
-            </template>
-          </div>
+          <InsightSkeletonSection
+            v-if="list !== 'sessions'"
+            title="Who you listen to when"
+            :controls="list ? 2 : 1">
+            <InsightSkeleton
+              kind="parts"
+              :count="list ? 1 : dayParts.length"
+              :full="Boolean(list)"
+              round />
+          </InsightSkeletonSection>
+          <template v-if="!list">
+            <InsightSkeletonSection title="Variety">
+              <InsightSkeleton kind="note" full />
+              <InsightSkeleton kind="chart" :count="2" />
+            </InsightSkeletonSection>
+            <InsightSkeletonSection title="How you get hooked" :controls="1">
+              <InsightSkeleton kind="note" full />
+              <InsightSkeleton kind="chart" :count="3" />
+            </InsightSkeletonSection>
+          </template>
+          <InsightSkeletonSection
+            v-if="list !== 'parts-of-day'"
+            title="Longest sessions"
+            :controls="list ? 0 : 1">
+            <InsightSkeleton kind="list" :count="list ? 10 : 5" />
+          </InsightSkeletonSection>
         </div>
-      </InsightSection>
+      </template>
+      <div
+        class="insight-body"
+        :class="{ 'insight-stale': isPlaceholderData }"
+        :aria-busy="isPlaceholderData || undefined">
+        <template v-if="!list">
+          <StatStrip :stats="stats" :locale="locale" />
+          <InsightSection
+            title="Calendar"
+            :link="busiest && dayTop(busiest.date)"
+            link-label="Busiest day's top songs">
+            <HabitsCalendar
+              :days="days"
+              :first="first"
+              :last="last"
+              :locale="locale"
+              :week-starts-on="weekStartsOn" />
+          </InsightSection>
+          <InsightSection title="Week">
+            <template #controls>
+              <InsightSelect
+                v-model="week"
+                label="Week view"
+                :options="[
+                  { value: 'period', label: 'This period' },
+                  { value: 'usual', label: 'Compared with usual' },
+                ]" />
+            </template>
+            <p
+              v-if="
+                week === 'usual' &&
+                usual?.total?.durationMs &&
+                overview?.total?.durationMs
+              "
+              class="insight-note">
+              {{ weekendShare(overview) }} of listening time was on weekends in
+              this period, compared with {{ weekendShare(usual) }} across your
+              history.
+            </p>
+            <div
+              :class="{
+                'insight-comparison': week === 'usual' && usual?.heatmap.length,
+              }">
+              <div>
+                <p v-if="week === 'usual'" class="insight-note">This period</p>
+                <ListeningHeatmap
+                  :hours="overview?.heatmap ?? []"
+                  :week-starts-on="weekStartsOn"
+                  :locale="locale" />
+              </div>
+              <div v-if="week === 'usual' && usual?.heatmap.length">
+                <p class="insight-note">Whole listening history</p>
+                <ListeningHeatmap
+                  :hours="usual.heatmap"
+                  :week-starts-on="weekStartsOn"
+                  :locale="locale" />
+              </div>
+            </div>
+            <p
+              v-if="week === 'usual' && !usual?.heatmap.length"
+              class="insight-note">
+              No usual listening pattern is available for comparison.
+            </p>
+          </InsightSection>
+        </template>
 
-      <template v-if="!list">
-        <InsightSection title="Variety">
-          <p v-if="data" class="insight-note">
-            {{ count(data.newTracks, "new song", locale) }} ·
-            {{ count(data.newArtists, "new artist", locale) }} ·
-            {{ pace(data.playsPerListenedHour) }} plays per listened hour<span
-              v-if="usual?.total?.listens">
-              · {{ pace(data.usualPlaysPerListenedHour) }} usually</span
-            >
-          </p>
-          <InsightChart
-            :labels="variety.map(({ date }) => stepLabel(date))"
-            :series="[
-              {
-                label: 'Distinct songs',
-                values: variety.map(({ distinctTracks }) => distinctTracks),
-              },
-              {
-                label: 'Distinct artists',
-                values: variety.map(({ distinctArtists }) => distinctArtists),
-              },
-            ]"
-            :locale="locale"
-            empty="No variety data for this period." />
-          <details v-if="variety.length" class="insight-data">
-            <summary>Plays and variety</summary>
-            <table class="insight-table">
-              <thead>
-                <tr>
-                  <th scope="col">Period</th>
-                  <th scope="col">Plays</th>
-                  <th scope="col">Distinct songs</th>
-                  <th scope="col">Distinct artists</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="point in variety" :key="point.date">
-                  <th scope="row">{{ stepLabel(point.date) }}</th>
-                  <td>{{ point.listens.toLocaleString(locale) }}</td>
-                  <td>{{ point.distinctTracks.toLocaleString(locale) }}</td>
-                  <td>{{ point.distinctArtists.toLocaleString(locale) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </details>
-        </InsightSection>
         <InsightSection
-          title="How you get hooked"
+          v-if="list !== 'sessions'"
+          title="Who you listen to when"
           :link="
-            data?.hooks?.hooks
-              ? { name: 'discoveries-list', params: { list: 'hooked' }, query }
+            !list
+              ? {
+                  name: 'habits-list',
+                  params: { list: 'parts-of-day' },
+                  query: { ...query, type },
+                }
               : undefined
           "
-          link-label="See the songs">
-          <template v-if="data?.hooks?.hooks">
-            <p class="insight-note">
-              {{ count(data.hooks.hooks, "hook", locale) }} ·
-              {{ count(data.hooks.comebacks, "comeback", locale) }} ·
-              {{ data.hooks.clickedLate.toLocaleString(locale) }} clicked
-              late<span v-if="data.hooks.averageWeeks !== undefined">
-                · {{ pace(data.hooks.averageWeeks) }} weeks on average</span
-              ><span v-if="data.hooks.countedAYearLater">
-                · {{ data.hooks.keptAYearLater }} of
-                {{ data.hooks.countedAYearLater }} still played a year
-                later</span
+          link-label="See all day-part rankings">
+          <template #controls>
+            <div class="insight-controls">
+              <InsightSelect
+                v-if="list"
+                v-model="part"
+                label="Part of day"
+                :options="
+                  dayParts.map(({ id, label }) => ({ value: id, label }))
+                " />
+              <InsightSelect
+                v-model="type"
+                label="Rank by catalog"
+                :options="[
+                  { value: 'artists', label: 'Artists' },
+                  { value: 'tracks', label: 'Songs' },
+                ]" />
+            </div>
+          </template>
+          <div class="habits-parts">
+            <div v-for="dayPart in selectedParts" :key="dayPart.id">
+              <h3>
+                {{ dayPart.label }}
+                <small class="insight-note">{{ dayPart.hours }}</small>
+              </h3>
+              <template
+                v-for="rank in [
+                  data?.dayParts.find(({ part }) => part === dayPart.value),
+                ]"
+                :key="dayPart.id">
+                <p v-if="!rank?.[type].length" class="insight-note">
+                  No {{ type === "artists" ? "artists" : "songs" }} played.
+                </p>
+                <template v-else>
+                  <p class="insight-note">
+                    {{ formatPlays(rank.total?.listens ?? 0n, locale) }} ·
+                    {{ formatDuration(rank.total?.durationMs ?? 0n, locale) }}
+                  </p>
+                  <RankRows
+                    :items="rank[type].slice(0, list ? undefined : 5)"
+                    :catalog="catalog[type === 'artists' ? 1 : 0]"
+                    :metric="rankingMetric"
+                    :full="rankingMetric === RankingMetric.DURATION"
+                    :locale="locale"
+                    :query="query" />
+                </template>
+              </template>
+            </div>
+          </div>
+        </InsightSection>
+
+        <template v-if="!list">
+          <InsightSection title="Variety">
+            <p v-if="data" class="insight-note">
+              {{ count(data.newTracks, "new song", locale) }} ·
+              {{ count(data.newArtists, "new artist", locale) }} ·
+              {{ pace(data.playsPerListenedHour) }} plays per listened hour<span
+                v-if="usual?.total?.listens">
+                · {{ pace(data.usualPlaysPerListenedHour) }} usually</span
               >
             </p>
             <InsightChart
-              :labels="hookSteps.map(({ date }) => hookLabel(date))"
+              :labels="variety.map(({ date }) => stepLabel(date))"
               :series="[
                 {
-                  label: 'New finds',
-                  values: hookSteps.map(({ newFinds }) => newFinds),
+                  label: 'Distinct songs',
+                  values: variety.map(({ distinctTracks }) => distinctTracks),
                 },
                 {
-                  label: 'Clicked late',
-                  values: hookSteps.map(({ clickedLate }) => clickedLate),
-                },
-                {
-                  label: 'Came back',
-                  values: hookSteps.map(({ cameBack }) => cameBack),
+                  label: 'Distinct artists',
+                  values: variety.map(({ distinctArtists }) => distinctArtists),
                 },
               ]"
-              :locale="locale" />
-          </template>
-          <p v-else class="stats-message">
-            No songs reached a listening phase in this period.
-          </p>
-        </InsightSection>
-      </template>
-
-      <InsightSection
-        v-if="list !== 'parts-of-day'"
-        title="Longest sessions"
-        :link="
-          !list
-            ? { name: 'habits-list', params: { list: 'sessions' }, query }
-            : undefined
-        "
-        link-label="See all sessions">
-        <p v-if="!data?.sessions.length" class="stats-message">
-          No listening sessions in this period.
-        </p>
-        <ol v-else class="insight-list">
-          <li
-            v-for="(session, index) in data.sessions.slice(
-              0,
-              list ? undefined : 5,
-            )"
-            :key="index">
-            <details class="insight-data">
-              <summary>
-                <strong>{{
-                  timeWindow(session.summary?.start) || "Listening session"
-                }}</strong>
-                ·
-                {{
-                  formatDuration(
-                    session.summary?.total?.durationMs ?? 0n,
-                    locale,
-                  )
-                }}
-                listened ·
-                {{ formatPlays(session.summary?.total?.listens ?? 0n, locale) }}
-              </summary>
-              <p class="insight-note">
-                {{ timeWindow(session.summary?.start, true) }} –
-                {{ timeWindow(session.summary?.end, true) }} ·
-                {{ formatDuration(session.elapsedMs, locale) }} elapsed
-              </p>
-              <ol class="insight-list">
-                <li v-for="(play, position) in session.plays" :key="position">
-                  <RouterLink
-                    v-if="play.track?.id"
-                    :to="itemLocation(catalog[0], play.track.id, query)"
-                    >{{ play.track.name || play.track.id }}</RouterLink
-                  >
-                  <span v-else>{{ play.track?.name || "Unknown song" }}</span>
-                  <span class="insight-note">
-                    · {{ timeWindow(play.playedAt, true) }} ·
-                    {{ formatDuration(play.durationMs, locale) }}</span
-                  >
-                </li>
-              </ol>
-              <p v-if="!session.plays.length" class="insight-note">
-                No song details are available for this session.
-              </p>
-              <p v-if="session.playsTruncated" class="insight-note">
-                This preview shows
-                {{ count(session.plays.length, "play", locale) }}.
-              </p>
+              :locale="locale"
+              empty="No variety data for this period." />
+            <details v-if="variety.length" class="insight-data">
+              <summary>Plays and variety</summary>
+              <table class="insight-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Period</th>
+                    <th scope="col">Plays</th>
+                    <th scope="col">Distinct songs</th>
+                    <th scope="col">Distinct artists</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="point in variety" :key="point.date">
+                    <th scope="row">{{ stepLabel(point.date) }}</th>
+                    <td>{{ point.listens.toLocaleString(locale) }}</td>
+                    <td>{{ point.distinctTracks.toLocaleString(locale) }}</td>
+                    <td>{{ point.distinctArtists.toLocaleString(locale) }}</td>
+                  </tr>
+                </tbody>
+              </table>
             </details>
-          </li>
-        </ol>
-      </InsightSection>
+          </InsightSection>
+          <InsightSection
+            title="How you get hooked"
+            :link="
+              data?.hooks?.hooks
+                ? {
+                    name: 'discoveries-list',
+                    params: { list: 'hooked' },
+                    query,
+                  }
+                : undefined
+            "
+            link-label="See the songs">
+            <template v-if="data?.hooks?.hooks">
+              <p class="insight-note">
+                {{ count(data.hooks.hooks, "hook", locale) }} ·
+                {{ count(data.hooks.comebacks, "comeback", locale) }} ·
+                {{ data.hooks.clickedLate.toLocaleString(locale) }} clicked
+                late<span v-if="data.hooks.averageWeeks !== undefined">
+                  · {{ pace(data.hooks.averageWeeks) }} weeks on average</span
+                ><span v-if="data.hooks.countedAYearLater">
+                  · {{ data.hooks.keptAYearLater }} of
+                  {{ data.hooks.countedAYearLater }} still played a year
+                  later</span
+                >
+              </p>
+              <InsightChart
+                :labels="hookSteps.map(({ date }) => hookLabel(date))"
+                :series="[
+                  {
+                    label: 'New finds',
+                    values: hookSteps.map(({ newFinds }) => newFinds),
+                  },
+                  {
+                    label: 'Clicked late',
+                    values: hookSteps.map(({ clickedLate }) => clickedLate),
+                  },
+                  {
+                    label: 'Came back',
+                    values: hookSteps.map(({ cameBack }) => cameBack),
+                  },
+                ]"
+                :locale="locale" />
+            </template>
+            <p v-else class="stats-message">
+              No songs reached a listening phase in this period.
+            </p>
+          </InsightSection>
+        </template>
+
+        <InsightSection
+          v-if="list !== 'parts-of-day'"
+          title="Longest sessions"
+          :link="
+            !list
+              ? { name: 'habits-list', params: { list: 'sessions' }, query }
+              : undefined
+          "
+          link-label="See all sessions">
+          <p v-if="!data?.sessions.length" class="stats-message">
+            No listening sessions in this period.
+          </p>
+          <ol v-else class="insight-list">
+            <li
+              v-for="(session, index) in data.sessions.slice(
+                0,
+                list ? undefined : 5,
+              )"
+              :key="index">
+              <details class="insight-data">
+                <summary>
+                  <strong>{{
+                    timeWindow(session.summary?.start) || "Listening session"
+                  }}</strong>
+                  ·
+                  {{
+                    formatDuration(
+                      session.summary?.total?.durationMs ?? 0n,
+                      locale,
+                    )
+                  }}
+                  listened ·
+                  {{
+                    formatPlays(session.summary?.total?.listens ?? 0n, locale)
+                  }}
+                </summary>
+                <p class="insight-note">
+                  {{ timeWindow(session.summary?.start, true) }} –
+                  {{ timeWindow(session.summary?.end, true) }} ·
+                  {{ formatDuration(session.elapsedMs, locale) }} elapsed
+                </p>
+                <ol class="insight-list">
+                  <li v-for="(play, position) in session.plays" :key="position">
+                    <RouterLink
+                      v-if="play.track?.id"
+                      :to="itemLocation(catalog[0], play.track.id, query)"
+                      >{{ play.track.name || play.track.id }}</RouterLink
+                    >
+                    <span v-else>{{ play.track?.name || "Unknown song" }}</span>
+                    <span class="insight-note">
+                      · {{ timeWindow(play.playedAt, true) }} ·
+                      {{ formatDuration(play.durationMs, locale) }}</span
+                    >
+                  </li>
+                </ol>
+                <p v-if="!session.plays.length" class="insight-note">
+                  No song details are available for this session.
+                </p>
+                <p v-if="session.playsTruncated" class="insight-note">
+                  This preview shows
+                  {{ count(session.plays.length, "play", locale) }}.
+                </p>
+              </details>
+            </li>
+          </ol>
+        </InsightSection>
+      </div>
     </QueryState>
   </div>
 </template>

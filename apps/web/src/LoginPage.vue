@@ -22,7 +22,7 @@ const error = computed(() => {
 </script>
 
 <template>
-  <main class="centered">
+  <main class="centered auth-screen">
     <h1 class="wordmark">
       {{ registrationsClosed ? "Registrations are closed" : "Your Spotify" }}
     </h1>
@@ -42,12 +42,6 @@ const error = computed(() => {
 </template>
 
 <style scoped>
-.wordmark {
-  font-size: 44px;
-  font-weight: 800;
-  line-height: 1.05;
-  letter-spacing: -0.025em;
-}
 .welcome {
   color: var(--muted);
   max-width: 44ch;
@@ -57,10 +51,5 @@ const error = computed(() => {
 .login {
   margin-top: 8px;
   padding: 8px 24px;
-}
-@media (max-width: 900px) {
-  .wordmark {
-    font-size: 30px;
-  }
 }
 </style>

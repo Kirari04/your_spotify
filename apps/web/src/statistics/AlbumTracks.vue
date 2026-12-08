@@ -9,6 +9,7 @@ import type { useStatistics } from "./queries";
 import QueryState from "./QueryState.vue";
 import { useStatisticsLinks } from "./share";
 import StatsSection from "./StatsSection.vue";
+import StatsSkeleton from "./StatsSkeleton.vue";
 
 const props = defineProps<{
   id: string;
@@ -46,6 +47,7 @@ watch(dataUpdatedAt, () => {
       :empty="!data?.tracks.length"
       empty-text="No tracks are available for this release."
       @retry="refetch()">
+      <template #loading><StatsSkeleton kind="list" :count="8" /></template>
       <p v-if="!data?.complete" class="stats-message">
         Showing tracks available in the local catalog.
       </p>
