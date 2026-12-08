@@ -36,8 +36,10 @@ func BackupFile(ctx context.Context, source, destination string) error {
 }
 
 // Backup publishes a consistent SQLite snapshot at a new destination path. The
-// destination directory must exist and support hard links. A cancelled or failed
-// copy leaves no destination file. Back up retained uploads separately.
+// destination directory must exist and support hard links and syncing. A
+// cancelled or failed copy leaves no destination file. A directory sync failure
+// after publication returns an error with the snapshot still present.
+// Back up retained uploads separately.
 func (s *Store) Backup(ctx context.Context, destination string) error {
 	return backupTo(ctx, s.readers, destination)
 }
@@ -59,6 +61,12 @@ func backupTo(ctx context.Context, readers *sql.DB, destination string) error {
 		return err
 	}
 
+	parent, err := os.Open(filepath.Dir(destination))
+	if err != nil {
+		return err
+	}
+	defer parent.Close()
+
 	dir, err := os.MkdirTemp(filepath.Dir(destination), ".yourspotify-backup-")
 	if err != nil {
 		return err
@@ -77,7 +85,13 @@ func backupTo(ctx context.Context, readers *sql.DB, destination string) error {
 	}
 	// Publish only after SQLite has finished and closed the destination. Link also
 	// protects a destination created by a concurrent backup after the check above.
-	return os.Link(temp, destination)
+	if err := os.Link(temp, destination); err != nil {
+		return err
+	}
+	if err := parent.Sync(); err != nil {
+		return fmt.Errorf("sync backup directory: %w", err)
+	}
+	return nil
 }
 
 func copySnapshot(ctx context.Context, readers *sql.DB, destination string) error {

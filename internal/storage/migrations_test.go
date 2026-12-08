@@ -1,0 +1,101 @@
+package storage
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/pressly/goose/v3"
+)
+
+func TestGooseRebuildPreservesListenCredits(t *testing.T) {
+	db, _ := openTestStore(t)
+	ctx := t.Context()
+	f := createFixture(t, db)
+	id := insert(t, db, f.listen(time.Now()))
+
+	var tableSQL string
+	must(t, db.writer.QueryRowContext(ctx, "SELECT sql FROM sqlite_schema WHERE name = 'listens'").Scan(&tableSQL))
+	replacement := strings.Replace(tableSQL, "CREATE TABLE listens", "CREATE TABLE new_listens", 1)
+	rebuild := []string{
+		"CREATE TEMP TABLE saved_listen_artists AS SELECT listen_id, position, artist_id FROM listen_artists",
+		replacement,
+		"INSERT INTO new_listens SELECT * FROM listens",
+		"DROP TABLE listens",
+		"ALTER TABLE new_listens RENAME TO listens",
+		"INSERT INTO listen_artists (listen_id, position, artist_id) SELECT listen_id, position, artist_id FROM saved_listen_artists",
+		"DROP TABLE saved_listen_artists",
+	}
+	indexes, err := db.writer.QueryContext(ctx, "SELECT sql FROM sqlite_schema WHERE tbl_name = 'listens' AND type = 'index'")
+	must(t, err)
+	defer indexes.Close()
+	for indexes.Next() {
+		var indexSQL string
+		must(t, indexes.Scan(&indexSQL))
+		rebuild = append(rebuild, indexSQL)
+	}
+	must(t, indexes.Err())
+
+	var current int64
+	must(t, db.writer.QueryRowContext(ctx, "SELECT MAX(version_id) FROM goose_db_version").Scan(&current))
+	migration := "-- +goose Up\n" + strings.Join(rebuild, ";\n") + ";\n"
+	provider, err := goose.NewProvider(goose.DialectSQLite3, db.writer, fstest.MapFS{
+		fmt.Sprintf("%05d_rebuild_listens.sql", current+1): {Data: []byte(migration)},
+	})
+	must(t, err)
+	results, err := provider.Up(ctx)
+	must(t, err)
+	if len(results) != 1 {
+		t.Fatalf("applied %d test migrations, want one", len(results))
+	}
+
+	type credit struct{ listenID, position, artistID int64 }
+	var got []credit
+	rows, err := db.readers.QueryContext(ctx, "SELECT listen_id, position, artist_id FROM listen_artists ORDER BY listen_id, position")
+	must(t, err)
+	defer rows.Close()
+	for rows.Next() {
+		var row credit
+		must(t, rows.Scan(&row.listenID, &row.position, &row.artistID))
+		got = append(got, row)
+	}
+	must(t, rows.Err())
+	want := []credit{{id, 0, f.artist}, {id, 1, f.guestArtist}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("rebuilt listen credits = %v, want %v", got, want)
+	}
+
+	check, err := db.writer.QueryContext(ctx, "PRAGMA foreign_key_check")
+	must(t, err)
+	defer check.Close()
+	if check.Next() {
+		t.Fatal("foreign key violations after rebuilding listens")
+	}
+	must(t, check.Err())
+
+	// Verify the child foreign key still cascades after the replacement.
+	_, err = db.writer.ExecContext(ctx, "DELETE FROM listens WHERE id = ?", id)
+	must(t, err)
+	credits, err := db.Read().ListListenArtists(ctx, []int64{id})
+	must(t, err)
+	if len(credits) != 0 {
+		t.Fatalf("deleting rebuilt listen left credits: %+v", credits)
+	}
+}
+
+func TestBlacklistUpdateUsesPrimaryArtistIndex(t *testing.T) {
+	db, _ := openTestStore(t)
+	var id, parent, unused int
+	var detail string
+	must(t, db.writer.QueryRowContext(t.Context(), `
+		EXPLAIN QUERY PLAN UPDATE listens SET artist_blacklisted = ?
+		WHERE user_id = ? AND primary_artist_id = ?
+	`, true, 1, 2).Scan(&id, &parent, &unused, &detail))
+	t.Log(detail)
+	if !strings.Contains(detail, "listens_by_primary_artist (user_id=? AND primary_artist_id=?)") {
+		t.Fatalf("blacklist update only needs rows for one user and artist, got plan %q", detail)
+	}
+}

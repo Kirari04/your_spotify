@@ -24,6 +24,7 @@ var migrations embed.FS
 const (
 	readerConnections = 4
 	busyTimeoutMS     = "5000"
+	walSizeLimitBytes = 16 * 1024 * 1024
 	sqliteDriver      = "sqlite"
 )
 
@@ -46,17 +47,24 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err := createPrivateFile(path); err != nil {
 		return nil, fmt.Errorf("create database file: %w", err)
 	}
+	path, err = filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, fmt.Errorf("resolve database path: %w", err)
+	}
 
 	writeOptions := url.Values{
-		"mode":    {"rw"},
-		"_pragma": {"busy_timeout(" + busyTimeoutMS + ")", "foreign_keys(ON)", "synchronous(FULL)"},
+		"mode": {"rw"},
+		"_pragma": {
+			"busy_timeout(" + busyTimeoutMS + ")", "foreign_keys(ON)", "synchronous(FULL)",
+			fmt.Sprintf("journal_size_limit(%d)", walSizeLimitBytes),
+		},
 		"_txlock": {"immediate"},
 	}
 	writer, err := openPool(path, writeOptions, 1)
 	if err != nil {
 		return nil, err
 	}
-	if err := migrate(ctx, writer); err != nil {
+	if err := initialize(ctx, path, writer); err != nil {
 		writer.Close()
 		return nil, fmt.Errorf("initialize SQLite storage: %w", err)
 	}
@@ -124,6 +132,13 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return err
 	}
+	current, supported, err := provider.GetVersions(ctx)
+	if err != nil {
+		return err
+	}
+	if current > supported {
+		return fmt.Errorf("database schema version %d is newer than this binary supports (%d)", current, supported)
+	}
 	_, err = provider.Up(ctx)
 	return err
 }
@@ -143,9 +158,10 @@ type Tx struct {
 	*storedb.Queries
 }
 
-// Write runs fn in a short transaction. Return any error from a mutation to roll
-// back the entire batch. Use the Tx for all database work inside fn and keep external
-// I/O outside it.
+// Write runs fn in a short transaction. Use the supplied Tx helpers for all
+// database work inside fn so reads see the batch's writes and mutations maintain
+// their invariants. A nested Store write waits for this transaction's connection.
+// Return mutation errors to roll back the batch and keep external I/O outside fn.
 func (s *Store) Write(ctx context.Context, fn func(*Tx) error) error {
 	tx, err := s.writer.BeginTx(ctx, nil)
 	if err != nil {
@@ -170,7 +186,8 @@ type WALCheckpoint struct {
 	CheckpointedFrames int
 }
 
-// Checkpoint copies as many WAL frames as current readers allow.
+// Checkpoint copies as many WAL frames as current readers allow. The writer
+// trims the retained WAL file to its size limit when it next resets the log.
 func (s *Store) Checkpoint(ctx context.Context) (WALCheckpoint, error) {
 	var result WALCheckpoint
 	err := s.writer.QueryRowContext(ctx, "PRAGMA wal_checkpoint(PASSIVE)").

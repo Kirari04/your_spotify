@@ -26,6 +26,9 @@ func (tx *Tx) UpsertAlbum(ctx context.Context, input storedb.UpsertAlbumParams) 
 	return tx.Queries.UpsertAlbum(ctx, input)
 }
 
+// UpsertTrack refreshes the full catalog row. Supply the current name, album,
+// duration and metadata, since empty values replace existing values. A missing
+// ISRC retains the existing ISRC.
 func (tx *Tx) UpsertTrack(ctx context.Context, input storedb.UpsertTrackParams) (storedb.Track, error) {
 	input.MetadataJSON = defaultMetadata(input.MetadataJSON)
 	if input.ISRC.Valid {
