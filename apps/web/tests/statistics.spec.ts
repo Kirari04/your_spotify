@@ -40,6 +40,7 @@ async function installStatisticsFixture(
     dayHours?: boolean;
     loggedOut?: boolean;
     expire?: string;
+    metric?: "number" | "duration";
     shares?: ReadonlyMap<string, string>;
   } = {},
 ) {
@@ -78,7 +79,9 @@ async function installStatisticsFixture(
       return route.fulfill({ json: options.loggedOut ? {} : { user } });
     }
     if (method === "GetPreferences") {
-      return route.fulfill({ json: {} });
+      return route.fulfill({
+        json: { preferences: { metric: options.metric ?? "number" } },
+      });
     }
     if (method === options.expire) {
       return route.fulfill({
@@ -177,7 +180,7 @@ test("overview timeline has hover, keyboard dates, a table and a cover tint", as
   await page.goto("/overview?period=all");
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Your top artist" }),
+    page.getByRole("link", { name: "Your top artist: Fixture Artist" }),
   ).toHaveAttribute("href", "/artist/artist-fixture?period=all");
   const timeline = page.getByRole("group", { name: "Listening timeline" });
   await expect(timeline.locator("svg")).toBeVisible();
@@ -389,8 +392,33 @@ test("top shows a retryable failure and then an empty result", async ({
   );
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(
-    page.getByText("Nothing played in this period.", { exact: true }).last(),
+    page.getByText("Nothing played in this period.", { exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "Ranking metric" }),
+  ).toBeHidden();
+});
+
+test("rankings use the saved metric until the viewer changes it", async ({
+  page,
+}) => {
+  const calls = await installStatisticsFixture(page, { metric: "duration" });
+  await page.goto("/top/songs");
+  await expect(
+    page.getByRole("button", { name: "Time", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(
+    calls
+      .filter(({ method }) => method === "GetTop")
+      .map(({ metric }) => metric),
+  ).toStrictEqual(["RANKING_METRIC_DURATION"]);
+  await page.getByRole("button", { name: "Plays", exact: true }).click();
+  await expect(page).toHaveURL(/metric=listens$/);
+  await expect
+    .poll(
+      () => calls.filter(({ method }) => method === "GetTop").at(-1)?.metric,
+    )
+    .toBe("RANKING_METRIC_LISTENS");
 });
 
 test("a logged-out visitor makes no statistics requests", async ({ page }) => {
@@ -427,7 +455,7 @@ test("shared overview, chart tabs and related items keep the share scope", async
   ).toBeVisible();
   await expect(page.locator("header img")).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Top artist", exact: true }),
+    page.getByRole("link", { name: "Top artist: Shared Fixture Artist" }),
   ).toHaveAttribute(
     "href",
     "/share/fixture-share/artist/artist-fixture?period=all",
@@ -439,7 +467,7 @@ test("shared overview, chart tabs and related items keep the share scope", async
   const charts = page.getByRole("navigation", { name: "Charts" });
   await charts.getByRole("link", { name: "Albums" }).click();
   await page.getByRole("button", { name: "Time", exact: true }).click();
-  await page.getByRole("link", { name: /Shared Fixture Album/ }).click();
+  await page.getByRole("link", { name: "View Shared Fixture Album" }).click();
   await expect(page).toHaveURL(
     /\/share\/fixture-share\/album\/album-fixture\?/,
   );

@@ -8,6 +8,7 @@ import {
   fetchSession,
   queryClient,
   sessionKey,
+  statisticsKey,
   transport,
 } from "../api";
 import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
@@ -23,12 +24,12 @@ import {
   weekStart,
   type Period,
 } from "../history/period";
+import { useAccountPreferences } from "../settings/account";
 import { asListeningPeriod, periodQuery, previousBounds } from "./model";
 import { useSharedStatistics } from "./share";
 
 export const statisticsClient = createClient(StatisticsService, transport);
 
-const statisticsKey = ["statistics"] as const;
 const currentOwner = () =>
   queryClient.getQueryData<SessionUser | null>(sessionKey)?.id;
 let owner = currentOwner();
@@ -65,6 +66,7 @@ export function useStatistics(
   const route = useRoute();
   const router = useRouter();
   const shared = useSharedStatistics();
+  const preferences = shared ? undefined : useAccountPreferences();
   const user = shared
     ? ref<SessionUser | null>()
     : useQuery({
@@ -100,12 +102,22 @@ export function useStatistics(
   );
   // Keep the period when following a ranking or item link.
   const query = computed(() => periodQuery(period.value));
-  const metric = computed(() =>
+  const explicitMetric = computed(() =>
     route.query.metric === "duration"
       ? RankingMetric.DURATION
       : route.query.metric === "listens"
         ? RankingMetric.LISTENS
-        : defaultMetric,
+        : undefined,
+  );
+  const metric = computed(
+    () =>
+      explicitMetric.value ??
+      (preferences?.data.value?.preferences?.metric === "duration"
+        ? RankingMetric.DURATION
+        : defaultMetric),
+  );
+  const metricReady = computed(
+    () => explicitMetric.value !== undefined || !preferences?.isPending.value,
   );
   const bounds = computed(() =>
     periodBounds(period.value, now.value, zone.value, weekStartsOn.value),
@@ -158,6 +170,7 @@ export function useStatistics(
     period,
     query,
     metric,
+    metricReady,
     bounds,
     requestBounds,
     lastBounds,
@@ -212,7 +225,7 @@ export function useTop(
           metric,
           limit,
         ],
-        enabled: context.enabled.value,
+        enabled: context.enabled.value && context.metricReady.value,
         staleTime: 0,
         queryFn: ({ signal }: { signal: AbortSignal }) =>
           context.request(

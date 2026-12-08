@@ -51,14 +51,15 @@ const tabQuery = computed(() => ({
       :cover="lead?.imageUrl"
       :loading="top.isPending.value"
       :empty="
-        top.isSuccess.value ? 'Nothing played in this period' : undefined
+        top.isSuccess.value ? 'Nothing played in this period.' : undefined
       ">
       <template #controls><StatsPeriod :context="context" /></template>
       <template v-if="lead" #meta>
         <RouterLink
           v-if="lead.id"
           class="stats-hero-link"
-          :to="itemLocation(category, lead.id, query)">
+          :aria-label="`View ${lead.name}`"
+          :to="itemLocation(category, lead.id, tabQuery)">
           {{
             lead.subtitle ||
             `${shared ? "Top" : "Your top"} ${category.singular.toLowerCase()}`
@@ -76,7 +77,7 @@ const tabQuery = computed(() => ({
         >{{ tab.label }}</RouterLink
       >
     </nav>
-    <StatsSection :title="category.label">
+    <StatsSection v-if="!top.isSuccess.value || lead" :title="category.label">
       <template v-if="trackActions" #controls>
         <button
           type="button"
@@ -93,6 +94,7 @@ const tabQuery = computed(() => ({
         </button>
       </template>
       <div
+        v-if="lead"
         class="stats-ranking-head"
         :class="{ 'ranking-with-actions': trackActions }"
         role="group"
@@ -121,7 +123,6 @@ const tabQuery = computed(() => ({
         :subject="title.toLowerCase()"
         :pending="top.isPending.value"
         :failed="top.isError.value"
-        :empty="!top.data.value?.items.length"
         @retry="top.refetch()">
         <RankRows
           :query="tabQuery"

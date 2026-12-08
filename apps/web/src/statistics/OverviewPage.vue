@@ -106,6 +106,7 @@ const series = computed(() => {
         <RouterLink
           v-if="lead.id"
           class="stats-hero-link"
+          :aria-label="`${shared ? 'Top artist' : 'Your top artist'}: ${lead.name}`"
           :to="itemLocation(artist, lead.id, query)"
           >{{ shared ? "Top artist" : "Your top artist" }}</RouterLink
         >
