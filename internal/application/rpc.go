@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/Kirari04/your_spotify/internal/accountrpc"
+	"github.com/Kirari04/your_spotify/internal/catalogrpc"
 	"github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1/yourspotifyv1connect"
 	"github.com/Kirari04/your_spotify/internal/historyimport"
 	"github.com/Kirari04/your_spotify/internal/httpserver"
@@ -40,6 +42,8 @@ func configureRPC(config *httpserver.Config, db *storage.Store, location *time.L
 		config.UploadImport = importAPI.Upload
 	}
 	config.RegisterRPC = func(rpc *connect.Server, requireUser func(context.Context) (int64, error)) {
+		yourspotifyv1connect.RegisterAccountServiceHandler(rpc, accountrpc.New(db, requireUser))
+		yourspotifyv1connect.RegisterCatalogServiceHandler(rpc, catalogrpc.New(db, requireUser, config.Logger))
 		yourspotifyv1connect.RegisterStatisticsServiceHandler(rpc,
 			statisticsrpc.New(db, requireUser, statisticsrpc.WithInstanceTimezone(location)))
 		if importAPI != nil {

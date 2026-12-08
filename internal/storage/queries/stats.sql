@@ -1,11 +1,11 @@
 -- name: GetVisibleStatsDateRange :one
 WITH first_play AS (
-    SELECT listens.played_at_ms FROM listens
+    SELECT listens.played_at_ms FROM listens INDEXED BY listens_visible_history
     WHERE listens.user_id = sqlc.arg(user_id) AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE AND listens.legacy_hidden = FALSE
       AND listens.played_at_ms >= sqlc.arg(first_ms) AND listens.played_at_ms <= sqlc.arg(last_ms)
     ORDER BY listens.played_at_ms ASC LIMIT 1
 ), last_play AS (
-    SELECT listens.played_at_ms FROM listens
+    SELECT listens.played_at_ms FROM listens INDEXED BY listens_visible_history
     WHERE listens.user_id = sqlc.arg(user_id) AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE AND listens.legacy_hidden = FALSE
       AND listens.played_at_ms >= sqlc.arg(first_ms) AND listens.played_at_ms <= sqlc.arg(last_ms)
     ORDER BY listens.played_at_ms DESC LIMIT 1

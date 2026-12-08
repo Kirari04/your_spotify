@@ -7,7 +7,7 @@ import (
 
 const streamVisibleStatsListens = `
 SELECT played_at_ms, duration_ms, track_id, album_id, primary_artist_id
-FROM listens
+FROM listens INDEXED BY listens_visible_history
 WHERE user_id = ? AND removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE
   AND played_at_ms BETWEEN ? AND ?
 ORDER BY played_at_ms, id`

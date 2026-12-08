@@ -17,6 +17,7 @@ import (
 	"github.com/Kirari04/your_spotify/internal/enrichment"
 	"github.com/Kirari04/your_spotify/internal/httpserver"
 	"github.com/Kirari04/your_spotify/internal/importservice"
+	"github.com/Kirari04/your_spotify/internal/migrationdb"
 	"github.com/Kirari04/your_spotify/internal/oauthflow"
 	"github.com/Kirari04/your_spotify/internal/runhttp"
 	"github.com/Kirari04/your_spotify/internal/session"
@@ -81,6 +82,9 @@ func Serve(ctx context.Context, config Config) error {
 		return err
 	}
 	defer db.Close()
+	if err := migrationdb.CheckReady(ctx, db); err != nil {
+		return fmt.Errorf("check SQLite migration readiness: %w", err)
+	}
 
 	repo := repository{db: db, timezone: config.Timezone}
 	secure := config.PublicURL.Scheme == "https"

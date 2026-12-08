@@ -2,6 +2,7 @@
 import { computed, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import BlacklistPanel from "../catalog/BlacklistPanel.vue";
 import PageHero from "../components/PageHero.vue";
 import { useSettingsSession } from "./account";
 import AccountPanel from "./AccountPanel.vue";
@@ -44,7 +45,10 @@ watchEffect(() => {
       </RouterLink>
     </nav>
     <AccountPanel v-if="tab?.id === 'account'" :user="user" />
-    <StatisticsPanel v-else-if="tab?.id === 'statistics'" />
+    <template v-else-if="tab?.id === 'statistics'">
+      <StatisticsPanel />
+      <BlacklistPanel />
+    </template>
     <template v-else-if="user.admin">
       <AdminPanel v-if="tab?.id === 'admin'" :user="user" />
       <BudgetPanel v-else-if="tab?.id === 'spotify-api'" />

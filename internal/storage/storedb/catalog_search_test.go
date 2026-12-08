@@ -33,6 +33,7 @@ func TestCatalogSearchBackfillAndIndexes(t *testing.T) {
 		exec(up)
 	}
 	migrate("../migrations/00001_storage.sql")
+	migrate("../migrations/00003_mongo_migration.sql")
 	exec(`
 INSERT INTO users (id, spotify_id, display_name) VALUES (1, 'user', 'Listener');
 INSERT INTO artists (id, spotify_id, name) VALUES (1, 'artist', 'Backfilled Artist');

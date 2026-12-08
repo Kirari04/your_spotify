@@ -45,12 +45,12 @@ func (q *Queries) GetStatsArtistByID(ctx context.Context, id int64) (Artist, err
 
 const getVisibleStatsDateRange = `-- name: GetVisibleStatsDateRange :one
 WITH first_play AS (
-    SELECT listens.played_at_ms FROM listens
+    SELECT listens.played_at_ms FROM listens INDEXED BY listens_visible_history
     WHERE listens.user_id = ?1 AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE AND listens.legacy_hidden = FALSE
       AND listens.played_at_ms >= ?2 AND listens.played_at_ms <= ?3
     ORDER BY listens.played_at_ms ASC LIMIT 1
 ), last_play AS (
-    SELECT listens.played_at_ms FROM listens
+    SELECT listens.played_at_ms FROM listens INDEXED BY listens_visible_history
     WHERE listens.user_id = ?1 AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE AND listens.legacy_hidden = FALSE
       AND listens.played_at_ms >= ?2 AND listens.played_at_ms <= ?3
     ORDER BY listens.played_at_ms DESC LIMIT 1

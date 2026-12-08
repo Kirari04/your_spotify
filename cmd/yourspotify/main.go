@@ -34,7 +34,7 @@ func rootCommand() *cobra.Command {
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.PersistentFlags().StringVar(&dataDirectory, "data-dir", envDefault("DATA_DIR", "/data"), "Directory for SQLite and retained history uploads")
-	root.AddCommand(serveCommand(&dataDirectory), backupCommand(&dataDirectory))
+	root.AddCommand(serveCommand(&dataDirectory), backupCommand(&dataDirectory), migrateMongoCommand(&dataDirectory))
 	return root
 }
 

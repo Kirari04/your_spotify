@@ -30,6 +30,8 @@ import {
 import { ref } from "vue";
 import { useRoute } from "vue-router";
 
+import { useCatalogSearchShortcut } from "../catalog/catalog";
+import CatalogSearchDialog from "../catalog/CatalogSearchDialog.vue";
 import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import { useSaveTheme } from "../settings/account";
 import { theme } from "../theme";
@@ -40,6 +42,10 @@ const emit = defineEmits<{ logout: [] }>();
 const route = useRoute();
 const { saveTheme } = useSaveTheme();
 const themeError = ref("");
+const searchOpen = ref(false);
+useCatalogSearchShortcut(() => {
+  searchOpen.value = true;
+});
 
 async function changeTheme(choice: unknown) {
   if (choice !== "system" && choice !== "light" && choice !== "dark") return;
@@ -149,7 +155,12 @@ const removedLocation = {
       <span class="wide">Your Spotify</span
       ><span class="compact" aria-hidden="true">YS</span>
     </RouterLink>
-    <button class="search" type="button" disabled aria-label="Search">
+    <button
+      class="search"
+      type="button"
+      aria-label="Search"
+      aria-keyshortcuts="Control+k Meta+k"
+      @click="searchOpen = true">
       <Icon :path="mdiMagnify" :size="18" />
       <span class="wide">Search</span><kbd class="wide shortcut">Ctrl+K</kbd>
     </button>
@@ -250,7 +261,7 @@ const removedLocation = {
       :class="{ active: route.name === 'stats-top' }">
       <Icon :path="mdiMusicNote" />Charts
     </RouterLink>
-    <button type="button" class="phone-button" disabled>
+    <button type="button" class="phone-button" @click="searchOpen = true">
       <Icon :path="mdiMagnify" />Search
     </button>
     <DropdownMenuRoot>
@@ -314,6 +325,7 @@ const removedLocation = {
       </DropdownMenuPortal>
     </DropdownMenuRoot>
   </nav>
+  <CatalogSearchDialog v-model:open="searchOpen" />
 </template>
 
 <style scoped>
