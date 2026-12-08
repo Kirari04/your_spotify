@@ -28,6 +28,7 @@ func (s *Store) ReadPlanningState(ctx context.Context, job historyimport.Job, qu
 			return err
 		}
 		ids := make(map[string]bool)
+		checked := make(map[string]bool)
 		var pending []string
 		add := func(id string) {
 			if id != "" && !ids[id] {
@@ -63,7 +64,7 @@ func (s *Store) ReadPlanningState(ctx context.Context, job historyimport.Job, qu
 			n := min(len(pending), pageSize)
 			batch := pending[:n]
 			pending = pending[n:]
-			if err := loadTrackFacts(ctx, queries, row.ID, state.Tracks, batch, add); err != nil {
+			if err := loadTrackFacts(ctx, queries, row.ID, state.Tracks, checked, batch, add); err != nil {
 				return err
 			}
 		}
@@ -75,7 +76,7 @@ func (s *Store) ReadPlanningState(ctx context.Context, job historyimport.Job, qu
 			targets[track.MergedInto] = true
 		}
 		for _, id := range query.TrackIDs {
-			if track := state.Tracks[id]; track.ISRC == "" && track.MergedInto == "" && !targets[id] {
+			if track := state.Tracks[id]; track.ISRC == "" && track.MergedInto == "" && !targets[id] && !checked[id] {
 				delete(state.Tracks, id)
 			}
 		}
@@ -87,15 +88,18 @@ func (s *Store) ReadPlanningState(ctx context.Context, job historyimport.Job, qu
 	return state, nil
 }
 
-func loadTrackFacts(ctx context.Context, queries *storedb.Queries, jobID int64, tracks map[string]historyimport.StoredTrack, ids []string, add func(string)) error {
+func loadTrackFacts(ctx context.Context, queries *storedb.Queries, jobID int64, tracks map[string]historyimport.StoredTrack, checked map[string]bool, ids []string, add func(string)) error {
 	facts, err := queries.ListHistoryImportTrackFacts(ctx, ids)
 	if err != nil {
 		return err
 	}
 	for _, track := range facts {
 		info := tracks[track.SpotifyID]
-		if track.ISRC.Valid {
-			info.ISRC = track.ISRC.String
+		if track.FamilyISRC != "" {
+			info.ISRC = track.FamilyISRC
+		}
+		if track.CatalogChecked == 1 {
+			checked[track.SpotifyID] = true
 		}
 		if track.MergedSpotifyID != "" {
 			info.MergedInto = track.MergedSpotifyID

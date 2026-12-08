@@ -53,15 +53,16 @@ func (s *Store) SaveResolution(ctx context.Context, job historyimport.Job, key h
 // StagedCatalog is the resolver's reusable Spotify response and completed artist
 // enrichments. Store intermediate results here before issuing another request.
 type StagedCatalog struct {
-	Track   spotify.Track
-	ISRC    string // spotify.Track omits ISRC in its JSON representation
-	Artists []spotify.Artist
+	Track       spotify.Track
+	ISRC        string // spotify.Track omits ISRC facts in its JSON representation
+	ISRCChecked bool   `json:",omitempty"`
+	Artists     []spotify.Artist
 }
 
 // StageCatalog replaces the staged response for track.ID. Pass the accumulated
 // artist enrichments so they stay available after any later pause.
 func (s *Store) StageCatalog(ctx context.Context, job historyimport.Job, track spotify.Track, artists []spotify.Artist) error {
-	payload, err := json.Marshal(StagedCatalog{Track: track, ISRC: track.ISRC, Artists: artists})
+	payload, err := json.Marshal(StagedCatalog{Track: track, ISRC: track.ISRC, ISRCChecked: track.ISRCChecked, Artists: artists})
 	if err != nil {
 		return err
 	}
@@ -103,5 +104,6 @@ func loadCatalog(ctx context.Context, queries *storedb.Queries, jobID int64, tra
 		return nil, err
 	}
 	catalog.Track.ISRC = catalog.ISRC
+	catalog.Track.ISRCChecked = catalog.ISRCChecked
 	return &catalog, nil
 }

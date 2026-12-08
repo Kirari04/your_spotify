@@ -23,7 +23,7 @@ func (s *Store) LookupCatalogTrack(ctx context.Context, id string) (result *hist
 		if err != nil {
 			return err
 		}
-		if track.AlbumSpotifyID == "" || track.ISRC.String == "" {
+		if track.AlbumSpotifyID == "" || (track.ISRC.String == "" && track.CatalogChecked != 1) {
 			return nil
 		}
 		artists, err := queries.ListTrackArtists(ctx, track.ID)
@@ -93,6 +93,17 @@ func storePlaybackCatalog(ctx context.Context, tx *storage.Tx, stored storedb.Tr
 			return storage.ListenInput{}, err
 		}
 		metadata = string(data)
+	}
+	if staged != nil && staged.ISRCChecked && isrc == "" {
+		var details map[string]json.RawMessage
+		if json.Unmarshal([]byte(metadata), &details) == nil && details != nil {
+			details["spotify_catalog_checked"] = json.RawMessage("true")
+			data, err := json.Marshal(details)
+			if err != nil {
+				return storage.ListenInput{}, err
+			}
+			metadata = string(data)
+		}
 	}
 	name := track.Name
 	if name == "" {

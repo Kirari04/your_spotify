@@ -26,13 +26,22 @@ WHERE listens.user_id = sqlc.arg(user_id)
 ORDER BY listens.played_at_ms DESC, listens.id DESC LIMIT sqlc.arg(page_size);
 
 -- name: ListHistoryImportTrackFacts :many
-SELECT source.spotify_id, source.isrc,
+SELECT source.spotify_id,
+       CAST(COALESCE(
+           CASE WHEN target.id IS NULL THEN source.isrc ELSE target.isrc END,
+           (SELECT alias.isrc FROM tracks AS alias
+            WHERE alias.merged_into = COALESCE(target.id, source.id) AND alias.isrc IS NOT NULL
+            ORDER BY alias.id LIMIT 1),
+           ''
+       ) AS TEXT) AS family_isrc,
+       CAST(COALESCE(json_extract(source.metadata_json, '$.spotify_catalog_checked'), 0) AS INTEGER) AS catalog_checked,
        CAST(COALESCE(target.spotify_id, '') AS TEXT) AS merged_spotify_id
 FROM tracks AS source LEFT JOIN tracks AS target ON target.id = source.merged_into
 WHERE source.spotify_id IN (sqlc.slice('spotify_ids'));
 
 -- name: GetHistoryImportCatalogTrack :one
 SELECT tracks.id, tracks.name, tracks.isrc, tracks.duration_ms,
+       CAST(COALESCE(json_extract(tracks.metadata_json, '$.spotify_catalog_checked'), 0) AS INTEGER) AS catalog_checked,
        CAST(COALESCE(albums.spotify_id, '') AS TEXT) AS album_spotify_id
 FROM tracks LEFT JOIN albums ON albums.id = tracks.album_id WHERE tracks.spotify_id = ?;
 

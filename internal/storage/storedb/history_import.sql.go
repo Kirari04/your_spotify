@@ -95,6 +95,7 @@ func (q *Queries) FindHistoryImportRawDuplicate(ctx context.Context, arg FindHis
 
 const getHistoryImportCatalogTrack = `-- name: GetHistoryImportCatalogTrack :one
 SELECT tracks.id, tracks.name, tracks.isrc, tracks.duration_ms,
+       CAST(COALESCE(json_extract(tracks.metadata_json, '$.spotify_catalog_checked'), 0) AS INTEGER) AS catalog_checked,
        CAST(COALESCE(albums.spotify_id, '') AS TEXT) AS album_spotify_id
 FROM tracks LEFT JOIN albums ON albums.id = tracks.album_id WHERE tracks.spotify_id = ?
 `
@@ -104,6 +105,7 @@ type GetHistoryImportCatalogTrackRow struct {
 	Name           string
 	ISRC           sql.NullString
 	DurationMS     int64
+	CatalogChecked int64
 	AlbumSpotifyID string
 }
 
@@ -115,6 +117,7 @@ func (q *Queries) GetHistoryImportCatalogTrack(ctx context.Context, spotifyID st
 		&i.Name,
 		&i.ISRC,
 		&i.DurationMS,
+		&i.CatalogChecked,
 		&i.AlbumSpotifyID,
 	)
 	return i, err
@@ -446,7 +449,15 @@ func (q *Queries) ListHistoryImportStagedTrackFacts(ctx context.Context, arg Lis
 }
 
 const listHistoryImportTrackFacts = `-- name: ListHistoryImportTrackFacts :many
-SELECT source.spotify_id, source.isrc,
+SELECT source.spotify_id,
+       CAST(COALESCE(
+           CASE WHEN target.id IS NULL THEN source.isrc ELSE target.isrc END,
+           (SELECT alias.isrc FROM tracks AS alias
+            WHERE alias.merged_into = COALESCE(target.id, source.id) AND alias.isrc IS NOT NULL
+            ORDER BY alias.id LIMIT 1),
+           ''
+       ) AS TEXT) AS family_isrc,
+       CAST(COALESCE(json_extract(source.metadata_json, '$.spotify_catalog_checked'), 0) AS INTEGER) AS catalog_checked,
        CAST(COALESCE(target.spotify_id, '') AS TEXT) AS merged_spotify_id
 FROM tracks AS source LEFT JOIN tracks AS target ON target.id = source.merged_into
 WHERE source.spotify_id IN (/*SLICE:spotify_ids*/?)
@@ -454,7 +465,8 @@ WHERE source.spotify_id IN (/*SLICE:spotify_ids*/?)
 
 type ListHistoryImportTrackFactsRow struct {
 	SpotifyID       string
-	ISRC            sql.NullString
+	FamilyISRC      string
+	CatalogChecked  int64
 	MergedSpotifyID string
 }
 
@@ -477,7 +489,12 @@ func (q *Queries) ListHistoryImportTrackFacts(ctx context.Context, spotifyIds []
 	items := []ListHistoryImportTrackFactsRow{}
 	for rows.Next() {
 		var i ListHistoryImportTrackFactsRow
-		if err := rows.Scan(&i.SpotifyID, &i.ISRC, &i.MergedSpotifyID); err != nil {
+		if err := rows.Scan(
+			&i.SpotifyID,
+			&i.FamilyISRC,
+			&i.CatalogChecked,
+			&i.MergedSpotifyID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
