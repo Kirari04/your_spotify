@@ -29,7 +29,7 @@ export default defineConfig({
   themeConfig: {
     logo: '/logo.svg',
     nav: [
-      { text: 'Install', link: '/installation' },
+      { text: 'Get started', link: '/installation' },
       { text: 'Dashboard', link: '/dashboard' },
       { text: 'Screenshots', link: '/screenshots' },
     ],
@@ -37,17 +37,24 @@ export default defineConfig({
       {
         text: 'Get started',
         items: [
-          { text: 'Install with Docker Compose', link: '/installation' },
-          { text: 'Use the dashboard', link: '/dashboard' },
+          { text: 'Install YourSpotify', link: '/installation' },
           { text: 'Import listening history', link: '/imports' },
+          { text: 'Use the dashboard', link: '/dashboard' },
           { text: 'Screenshots', link: '/screenshots' },
+        ],
+      },
+      {
+        text: 'Help',
+        items: [
+          { text: 'Troubleshooting', link: '/installation#troubleshooting' },
+          { text: 'Glossary', link: '/glossary' },
         ],
       },
       {
         text: 'Maintain your instance',
         items: [
-          { text: 'Deployment and configuration', link: '/go-rewrite' },
           { text: 'Back up and update', link: '/backup' },
+          { text: 'Deployment and configuration', link: '/go-rewrite' },
           { text: 'Migrate from MongoDB', link: '/migration' },
         ],
       },

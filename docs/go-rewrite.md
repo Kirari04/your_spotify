@@ -1,21 +1,27 @@
 # Deployment and configuration
 
-One Go process serves the dashboard, ConnectRPC, and Spotify callbacks on the same origin. The running image uses a local volume at `/data` for SQLite and retained history uploads.
+This page covers settings and advanced setups. For a first installation, follow [Install YourSpotify](./installation.md) instead.
+
+YourSpotify is one program in one container. It serves the dashboard and saves plays and settings in a SQLite database. The database and uploaded history files live in `/data` inside the container, which the example Compose file keeps in the `yourspotify-data` [volume](./glossary.md#volume). Use a local disk for that volume.
 
 ## Environment variables
 
+Set these in the `.env` file next to `compose.yml`, then run `docker compose up -d` to apply changes. Most installations only need the first three.
+
 | Variable | Purpose |
 | --- | --- |
-| `PUBLIC_URL` | Browser and Spotify origin, such as `https://spotify.example.org`. Defaults to `http://127.0.0.1:8080`. |
-| `SPOTIFY_PUBLIC`, `SPOTIFY_SECRET` | Client ID and secret for the Spotify application. |
-| `TIMEZONE` | Instance default when an account has no timezone preference. Defaults to `Europe/Paris`. |
-| `DISABLE_POLLING` | Pauses Spotify collection when set to `true`. |
-| `DISABLE_MUSICBRAINZ` | Pauses MusicBrainz lookups when set to `true`. |
+| `PUBLIC_URL` | The address you open in your browser, such as `https://spotify.example.org`, without a trailing `/`. Spotify sends you back to this address after sign-in. Defaults to `http://127.0.0.1:8080`. |
+| `SPOTIFY_PUBLIC`, `SPOTIFY_SECRET` | Client ID and client secret of your [Spotify app](./installation.md#step-3-create-a-spotify-app). |
+| `TIMEZONE` | Default timezone for accounts that haven't chosen one in **Settings → Statistics**, as a [tz database name](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) such as `America/New_York`. Defaults to `Europe/Paris`. |
+| `DISABLE_POLLING` | Stops recording new plays from Spotify when set to `true`. |
+| `DISABLE_MUSICBRAINZ` | Stops looking up genres on MusicBrainz when set to `true`. |
 | `PROMETHEUS_USERNAME`, `PROMETHEUS_PASSWORD` | Enables the authenticated `/metrics` endpoint when both are set. |
 | `DATA_DIR` | Application data directory when running the binary directly. Defaults to `/data`. |
 | `LISTEN_ADDR` | HTTP bind address when running the binary directly. Defaults to `:8080`. |
 
 ## Reverse proxy
+
+A [reverse proxy](./glossary.md#reverse-proxy) lets you open YourSpotify at your own domain over HTTPS. You need a domain name pointing to your server and a web server such as Nginx or Caddy with a TLS certificate. Visitors open the HTTPS address and the proxy forwards those requests to YourSpotify.
 
 Set `PUBLIC_URL` to the HTTPS origin and register `<PUBLIC_URL>/oauth/spotify/callback` in your Spotify application. Forward all paths, including `/api/`, `/oauth/`, and `/assets/`, to the same YourSpotify service on port 8080.
 
@@ -34,15 +40,19 @@ Connect the proxy to the same Docker network as YourSpotify and forward requests
 
 :::
 
-For remote access over SSH, forward your local port 8080 to port 8080 on the host and use the loopback origin and Spotify callback from the [installation guide](./installation.md#configure-spotify).
+If only you need access, an [SSH tunnel](./installation.md#step-2-choose-how-you-will-open-yourspotify) avoids the need for a domain and proxy.
 
 ## Build the container from source
 
-From the repository root, build and start the container with Make.
+The published image supports x86-64 processors. On a 64-bit ARM machine, build the image on the computer that will run it. Docker can build directly from the repository.
 
-```bash [Make]
-make up
+```bash [Terminal]
+docker build --tag yourspotify:local https://github.com/Kirari04/your_spotify.git#main
 ```
+
+Add `YOURSPOTIFY_IMAGE=yourspotify:local` to the `.env` file in the [installation guide](./installation.md#step-4-create-the-files), then continue with [starting YourSpotify](./installation.md#step-5-start-yourspotify). To update, run the build command again before `docker compose up -d`.
+
+From a clone of the repository, `make up` builds the image and starts it in the foreground with the `.env` file in the repository root.
 
 ## MongoDB migration rehearsal
 
