@@ -161,6 +161,7 @@ func Serve(ctx context.Context, config Config) error {
 	if metrics != nil {
 		group.Go(func() { metrics.observeCheckpoints(workers, db) })
 	}
+	group.Go(func() { pruneExpiredState(workers, db, config.Logger) })
 	group.Go(func() {
 		if err := enrichmentWorker.Run(workers); err != nil && workers.Err() == nil {
 			config.Logger.Error("catalog enrichment stopped", "error", err)
