@@ -4,6 +4,9 @@ import { useRoute } from "vue-router";
 
 import PageHero from "../components/PageHero.vue";
 import { RankingMetric } from "../gen/yourspotify/v1/statistics_pb";
+import { isSpotifyTrack, usePlaybackActions } from "../playback/actions";
+import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
+import TrackActionMenu from "../playback/TrackActionMenu.vue";
 import { catalog, formatDuration, formatPlays, itemLocation } from "./model";
 import { useStatistics, useTop } from "./queries";
 import QueryState from "./QueryState.vue";
@@ -14,11 +17,22 @@ import StatsSection from "./StatsSection.vue";
 const route = useRoute();
 const context = useStatistics("all", RankingMetric.LISTENS);
 const { locale, query, metric, changeMetric } = context;
+const playback = usePlaybackActions(() => context.user.value);
 const category = computed(
   () => catalog.find((item) => item.path === route.params.kind) ?? catalog[0],
 );
 const top = useTop(context, () => category.value, 50);
 const lead = computed(() => top.data.value?.items[0]);
+const trackIds = computed(() =>
+  category.value.detail === "song"
+    ? (top.data.value?.items ?? [])
+        .map((item) => item.id)
+        .filter(isSpotifyTrack)
+    : [],
+);
+const trackActions = computed(
+  () => playback.enabled.value && trackIds.value.length > 0,
+);
 const title = computed(() => `Top ${category.value.label.toLowerCase()}`);
 const tabQuery = computed(() => ({
   ...query.value,
@@ -58,7 +72,26 @@ const tabQuery = computed(() => ({
       >
     </nav>
     <StatsSection :title="category.label">
-      <div class="stats-ranking-head" role="group" aria-label="Ranking metric">
+      <template v-if="trackActions" #controls>
+        <button
+          type="button"
+          class="button"
+          @click="
+            playback.run(
+              'playlist',
+              trackIds,
+              $event.currentTarget as HTMLElement,
+              true,
+            )
+          ">
+          Create playlist
+        </button>
+      </template>
+      <div
+        class="stats-ranking-head"
+        :class="{ 'ranking-with-actions': trackActions }"
+        role="group"
+        aria-label="Ranking metric">
         <span>{{ category.singular }}</span>
         <button
           type="button"
@@ -91,8 +124,25 @@ const tabQuery = computed(() => ({
           :catalog="category"
           :locale="locale"
           :metric="metric"
-          full />
+          full>
+          <template v-if="trackActions" #actions="{ item }">
+            <TrackActionMenu
+              v-if="isSpotifyTrack(item.id)"
+              :name="item.name || 'Unknown track'"
+              :playing="playback.playing.value"
+              @action="
+                (action, opener) => playback.run(action, [item.id], opener)
+              " />
+          </template>
+        </RankRows>
       </QueryState>
     </StatsSection>
+    <PlaybackFeedback :actions="playback" />
   </div>
 </template>
+
+<style scoped>
+.ranking-with-actions {
+  margin-inline-end: 40px;
+}
+</style>

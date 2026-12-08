@@ -8,6 +8,9 @@ import { useRoute } from "vue-router";
 import ArtistBlacklistAction from "../catalog/ArtistBlacklistAction.vue";
 import PageHero from "../components/PageHero.vue";
 import { RankingMetric } from "../gen/yourspotify/v1/statistics_pb";
+import { isSpotifyTrack, usePlaybackActions } from "../playback/actions";
+import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
+import TrackActionMenu from "../playback/TrackActionMenu.vue";
 import {
   asListeningPeriod,
   catalog,
@@ -29,6 +32,7 @@ import Timeline from "./Timeline.vue";
 const route = useRoute();
 const context = useStatistics("all", RankingMetric.LISTENS);
 const { locale, query, zone, metric, changeMetric } = context;
+const playback = usePlaybackActions(() => context.user.value);
 const category = computed(
   () => catalog.find((item) => item.detail === route.params.item) ?? catalog[0],
 );
@@ -116,6 +120,19 @@ const strip = computed(() => {
             v-if="result && category.detail === 'artist' && context.user.value"
             :id="result.id"
             :name="result.name" />
+          <TrackActionMenu
+            v-if="
+              playback.enabled.value &&
+              category.detail === 'song' &&
+              result &&
+              isSpotifyTrack(result.id)
+            "
+            :name="result.name || 'Unknown track'"
+            :playing="playback.playing.value"
+            @action="
+              (action, opener) =>
+                result && playback.run(action, [result.id], opener)
+            " />
         </div>
       </template>
       <template #meta>
@@ -169,6 +186,7 @@ const strip = computed(() => {
         :locale="locale" />
       <p v-else class="stats-message">No related songs in this period.</p>
     </StatsSection>
+    <PlaybackFeedback :actions="playback" />
   </div>
 </template>
 
@@ -177,6 +195,7 @@ const strip = computed(() => {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
+  align-items: center;
   gap: 8px;
 }
 

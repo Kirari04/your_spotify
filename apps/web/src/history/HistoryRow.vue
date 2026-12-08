@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { mdiDotsVertical, mdiMusicNote, mdiPlay } from "@mdi/js";
+import {
+  mdiDotsVertical,
+  mdiMusicNote,
+  mdiPlay,
+  mdiPlaylistPlus,
+} from "@mdi/js";
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -18,6 +23,7 @@ import { computed, ref, watch } from "vue";
 
 import Icon from "../components/Icon.vue";
 import type { HistoryListen } from "../gen/yourspotify/v1/app_pb";
+import type { TrackAction } from "../playback/actions";
 import { duration, listenDate, listenedAt, spotifyUrl } from "./listens";
 
 const props = defineProps<{
@@ -29,6 +35,8 @@ const props = defineProps<{
   selected: boolean;
   optionCount: number;
   disabled: boolean;
+  playback: boolean;
+  playing: boolean;
 }>();
 const emit = defineEmits<{
   select: [event: MouseEvent | KeyboardEvent];
@@ -37,10 +45,12 @@ const emit = defineEmits<{
   clear: [];
   change: [group: boolean];
   navigate: [step: number];
+  trackAction: [action: TrackAction, opener?: HTMLElement];
 }>();
 
 const contextOpen = ref(false);
 const row = ref<HTMLElement>();
+const options = ref<HTMLButtonElement>();
 const inActions = ref(false);
 const failedCover = ref(false);
 watch(
@@ -234,6 +244,7 @@ function keydown(event: KeyboardEvent) {
           <DropdownMenuRoot>
             <DropdownMenuTrigger as-child>
               <button
+                ref="options"
                 type="button"
                 class="icon-button options"
                 :tabindex="inActions ? 0 : -1"
@@ -246,9 +257,26 @@ function keydown(event: KeyboardEvent) {
                 class="menu"
                 align="end"
                 :collision-padding="8">
-                <DropdownMenuLabel class="menu-label">{{
-                  trackName
-                }}</DropdownMenuLabel>
+                <DropdownMenuLabel class="menu-label">
+                  {{
+                    playback && optionCount > 1
+                      ? `${optionCount} listens selected`
+                      : trackName
+                  }}
+                </DropdownMenuLabel>
+                <template v-if="playback">
+                  <DropdownMenuItem
+                    class="menu-item"
+                    :disabled="playing"
+                    @select="emit('trackAction', 'play', options)">
+                    <Icon :path="mdiPlay" :size="18" /> Play
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    class="menu-item"
+                    @select="emit('trackAction', 'playlist', options)">
+                    <Icon :path="mdiPlaylistPlus" :size="18" /> Add to playlist
+                  </DropdownMenuItem>
+                </template>
                 <DropdownMenuItem v-if="trackUrl" as-child class="menu-item">
                   <a :href="trackUrl" target="_blank" rel="noopener noreferrer"
                     >Open in Spotify</a
@@ -272,6 +300,19 @@ function keydown(event: KeyboardEvent) {
         <ContextMenuLabel class="menu-label">
           {{ optionCount > 1 ? `${optionCount} listens selected` : trackName }}
         </ContextMenuLabel>
+        <template v-if="playback">
+          <ContextMenuItem
+            class="menu-item"
+            :disabled="playing"
+            @select="emit('trackAction', 'play', row)">
+            <Icon :path="mdiPlay" :size="18" /> Play
+          </ContextMenuItem>
+          <ContextMenuItem
+            class="menu-item"
+            @select="emit('trackAction', 'playlist', row)">
+            <Icon :path="mdiPlaylistPlus" :size="18" /> Add to playlist
+          </ContextMenuItem>
+        </template>
         <ContextMenuItem
           v-if="trackUrl && optionCount === 1"
           as-child

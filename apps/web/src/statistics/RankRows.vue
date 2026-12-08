@@ -49,7 +49,10 @@ function share(item: RankedItem) {
       'stats-ranked-full': full,
       'stats-ranked-by-time': metric === RankingMetric.DURATION,
     }">
-    <li v-for="(item, index) in items" :key="item.id">
+    <li
+      v-for="(item, index) in items"
+      :key="item.id"
+      :class="{ 'rank-with-actions': $slots.actions }">
       <component
         :is="item.id ? RouterLink : 'div'"
         class="stats-row"
@@ -105,6 +108,15 @@ function share(item: RankedItem) {
           </span>
         </template>
       </component>
+      <slot name="actions" :item="item" />
     </li>
   </ol>
 </template>
+
+<style scoped>
+.rank-with-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  align-items: center;
+}
+</style>

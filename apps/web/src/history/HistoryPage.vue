@@ -22,6 +22,12 @@ import {
   type HistoryListen,
   type SessionUser,
 } from "../gen/yourspotify/v1/app_pb";
+import {
+  isSpotifyTrack,
+  usePlaybackActions,
+  type TrackAction,
+} from "../playback/actions";
+import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
 import { rememberHistory } from "../router";
 import HistoryRow from "./HistoryRow.vue";
 import { listenDate, listenedAt, selectListen, spotifyUrl } from "./listens";
@@ -36,6 +42,7 @@ import {
 import PeriodSelector from "./PeriodSelector.vue";
 
 const props = defineProps<{ user: SessionUser }>();
+const playback = usePlaybackActions(() => props.user);
 const route = useRoute();
 const router = useRouter();
 const now = ref(new Date());
@@ -175,6 +182,27 @@ const activeId = computed(() =>
 const selection = computed(() =>
   selected.value.filter((id) => rowIds.value.includes(id)),
 );
+
+const trackIdsByListen = computed(
+  () => new Map(listens.value.map((listen) => [listen.id, listen.trackId])),
+);
+const selectedTrackIds = computed(() =>
+  selection.value.map((id) => trackIdsByListen.value.get(id) ?? ""),
+);
+
+function runTrackAction(
+  listen: HistoryListen,
+  action: TrackAction,
+  opener?: HTMLElement,
+) {
+  void playback.run(
+    action,
+    selection.value.includes(listen.id)
+      ? selectedTrackIds.value
+      : [listen.trackId],
+    opener,
+  );
+}
 
 watch([start, end, removed, zone], () => {
   viewRevision++;
@@ -445,6 +473,16 @@ onUnmounted(() => {
         :selected="selection.includes(listen.id)"
         :option-count="selection.includes(listen.id) ? selection.length : 1"
         :disabled="update.isPending.value"
+        :playback="
+          playback.enabled.value &&
+          (selection.includes(listen.id)
+            ? selectedTrackIds.some(isSpotifyTrack)
+            : isSpotifyTrack(listen.trackId))
+        "
+        :playing="playback.playing.value"
+        @track-action="
+          (action, opener) => runTrackAction(listen, action, opener)
+        "
         @select="select(listen.id, $event)"
         @context="selectContext(listen.id)"
         @activate="focusedId = listen.id"
@@ -491,6 +529,7 @@ onUnmounted(() => {
     </div>
   </section>
 
+  <PlaybackFeedback :actions="playback" />
   <div
     v-if="message || failure"
     class="history-toast"
