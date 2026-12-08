@@ -20,7 +20,7 @@ import (
 const (
 	queryTimeout = 15 * time.Second
 	defaultLimit = 10
-	maxLimit     = 100
+	maxLimit     = 500
 )
 
 type Service struct {
@@ -144,20 +144,48 @@ func timeOrZero(at *time.Time) time.Time {
 	return *at
 }
 
-func hookStep(input, fallback v1.InsightStep) (listeningstory.SummaryStep, error) {
+func stepFor(input, fallback v1.InsightStep) (readstats.BucketSize, error) {
 	if input == v1.InsightStep_INSIGHT_STEP_UNSPECIFIED {
 		input = fallback
 	}
 	switch input {
 	case v1.InsightStep_INSIGHT_STEP_MONTH:
-		return listeningstory.ByMonth, nil
+		return readstats.Month, nil
 	case v1.InsightStep_INSIGHT_STEP_YEAR:
-		return listeningstory.ByYear, nil
+		return readstats.Year, nil
+	case v1.InsightStep_INSIGHT_STEP_DAY:
+		return readstats.Day, nil
+	case v1.InsightStep_INSIGHT_STEP_WEEK:
+		return readstats.Week, nil
 	default:
-		return "", invalid("step must be month or year")
+		return "", invalid("step must be day, week, month, or year")
 	}
 }
 
 func (s snapshot) scope(p period) readstats.Scope {
 	return readstats.Scope{UserID: s.opts.UserID, Period: p.Period}
+}
+
+func (s snapshot) hookStep(p period, step readstats.BucketSize) (listeningstory.SummaryStep, error) {
+	if step == readstats.Year {
+		return listeningstory.ByYear, nil
+	}
+	start, end := timeOrZero(p.Start), s.opts.Now
+	if p.End != nil && p.End.Before(end) {
+		end = *p.End
+	}
+	if p.Start == nil {
+		dates, err := s.stats.VisibleDateRange(s.ctx, s.scope(p))
+		if err != nil {
+			return "", err
+		}
+		if dates == nil {
+			return listeningstory.ByMonth, nil
+		}
+		start = dates.First
+	}
+	if !end.Before(start.In(s.opts.Now.Location()).AddDate(2, 1, 0)) {
+		return listeningstory.ByYear, nil
+	}
+	return listeningstory.ByMonth, nil
 }

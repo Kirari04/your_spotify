@@ -64,8 +64,12 @@ ORDER BY l.played_at_ms, l.id, c.position`
 // StreamStoryArtistMetadata reads the genre source once per visible primary artist.
 func (q *Queries) StreamStoryArtistMetadata(ctx context.Context, userID int64, yield func(string, string) error) error {
 	const query = `
-SELECT a.spotify_id, a.metadata_json
+SELECT a.spotify_id,
+       CASE WHEN json_array_length(mb.genres_json) > 0
+            THEN json_set(a.metadata_json, '$.mbGenres', json(mb.genres_json))
+            ELSE a.metadata_json END
 FROM artists AS a
+LEFT JOIN musicbrainz_artist_genres AS mb ON mb.artist_id = a.id
 JOIN (
     SELECT DISTINCT primary_artist_id FROM listens
     WHERE user_id = ? AND removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE

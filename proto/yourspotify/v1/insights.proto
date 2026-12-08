@@ -36,6 +36,8 @@ enum InsightStep {
   INSIGHT_STEP_UNSPECIFIED = 0;
   INSIGHT_STEP_MONTH = 1;
   INSIGHT_STEP_YEAR = 2;
+  INSIGHT_STEP_DAY = 3;
+  INSIGHT_STEP_WEEK = 4;
 }
 
 message ListeningPhase {
@@ -107,8 +109,8 @@ message GenreEra {
 }
 
 message GetStoryRequest {
-  uint32 forgotten_days = 1; // Defaults to 182.
-  uint32 limit = 2; // Per ranked list. Defaults to 10, maximum 100.
+  uint32 forgotten_days = 1; // Defaults to 182, maximum 36500.
+  uint32 limit = 2; // Per ranked list. Defaults to 10, maximum 500.
 }
 
 message GetStoryResponse {
@@ -168,7 +170,7 @@ message VarietyStep {
 
 message GetHabitsRequest {
   ListeningPeriod period = 1;
-  uint32 limit = 2; // Per ranked list. Defaults to 10, maximum 100.
+  uint32 limit = 2; // Defaults to 10, maximum 50 sessions or 500 items per day part.
   InsightStep step = 3; // Defaults to month.
 }
 
@@ -235,7 +237,7 @@ message TasteSummary {
 
 message GetTasteRequest {
   ListeningPeriod period = 1;
-  uint32 limit = 2; // Ranked genres/artists. Defaults to 10, maximum 100.
+  uint32 limit = 2; // Ranked genres. Defaults to 10, maximum 500.
   InsightStep step = 3; // Defaults to year.
 }
 
@@ -246,10 +248,11 @@ message GetTasteResponse {
 
 message DiscoveryItem {
   RankedItem item = 1;
-  google.protobuf.Timestamp first_played_at = 2;
+  google.protobuf.Timestamp first_played_at = 2; // The return date for comeback rows.
   uint32 active_months = 3;
   google.protobuf.Timestamp last_played_before_period = 4;
   uint64 later_listens = 5;
+  RankedItem first_track = 6; // First track heard by a newly discovered artist.
 }
 
 message DiscoveryStep {
@@ -279,7 +282,7 @@ message DiscoverySummary {
 
 message GetDiscoveriesRequest {
   ListeningPeriod period = 1;
-  uint32 limit = 2; // Per ranked list. Defaults to 10, maximum 100.
+  uint32 limit = 2; // Per ranked list. Defaults to 10, maximum 500.
   InsightStep step = 3; // Defaults to month.
 }
 
@@ -306,7 +309,7 @@ message RecapRhythm {
 
 message GetRecapRequest {
   int32 year = 1; // Zero selects the default year for the owner.
-  uint32 limit = 2; // Per ranked list. Defaults to 30, maximum 100.
+  uint32 limit = 2; // Per ranked list. Defaults to 30, maximum 500.
 }
 
 message GetRecapResponse {

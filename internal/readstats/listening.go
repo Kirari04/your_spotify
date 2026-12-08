@@ -147,6 +147,7 @@ func (r *Repository) Overview(ctx context.Context, scope Scope, options Overview
 	return out, nil
 }
 
+// ListeningTimezone resolves an owner preference, falling back to the instance timezone.
 func ListeningTimezone(preference string, instance *time.Location) (*time.Location, error) {
 	if preference != "" && preference != "Local" {
 		if loc, err := time.LoadLocation(preference); err == nil {

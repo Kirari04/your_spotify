@@ -78,12 +78,18 @@ func (s snapshot) score(c stats.Counts) int64 {
 	return c.Plays
 }
 
-func stepDay(at time.Time, step listeningstory.SummaryStep) stats.Day {
-	year, month, _ := at.Date()
-	if step == listeningstory.ByYear {
-		month = time.January
+func (s snapshot) stepDay(at time.Time, step readstats.BucketSize) stats.Day {
+	year, month, day := at.Date()
+	switch step {
+	case readstats.Year:
+		return stats.DateDay(year, time.January, 1)
+	case readstats.Month:
+		return stats.DateDay(year, month, 1)
+	case readstats.Week:
+		return stats.DateDay(year, month, day).WeekStart(time.Weekday(s.settings.WeekStartsOn))
+	default:
+		return stats.DateDay(year, month, day)
 	}
-	return stats.DateDay(year, month, 1)
 }
 
 func (s snapshot) phases(rows []listeningstory.ListedPhase, kind readstats.ItemKind) ([]*v1.ListeningPhase, error) {

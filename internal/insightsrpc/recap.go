@@ -81,7 +81,7 @@ func (svc *Service) GetRecap(ctx context.Context, req *v1.GetRecapRequest) (*v1.
 		if err != nil {
 			return nil, err
 		}
-		out.Discoveries, err = s.discoveries(p, listeningstory.ByMonth, limit)
+		out.Discoveries, err = s.discoveries(p, readstats.Month, limit)
 		if err != nil {
 			return nil, err
 		}
@@ -101,7 +101,7 @@ func (svc *Service) GetRecap(ctx context.Context, req *v1.GetRecapRequest) (*v1.
 		if err != nil {
 			return nil, err
 		}
-		out.Taste, err = s.taste(p, listeningstory.ByYear, 1)
+		out.Taste, err = s.taste(p, readstats.Year, 1)
 		if median := out.Taste.GetMedianReleaseYear(); median > 0 {
 			out.Taste.MusicalAge = new(int32(stats.MusicalAge(int(median), year)))
 		}

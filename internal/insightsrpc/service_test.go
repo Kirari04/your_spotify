@@ -131,7 +131,8 @@ func TestInsightViewsHonorOwnerVisibilityAndPeriods(t *testing.T) {
 	d := result.Discoveries
 	if d.Listens != 2 || d.NewArtists != 1 || d.NewTracks != 2 || d.NewTracksByKnownArtists != 1 ||
 		len(d.ArtistComebacks) != 0 || len(d.KeptTracks) != 1 || d.KeptTracks[0].Item.Id != "new" ||
-		d.StuckArtists != 1 || d.StickingArtists[0].LaterListens != 3 || d.Steps[0].NewTrackListens != 2 {
+		d.StuckArtists != 1 || d.StickingArtists[0].LaterListens != 3 || len(d.NewArtistsRanked) != 1 ||
+		d.NewArtistsRanked[0].GetFirstTrack().GetId() != "new" || d.Steps[0].NewTrackListens != 2 {
 		t.Fatalf("discoveries = %v", d)
 	}
 
@@ -219,5 +220,53 @@ ANALYZE;`)
 				must(b, view(b.Context()))
 			}
 		})
+	}
+}
+
+func TestDiscoveriesComebackAndWeeklyBuckets(t *testing.T) {
+	f := fixture(t)
+	for i := range 10 {
+		f.play(t, 1, 1, 1, 1, at(t, "2024-01-02T03:00:00Z").Add(time.Hour*time.Duration(i)), 20_000, false, false, false)
+	}
+	sundayLocal := at(t, "2025-01-06T03:00:00Z")
+	f.play(t, 1, 4, 2, 1, sundayLocal, 40_000, false, false, false)
+	// This play is exactly at an end millisecond. A positive fractional
+	// nanosecond after that millisecond should make it part of the window.
+	f.play(t, 1, 4, 2, 1, sundayLocal.Add(time.Hour), 40_000, false, false, false)
+	p := &v1.ListeningPeriod{Start: timestamppb.New(sundayLocal.Add(-time.Hour)), End: timestamppb.New(sundayLocal.Add(time.Hour + time.Nanosecond))}
+	got, err := f.svc.GetDiscoveries(t.Context(), &v1.GetDiscoveriesRequest{Period: p, Step: v1.InsightStep_INSIGHT_STEP_WEEK})
+	must(t, err)
+	rows := got.Discoveries.ArtistComebacks
+	steps := got.Discoveries.Steps
+	if len(rows) != 1 || rows[0].FirstPlayedAt.AsTime() != sundayLocal || rows[0].Item.Id != "known" ||
+		rows[0].LastPlayedBeforePeriod.AsTime() != at(t, "2024-01-02T12:00:00Z") ||
+		len(steps) != 1 || steps[0].Date != "2025-01-05" || steps[0].NewTrackListens != 2 {
+		t.Fatalf("weekly discovery or comeback = %v", got)
+	}
+}
+
+func TestAnniversaryUsesLeapDay(t *testing.T) {
+	f := fixture(t)
+	f.svc.now = func() time.Time { return at(t, "2028-03-01T04:30:00Z") }
+	f.play(t, 1, 1, 1, 1, at(t, "2024-03-01T04:59:59Z"), 20_000, false, false, false)
+	f.play(t, 1, 1, 1, 1, at(t, "2024-03-01T05:00:00Z"), 20_000, false, false, false)
+	f.play(t, 1, 1, 1, 1, at(t, "2025-03-01T04:59:59Z"), 20_000, false, false, false)
+	got, err := f.svc.GetOnThisDay(t.Context(), &v1.GetOnThisDayRequest{})
+	must(t, err)
+	if got.Date != "2028-02-29" || len(got.Anniversaries) != 1 ||
+		got.Anniversaries[0].Date != "2024-02-29" || got.Anniversaries[0].Listens != 1 {
+		t.Fatalf("leap day anniversaries = %v", got)
+	}
+}
+
+func TestDayPartTieUsesSpotifyIDAtListCutoff(t *testing.T) {
+	f := fixture(t)
+	noon := at(t, "2025-03-01T17:00:00Z")
+	f.play(t, 1, 2, 2, 2, noon, 40_000, false, false, false)
+	f.play(t, 1, 4, 2, 1, noon, 40_000, false, false, false)
+	got, err := f.svc.GetHabits(t.Context(), &v1.GetHabitsRequest{Limit: 1})
+	must(t, err)
+	if len(got.DayParts) != 1 || len(got.DayParts[0].Tracks) != 1 || got.DayParts[0].Tracks[0].Id != "familiar" {
+		t.Fatalf("day-part ranking = %v", got.DayParts)
 	}
 }

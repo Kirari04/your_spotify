@@ -9,7 +9,6 @@ import (
 	"time"
 
 	v1 "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1"
-	"github.com/Kirari04/your_spotify/internal/listeningstory"
 	"github.com/Kirari04/your_spotify/internal/readstats"
 	"github.com/Kirari04/your_spotify/internal/stats"
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
@@ -21,7 +20,7 @@ func (svc *Service) GetTaste(ctx context.Context, req *v1.GetTasteRequest) (*v1.
 		if err != nil {
 			return nil, err
 		}
-		step, err := hookStep(req.GetStep(), v1.InsightStep_INSIGHT_STEP_YEAR)
+		step, err := stepFor(req.GetStep(), v1.InsightStep_INSIGHT_STEP_YEAR)
 		if err != nil {
 			return nil, err
 		}
@@ -36,6 +35,7 @@ func (svc *Service) GetTaste(ctx context.Context, req *v1.GetTasteRequest) (*v1.
 type tasteKey struct {
 	track, album int64
 	day          stats.Day
+	playedYear   int
 }
 
 type albumFacts struct {
@@ -49,14 +49,15 @@ type trackFacts struct {
 	explicit bool
 }
 
-func (s snapshot) taste(p period, step listeningstory.SummaryStep, limit int) (*v1.TasteSummary, error) {
+func (s snapshot) taste(p period, step readstats.BucketSize, limit int) (*v1.TasteSummary, error) {
 	byRecording := make(map[tasteKey]stats.Counts)
 	artistSteps := make(map[stats.Day]map[int64]stats.Counts)
 	artistTotals := make(map[int64]stats.Counts)
 	loc := s.opts.Now.Location()
 	err := s.q.StreamVisibleStatsListens(s.ctx, s.opts.UserID, p.firstMS, p.lastMS, func(row storedb.StatsListenRow) bool {
-		day := stepDay(time.UnixMilli(row.PlayedAtMS).In(loc), step)
-		key := tasteKey{row.TrackID, row.AlbumID.Int64, day}
+		local := time.UnixMilli(row.PlayedAtMS).In(loc)
+		day := s.stepDay(local, step)
+		key := tasteKey{row.TrackID, row.AlbumID.Int64, day, local.Year()}
 		byRecording[key] = addPlay(byRecording[key], row.DurationMS)
 		if row.PrimaryArtistID.Valid {
 			if artistSteps[day] == nil {
@@ -97,9 +98,8 @@ func (s snapshot) taste(p period, step listeningstory.SummaryStep, limit int) (*
 			_ = json.Unmarshal([]byte(row.MetadataJSON), &album)
 			albums[key.album] = album
 		}
-		year, _, _ := key.day.Date()
 		row := stats.TasteRow{
-			TrackID: track.id, PlayedYear: year, ReleaseDate: album.ReleaseDate, AlbumType: album.Type,
+			TrackID: track.id, PlayedYear: key.playedYear, ReleaseDate: album.ReleaseDate, AlbumType: album.Type,
 			Explicit: track.explicit, TrackDurationMS: &track.duration, Counts: counts,
 		}
 		rows = append(rows, row)
@@ -122,7 +122,7 @@ func (s snapshot) taste(p period, step listeningstory.SummaryStep, limit int) (*
 	if err != nil {
 		return nil, err
 	}
-	out.TopArtists, err = s.ranksByKey(readstats.Artist, artistTotals, limit, listenScore)
+	out.TopArtists, err = s.ranksByKey(readstats.Artist, artistTotals, min(limit, 10), listenScore)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +144,7 @@ func (s snapshot) taste(p period, step listeningstory.SummaryStep, limit int) (*
 			year, _, _ := day.Date()
 			group.MusicalAge = new(int32(stats.MusicalAge(median, year)))
 		}
-		group.Artists, err = s.ranksByKey(readstats.Artist, artistSteps[day], limit, listenScore)
+		group.Artists, err = s.ranksByKey(readstats.Artist, artistSteps[day], min(limit, 5), listenScore)
 		if err != nil {
 			return nil, err
 		}

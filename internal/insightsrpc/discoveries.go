@@ -24,7 +24,7 @@ func (svc *Service) GetDiscoveries(ctx context.Context, req *v1.GetDiscoveriesRe
 		if err != nil {
 			return nil, err
 		}
-		step, err := hookStep(req.GetStep(), v1.InsightStep_INSIGHT_STEP_MONTH)
+		step, err := stepFor(req.GetStep(), v1.InsightStep_INSIGHT_STEP_MONTH)
 		if err != nil {
 			return nil, err
 		}
@@ -35,7 +35,11 @@ func (svc *Service) GetDiscoveries(ctx context.Context, req *v1.GetDiscoveriesRe
 			return nil, err
 		}
 		start, end := timeOrZero(p.Start), timeOrZero(p.End)
-		tracks, hooks, err := s.story.HooksAndSummary(s.ctx, s.opts, start, end, step, limit)
+		hookStep, err := s.hookStep(p, step)
+		if err != nil {
+			return nil, err
+		}
+		tracks, hooks, err := s.story.HooksAndSummary(s.ctx, s.opts, start, end, hookStep, limit)
 		if err != nil {
 			return nil, err
 		}
@@ -54,7 +58,7 @@ func (svc *Service) GetDiscoveries(ctx context.Context, req *v1.GetDiscoveriesRe
 }
 
 type discoveryRecord struct {
-	id, firstArtist       string
+	id, firstRelated      string
 	first, last, firstIn  int64
 	lastBefore, before    int64
 	inPeriod, total, late int64
@@ -65,18 +69,18 @@ type discoveryRecord struct {
 // Streams an owner's history in chronological order. Earlier listens
 // establish first-heard and comeback dates, and later listens can show that a
 // discovery stuck. Only selected-period listens contribute to period totals.
-func (s snapshot) discoveries(p period, step listeningstory.SummaryStep, limit int) (*v1.DiscoverySummary, error) {
+func (s snapshot) discoveries(p period, step readstats.BucketSize, limit int) (*v1.DiscoverySummary, error) {
 	tracks := make(map[string]*discoveryRecord)
 	artists := make(map[string]*discoveryRecord)
 	steps := make(map[stats.Day]*v1.DiscoveryStep)
 	loc := s.opts.Now.Location()
-	record := func(records map[string]*discoveryRecord, id, firstArtist string, at int64, local time.Time) *discoveryRecord {
+	record := func(records map[string]*discoveryRecord, id, firstRelated string, at int64, local time.Time) *discoveryRecord {
 		entry := records[id]
 		if entry == nil {
-			entry = &discoveryRecord{id: id, first: at, firstArtist: firstArtist}
+			entry = &discoveryRecord{id: id, first: at, firstRelated: firstRelated}
 			records[id] = entry
-		} else if at == entry.first && firstArtist < entry.firstArtist {
-			entry.firstArtist = firstArtist
+		} else if at == entry.first && firstRelated < entry.firstRelated {
+			entry.firstRelated = firstRelated
 		}
 		entry.total++
 		entry.last = at
@@ -105,19 +109,19 @@ func (s snapshot) discoveries(p period, step listeningstory.SummaryStep, limit i
 		at := row.PlayedAtMS
 		local := time.UnixMilli(at).In(loc)
 		track := record(tracks, row.TrackID, row.ArtistID, at, local)
-		record(artists, row.ArtistID, "", at, local)
+		record(artists, row.ArtistID, row.TrackID, at, local)
 		if at < p.firstMS || at > p.lastMS {
 			return
 		}
 		out.Listens++
-		day := stepDay(local, step)
+		day := s.stepDay(local, step)
 		bucket := steps[day]
 		if bucket == nil {
 			bucket = &v1.DiscoveryStep{Date: day.String()}
 			steps[day] = bucket
 		}
 		bucket.Listens++
-		if track.first >= p.firstMS && (at == track.first || day == stepDay(time.UnixMilli(track.first).In(loc), step)) {
+		if track.first >= p.firstMS && (at == track.first || day == s.stepDay(time.UnixMilli(track.first).In(loc), step)) {
 			bucket.NewTrackListens++
 		}
 	})
@@ -132,7 +136,7 @@ func (s snapshot) discoveries(p period, step listeningstory.SummaryStep, limit i
 		}
 		out.NewTracks++
 		out.NewTrackListens += uint64(track.inPeriod)
-		if artist := artists[track.firstArtist]; artist != nil && artist.first < p.firstMS {
+		if artist := artists[track.firstRelated]; artist != nil && artist.first < p.firstMS {
 			out.NewTracksByKnownArtists++
 			known = append(known, track)
 		} else {
@@ -172,14 +176,14 @@ func (s snapshot) discoveries(p period, step listeningstory.SummaryStep, limit i
 	}
 
 	for _, group := range []struct {
-		rows             []*discoveryRecord
-		dest             *[]*v1.DiscoveryItem
-		kind             readstats.ItemKind
-		byLate, comeback bool
+		rows                        []*discoveryRecord
+		dest                        *[]*v1.DiscoveryItem
+		kind                        readstats.ItemKind
+		byLate, comeback, withTrack bool
 	}{
 		{rows: known, dest: &out.KnownArtistTracks, kind: readstats.Song},
 		{rows: newTracks, dest: &out.NewArtistTracks, kind: readstats.Song},
-		{rows: newArtists, dest: &out.NewArtistsRanked, kind: readstats.Artist},
+		{rows: newArtists, dest: &out.NewArtistsRanked, kind: readstats.Artist, withTrack: true},
 		{rows: keptTracks, dest: &out.KeptTracks, kind: readstats.Song},
 		{rows: keptArtists, dest: &out.KeptArtists, kind: readstats.Artist},
 		{rows: comebacks, dest: &out.ArtistComebacks, kind: readstats.Artist, comeback: true},
@@ -189,7 +193,7 @@ func (s snapshot) discoveries(p period, step listeningstory.SummaryStep, limit i
 		if group.byLate {
 			groupLimit = min(20, limit)
 		}
-		*group.dest, err = s.discoveryList(group.rows, group.kind, groupLimit, group.byLate, group.comeback)
+		*group.dest, err = s.discoveryList(group.rows, group.kind, groupLimit, group.byLate, group.comeback, group.withTrack)
 		if err != nil {
 			return nil, err
 		}
@@ -200,7 +204,7 @@ func (s snapshot) discoveries(p period, step listeningstory.SummaryStep, limit i
 	return out, nil
 }
 
-func (s snapshot) discoveryList(rows []*discoveryRecord, kind readstats.ItemKind, limit int, byLate, comeback bool) ([]*v1.DiscoveryItem, error) {
+func (s snapshot) discoveryList(rows []*discoveryRecord, kind readstats.ItemKind, limit int, byLate, comeback, withTrack bool) ([]*v1.DiscoveryItem, error) {
 	slices.SortFunc(rows, func(a, b *discoveryRecord) int {
 		x, y := a.inPeriod, b.inPeriod
 		if byLate {
@@ -219,6 +223,12 @@ func (s snapshot) discoveryList(rows []*discoveryRecord, kind readstats.ItemKind
 		}
 		result := &v1.DiscoveryItem{
 			Item: item, FirstPlayedAt: timestamp(row.first), ActiveMonths: uint32(row.months), LaterListens: uint64(row.late),
+		}
+		if withTrack {
+			result.FirstTrack, err = s.rank(readstats.Song, row.firstRelated, stats.Counts{})
+			if err != nil {
+				return nil, err
+			}
 		}
 		if comeback {
 			result.FirstPlayedAt, result.LastPlayedBeforePeriod = timestamp(row.firstIn), timestamp(row.lastBefore)

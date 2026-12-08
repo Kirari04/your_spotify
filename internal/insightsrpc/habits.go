@@ -24,23 +24,23 @@ func (svc *Service) GetHabits(ctx context.Context, req *v1.GetHabitsRequest) (*v
 		if err != nil {
 			return nil, err
 		}
-		step, err := hookStep(req.GetStep(), v1.InsightStep_INSIGHT_STEP_MONTH)
+		step, err := stepFor(req.GetStep(), v1.InsightStep_INSIGHT_STEP_MONTH)
 		if err != nil {
 			return nil, err
 		}
 		loc := s.opts.Now.Location()
 		limit := limitFor(req.GetLimit())
-		options := readstats.OverviewOptions{Size: readstats.Day, Now: s.opts.Now, InstanceTimezone: loc, SessionLimit: limit}
+		options := readstats.OverviewOptions{Size: readstats.Day, Now: s.opts.Now, InstanceTimezone: loc, SessionLimit: min(50, limit)}
 		data, err := s.stats.Overview(s.ctx, s.scope(p), options)
 		if err != nil {
 			return nil, err
 		}
 		usual := data
-		if p.Start != nil || p.End != nil {
-			all, err := periodFor(&v1.ListeningPeriod{Start: timestamppb.New(time.Unix(0, 0)), End: timestamppb.New(s.opts.Now)})
-			if err != nil {
-				return nil, err
-			}
+		all, err := periodFor(&v1.ListeningPeriod{Start: timestamppb.New(time.Unix(0, 0)), End: timestamppb.New(s.opts.Now)})
+		if err != nil {
+			return nil, err
+		}
+		if p.firstMS != all.firstMS || p.lastMS != all.lastMS {
 			options.SessionLimit = 0
 			usual, err = s.stats.Overview(s.ctx, s.scope(all), options)
 			if err != nil {
@@ -79,7 +79,7 @@ func (svc *Service) GetHabits(ctx context.Context, req *v1.GetHabitsRequest) (*v
 			addRank(part.tracks, row.TrackID, row.DurationMS)
 			addRank(part.artists, row.PrimaryArtistID.Int64, row.DurationMS)
 
-			day := stepDay(local, step)
+			day := s.stepDay(local, step)
 			bucket := buckets[day]
 			if bucket == nil {
 				bucket = &variety{tracks: make(map[int64]struct{}), artists: make(map[int64]struct{})}
@@ -115,7 +115,11 @@ func (svc *Service) GetHabits(ctx context.Context, req *v1.GetHabitsRequest) (*v
 				Date: day.String(), Listens: bucket.plays, DistinctTracks: uint64(len(bucket.tracks)), DistinctArtists: uint64(len(bucket.artists)),
 			})
 		}
-		hooks, err := s.story.HookSummary(s.ctx, s.opts, timeOrZero(p.Start), timeOrZero(p.End), step)
+		hookStep, err := s.hookStep(p, step)
+		if err != nil {
+			return nil, err
+		}
+		hooks, err := s.story.HookSummary(s.ctx, s.opts, timeOrZero(p.Start), timeOrZero(p.End), hookStep)
 		if err != nil {
 			return nil, err
 		}
@@ -194,8 +198,25 @@ func (s snapshot) ranksByKey(kind readstats.ItemKind, counts map[int64]stats.Cou
 	keys := slices.SortedFunc(maps.Keys(counts), func(a, b int64) int {
 		return cmp.Or(cmp.Compare(score(counts[b]), score(counts[a])), cmp.Compare(a, b))
 	})
+	end := min(limit, len(keys))
+	// Include any candidates tied at the cutoff without hydrating catalog
+	// details for them. Spotify IDs give ranks stable ties across imports.
+	tiedEnd := end
+	for tiedEnd > 0 && tiedEnd < len(keys) && score(counts[keys[tiedEnd]]) == score(counts[keys[end-1]]) {
+		tiedEnd++
+	}
+	keys = keys[:tiedEnd]
+	if len(keys) > 1 {
+		ids, err := s.q.StatsSpotifyIDs(s.ctx, string(kind), keys)
+		if err != nil {
+			return nil, err
+		}
+		slices.SortFunc(keys, func(a, b int64) int {
+			return cmp.Or(cmp.Compare(score(counts[b]), score(counts[a])), cmp.Compare(ids[a], ids[b]))
+		})
+	}
 	var out []*v1.RankedItem
-	for _, key := range keys[:min(limit, len(keys))] {
+	for _, key := range keys[:end] {
 		if key == 0 {
 			continue
 		}
