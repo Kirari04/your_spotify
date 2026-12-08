@@ -3,7 +3,9 @@ package historyimport
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -22,6 +24,23 @@ const (
 type Job struct {
 	ID, UserID string
 	Format     Format
+	// Claim is the scheduler's durable token for a managed upload.
+	Claim string
+}
+
+var (
+	ErrClaimLost      = errors.New("history import claim is no longer active")
+	ErrTemporary      = errors.New("temporary history import failure")
+	ErrSearchRejected = errors.New("Spotify rejected the history import search")
+)
+
+const UploadPrefix = "upload-"
+
+func ManagedUploadName(name string) bool {
+	suffix, ok := strings.CutPrefix(name, UploadPrefix)
+	return ok && len(suffix) >= 26 && strings.IndexFunc(suffix, func(r rune) bool {
+		return !(r >= 'A' && r <= 'Z' || r >= '2' && r <= '7')
+	}) < 0
 }
 
 // Track describes the played release. ID may differ from the requested ID
@@ -153,9 +172,10 @@ type Resolution struct {
 type PauseReason string
 
 const (
-	RateLimited    PauseReason = "rate_limited"
-	BudgetExceeded PauseReason = "budget_exceeded"
-	ReauthRequired PauseReason = "reauth_required"
+	RateLimited      PauseReason = "rate_limited"
+	BudgetExceeded   PauseReason = "budget_exceeded"
+	ReauthRequired   PauseReason = "reauth_required"
+	TemporaryFailure PauseReason = "temporary_failure"
 )
 
 // Pause is returned by a Spotify adapter (possibly wrapped). The scheduler

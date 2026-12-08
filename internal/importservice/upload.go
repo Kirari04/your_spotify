@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/Kirari04/your_spotify/internal/historyimport"
@@ -22,31 +24,34 @@ const (
 	MaxFiles      = 50
 	MaxFileBytes  = 20 << 20
 	MaxUploadSize = MaxFiles*MaxFileBytes + 1<<20 // Includes multipart framing.
-	uploadPrefix  = "upload-"
+	uploadPrefix  = historyimport.UploadPrefix
 )
 
 func uploadName(index int) string {
 	return fmt.Sprintf("%02d.json", index+1)
 }
 
+type uploadLimits struct {
+	concurrent, directories int
+	bytes                   int64
+}
+
+type uploadReservation struct {
+	name  string
+	bytes int64
+}
+
 // Upload streams the imports parts in submission order. Only the authenticated
 // application user ID supplied by the caller is used to establish ownership.
-func (s *Service) Upload(ctx context.Context, ownerID int64, format historyimport.Format, request *http.Request) (storedb.ImportJob, error) {
+func (s *Service) Upload(ctx context.Context, ownerID int64, format historyimport.Format, request *http.Request) (_ storedb.ImportJob, resultErr error) {
+	defer func() {
+		if errors.Is(resultErr, syscall.ENOSPC) {
+			resultErr = ErrUploadCapacity
+		}
+	}()
 	if format != historyimport.Privacy && format != historyimport.Extended {
 		return storedb.ImportJob{}, ErrInvalidFormat
 	}
-	s.mu.Lock()
-	if s.uploading[ownerID] {
-		s.mu.Unlock()
-		return storedb.ImportJob{}, ErrConflict
-	}
-	s.uploading[ownerID] = true
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		delete(s.uploading, ownerID)
-		s.mu.Unlock()
-	}()
 	owner, err := s.db.Read().GetUser(ctx, ownerID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -60,19 +65,28 @@ func (s *Service) Upload(ctx context.Context, ownerID int64, format historyimpor
 	if request.ContentLength > MaxUploadSize {
 		return storedb.ImportJob{}, ErrUploadTooLarge
 	}
+	limit := request.ContentLength
+	if limit <= 0 {
+		limit = MaxUploadSize
+	}
 	request = request.WithContext(ctx)
-	request.Body = http.MaxBytesReader(nil, request.Body, MaxUploadSize)
+	request.Body = http.MaxBytesReader(nil, request.Body, limit)
 	reader, err := request.MultipartReader()
 	if err != nil {
 		return storedb.ImportJob{}, ErrInvalidUpload
 	}
 
-	dir := filepath.Join(s.dir, uploadPrefix+rand.Text())
-	if err := os.Mkdir(dir, 0700); err != nil {
+	dir, err := s.reserveUpload(ctx, ownerID, limit)
+	if err != nil {
 		return storedb.ImportJob{}, err
 	}
 	retain := false
 	defer func() {
+		defer func() {
+			s.uploadMu.Lock()
+			delete(s.uploading, ownerID)
+			s.uploadMu.Unlock()
+		}()
 		if !retain {
 			if err := os.RemoveAll(dir); err != nil {
 				s.logger.Error("could not remove incomplete history upload", "error", err)
@@ -151,6 +165,104 @@ func (s *Service) Upload(ctx context.Context, ownerID int64, format historyimpor
 	retain = true
 	s.notify()
 	return row, nil
+}
+
+func (s *Service) reserveUpload(ctx context.Context, ownerID, size int64) (string, error) {
+	s.uploadMu.Lock()
+	defer s.uploadMu.Unlock()
+	if _, busy := s.uploading[ownerID]; busy {
+		return "", ErrConflict
+	}
+	if len(s.uploading) >= s.limits.concurrent {
+		return "", ErrUploadBusy
+	}
+	directories, used, err := s.sweepUploads(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, pending := range s.uploading {
+		directories++
+		used += pending.bytes
+	}
+	if directories >= s.limits.directories || size > s.limits.bytes-used {
+		return "", ErrUploadCapacity
+	}
+	name := uploadPrefix + rand.Text()
+	dir := filepath.Join(s.dir, name)
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return "", err
+	}
+	s.uploading[ownerID] = uploadReservation{name: name, bytes: size}
+	return dir, nil
+}
+
+func (s *Service) inProgressUpload(name string) bool {
+	for _, pending := range s.uploading {
+		if pending.name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// sweepUploads requires uploadMu. Existing reservations exclude uncommitted
+// uploads from deletion up to and including successful or ambiguous COMMIT.
+// The application lock excludes another process admitting uploads.
+func (s *Service) sweepUploads(ctx context.Context) (directories int, bytes int64, err error) {
+	root, err := os.OpenRoot(s.dir)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer root.Close()
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !managedName(name) || s.inProgressUpload(name) {
+			continue
+		}
+		if !s.reading[name] {
+			removed, err := s.removeIfUnreferenced(ctx, root, name)
+			if err != nil {
+				return 0, 0, err
+			}
+			if removed {
+				continue
+			}
+		}
+		directories++
+		err = fs.WalkDir(root.FS(), name, func(_ string, file fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if file.Type().IsRegular() {
+				info, err := file.Info()
+				if err != nil {
+					return err
+				}
+				bytes += info.Size()
+			}
+			return nil
+		})
+		if err != nil {
+			return 0, 0, err
+		}
+	}
+	return directories, bytes, nil
+}
+
+func (s *Service) removeIfUnreferenced(ctx context.Context, root *os.Root, name string) (bool, error) {
+	live, err := s.db.Read().HasLiveHistoryImportUpload(ctx, sql.NullString{String: name, Valid: true})
+	if err != nil || live {
+		return false, err
+	}
+	err = root.RemoveAll(name)
+	return err == nil, err
 }
 
 type uploadReader struct {

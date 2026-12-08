@@ -11,6 +11,33 @@ import (
 	"strings"
 )
 
+const deleteHistoryImportCatalog = `-- name: DeleteHistoryImportCatalog :exec
+DELETE FROM history_import_catalog WHERE job_id = ?
+`
+
+func (q *Queries) DeleteHistoryImportCatalog(ctx context.Context, jobID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteHistoryImportCatalog, jobID)
+	return err
+}
+
+const deleteHistoryImportPlanParts = `-- name: DeleteHistoryImportPlanParts :exec
+DELETE FROM history_import_plan_parts WHERE job_id = ?
+`
+
+func (q *Queries) DeleteHistoryImportPlanParts(ctx context.Context, jobID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteHistoryImportPlanParts, jobID)
+	return err
+}
+
+const deleteHistoryImportResolutions = `-- name: DeleteHistoryImportResolutions :exec
+DELETE FROM history_import_resolutions WHERE job_id = ?
+`
+
+func (q *Queries) DeleteHistoryImportResolutions(ctx context.Context, jobID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteHistoryImportResolutions, jobID)
+	return err
+}
+
 const findHistoryImportISRCDuplicate = `-- name: FindHistoryImportISRCDuplicate :one
 SELECT id FROM listens
 WHERE user_id = ?1
@@ -195,6 +222,20 @@ func (q *Queries) GetOwnedHistoryImportJob(ctx context.Context, arg GetOwnedHist
 		&i.Revision,
 	)
 	return i, err
+}
+
+const hasLiveHistoryImportUpload = `-- name: HasLiveHistoryImportUpload :one
+SELECT EXISTS (
+    SELECT 1 FROM import_jobs WHERE upload_path = ?1
+    AND status NOT IN ('success', 'failure-removed')
+)
+`
+
+func (q *Queries) HasLiveHistoryImportUpload(ctx context.Context, path sql.NullString) (bool, error) {
+	row := q.db.QueryRowContext(ctx, hasLiveHistoryImportUpload, path)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const listHistoryImportCachedTrackFacts = `-- name: ListHistoryImportCachedTrackFacts :many

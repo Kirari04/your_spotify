@@ -312,7 +312,7 @@ func TestInterruptedClaimAndReauthorization(t *testing.T) {
 	if abandoned == nil {
 		t.Fatal("could not simulate interrupted claim")
 	}
-	s.cancel()
+	s.active[alice.ID].cancel()
 	status(t, s, alice.ID, row.ID, StatusRunning)
 
 	restarted := service(t, s.db, client, filepath.Dir(s.dir))
@@ -386,16 +386,18 @@ func TestRateLimitDeadlineSurvivesManualPauseAndRetry(t *testing.T) {
 	verifyIdle(t, s)
 }
 
-func TestInvalidJSONRemainsAvailableForCleanup(t *testing.T) {
+func TestInvalidJSONRetiresUpload(t *testing.T) {
 	s, _, alice, _ := fixture(t, nil)
 	row := upload(t, s, alice.ID, historyimport.Privacy, "[")
 	runOne(t, s)
-	status(t, s, alice.ID, row.ID, StatusFailed)
+	removed := status(t, s, alice.ID, row.ID, StatusRemoved)
+	if got := JobFailureReason(removed); got != "invalid_upload" {
+		t.Fatalf("failure reason = %q", got)
+	}
 	if _, err := s.Retry(t.Context(), alice.ID, row.ID); !errors.Is(err, ErrConflict) {
 		t.Fatalf("retry of malformed data returned %v", err)
 	}
-	_, err := os.Stat(filepath.Join(s.dir, row.UploadPath.String, uploadName(0)))
-	must(t, err)
-	_, err = s.Cleanup(t.Context(), alice.ID, row.ID)
-	must(t, err)
+	if _, err := os.Stat(filepath.Join(s.dir, row.UploadPath.String)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("invalid upload remains on disk: %v", err)
+	}
 }

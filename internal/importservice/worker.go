@@ -2,20 +2,31 @@ package importservice
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"io/fs"
 	"os"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/Kirari04/your_spotify/internal/historyimport"
 	"github.com/Kirari04/your_spotify/internal/spotify"
 	"github.com/Kirari04/your_spotify/internal/storage"
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 const schedulerInterval = 2 * time.Second
+const maxActiveClaims = 2
+const maxAutoRetries = 5
+
+type activeClaim struct {
+	id     int64
+	cancel context.CancelFunc
+}
 
 type claim struct {
 	row      storedb.ImportJob
@@ -24,9 +35,8 @@ type claim struct {
 	ctx      context.Context
 }
 
-// Run schedules one import at a time for the single application process that
-// owns the data directory. It recovers its previous claims on startup and
-// returns after active import work stops on cancellation.
+// Run allows up to two distinct owners to work concurrently. Both workers
+// share the SQLite writer and the client's request queue with the poller.
 func (s *Service) Run(ctx context.Context) error {
 	if !s.running.CompareAndSwap(false, true) {
 		return ErrConflict
@@ -38,16 +48,21 @@ func (s *Service) Run(ctx context.Context) error {
 
 	ticker := time.NewTicker(schedulerInterval)
 	defer ticker.Stop()
+	var workers sync.WaitGroup
+	defer workers.Wait()
 	for ctx.Err() == nil {
-		current, err := s.claimNext(ctx)
-		switch {
-		case err != nil:
-			if ctx.Err() == nil {
+		s.mu.Lock()
+		free := len(s.active) < maxActiveClaims
+		s.mu.Unlock()
+		if free {
+			current, err := s.claimNext(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.logger.Error("could not claim history import", "error", err)
 			}
-		case current != nil:
-			s.runClaim(ctx, *current)
-			continue
+			if current != nil {
+				workers.Go(func() { s.runClaim(ctx, *current) })
+				continue
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -70,6 +85,7 @@ func (s *Service) recover(ctx context.Context) error {
 		if !managed {
 			continue
 		}
+		meta.Claim = ""
 		err := s.db.Write(ctx, func(tx *storage.Tx) error {
 			if err := verifyClaimRow(ctx, tx, row); err != nil {
 				return err
@@ -81,16 +97,37 @@ func (s *Service) recover(ctx context.Context) error {
 			return err
 		}
 	}
-	for _, status := range []string{StatusDone, StatusRemoved} {
+	for _, status := range []string{StatusDone, StatusRemoved, StatusFailed} {
 		rows, err := s.db.Read().ListImportJobsByStatus(ctx, status)
 		if err != nil {
 			return err
 		}
 		for _, row := range rows {
-			s.cleanupTerminal(row)
+			meta, managed := jobMetadata(row)
+			if !managed || (status == StatusFailed && !meta.Invalid) {
+				continue
+			}
+			err := s.db.Write(ctx, func(tx *storage.Tx) error {
+				if err := verifyClaimRow(ctx, tx, row); err != nil {
+					return err
+				}
+				if status == StatusFailed {
+					meta.FailureReason = "invalid_upload"
+					if _, err := update(ctx, tx, row, StatusRemoved, meta, sql.NullInt64{}); err != nil {
+						return err
+					}
+				}
+				return clearStaging(ctx, tx, row.ID)
+			})
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
 		}
 	}
-	return nil
+	s.uploadMu.Lock()
+	defer s.uploadMu.Unlock()
+	_, _, err = s.sweepUploads(ctx)
+	return err
 }
 
 func (s *Service) claimNext(ctx context.Context) (*claim, error) {
@@ -135,6 +172,9 @@ func (s *Service) claimNext(ctx context.Context) (*claim, error) {
 func (s *Service) claimJob(ctx context.Context, row storedb.ImportJob, meta metadata) (*claim, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if len(s.active) >= maxActiveClaims || s.active[row.UserID].id != 0 {
+		return nil, nil
+	}
 
 	user, err := s.db.Read().GetUser(ctx, row.UserID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -156,7 +196,7 @@ func (s *Service) claimJob(ctx context.Context, row storedb.ImportJob, meta meta
 		return nil, nil
 	}
 
-	meta = metadata{Files: meta.Files}
+	meta = metadata{Files: meta.Files, Claim: rand.Text(), Attempts: meta.Attempts}
 	var claimed storedb.ImportJob
 	err = s.db.Write(ctx, func(tx *storage.Tx) error {
 		if err := verifyClaimRow(ctx, tx, row); err != nil {
@@ -172,10 +212,16 @@ func (s *Service) claimJob(ctx context.Context, row storedb.ImportJob, meta meta
 		return nil, err
 	}
 	work, cancel := context.WithCancel(ctx)
-	s.active, s.cancel = row.ID, cancel
+	s.active[row.UserID] = activeClaim{id: row.ID, cancel: cancel}
+	s.uploadMu.Lock()
+	s.reading[row.UploadPath.String] = true
+	s.uploadMu.Unlock()
 	return &claim{
 		row: claimed, ctx: work, revision: credentials.Revision,
-		job: historyimport.Job{ID: strconv.FormatInt(row.ID, 10), UserID: user.SpotifyID, Format: historyimport.Format(row.Kind)},
+		job: historyimport.Job{
+			ID: strconv.FormatInt(row.ID, 10), UserID: user.SpotifyID,
+			Format: historyimport.Format(row.Kind), Claim: meta.Claim,
+		},
 	}, nil
 }
 
@@ -192,28 +238,37 @@ func verifyClaimRow(ctx context.Context, tx *storage.Tx, row storedb.ImportJob) 
 }
 
 func (s *Service) runClaim(ctx context.Context, current claim) {
+	defer s.releaseClaim(current)
 	runErr := s.runEngine(current)
+	s.uploadMu.Lock()
+	delete(s.reading, current.row.UploadPath.String)
+	s.uploadMu.Unlock()
 	for {
 		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		row, err := s.finish(saveCtx, current, runErr)
-		cancel()
+		_, err := s.finish(saveCtx, current, runErr)
 		if err == nil {
-			if row.Status == StatusDone {
-				s.cleanupTerminal(row)
-			}
+			// A paused worker can have been removed while it was draining.
+			// The fresh upload reference check also covers that case.
+			s.cleanupTerminal(saveCtx, current.row)
+			cancel()
 			return
 		}
+		cancel()
 		s.logger.Error("could not save history import status", "job", current.row.ID, "error", err)
 		select {
 		case <-ctx.Done():
-			s.mu.Lock()
-			s.cancel()
-			s.active, s.cancel = 0, nil
-			s.mu.Unlock()
 			return
 		case <-time.After(schedulerInterval):
 		}
 	}
+}
+
+func (s *Service) releaseClaim(current claim) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.active[current.row.UserID].cancel()
+	delete(s.active, current.row.UserID)
+	s.notify()
 }
 
 func (s *Service) runEngine(current claim) error {
@@ -251,9 +306,12 @@ func (s *Service) finish(ctx context.Context, current claim, runErr error) (stor
 
 	status := StatusDone
 	meta, _ := jobMetadata(current.row)
+	meta.Claim = ""
 	var retry sql.NullInt64
 	switch pause, paused := errors.AsType[*historyimport.Pause](runErr); {
 	case runErr == nil:
+	case current.ctx.Err() != nil:
+		status = StatusQueued
 	case paused:
 		status = StatusWaiting
 		meta.PauseReason = pause.Reason
@@ -268,11 +326,19 @@ func (s *Service) finish(ctx context.Context, current claim, runErr error) (stor
 				Valid: true,
 			}
 		}
-	case current.ctx.Err() != nil:
-		status = StatusQueued
+	case errors.Is(runErr, historyimport.ErrInvalidImport):
+		status = StatusRemoved
+		meta.Invalid = true
+		meta.FailureReason = "invalid_upload"
+	case retryable(runErr):
+		status = StatusWaiting
+		meta.PauseReason = historyimport.TemporaryFailure
+	case errors.Is(runErr, errSpotifyRequest), errors.Is(runErr, historyimport.ErrSearchRejected):
+		status = StatusFailed
+		meta.FailureReason = "spotify_request"
 	default:
 		status = StatusFailed
-		meta.Invalid = errors.Is(runErr, historyimport.ErrInvalidImport)
+		meta.FailureReason = "storage_failure"
 	}
 
 	var updated storedb.ImportJob
@@ -286,26 +352,55 @@ func (s *Service) finish(ctx context.Context, current claim, runErr error) (stor
 		}
 		// The engine may have advanced the revision and checkpoint. A user
 		// action during this claim owns the scheduler status.
-		if row.Status != StatusRunning || row.UserID != current.row.UserID || row.UploadPath != current.row.UploadPath {
+		active, _ := jobMetadata(row)
+		if row.Status != StatusRunning || row.UserID != current.row.UserID || active.Claim != current.job.Claim {
 			return nil
 		}
+		if row.Checkpoint != current.row.Checkpoint {
+			meta.Attempts = 0
+		}
+		if meta.PauseReason == historyimport.TemporaryFailure {
+			if meta.Attempts >= maxAutoRetries {
+				status = StatusFailed
+				meta.PauseReason = ""
+				meta.FailureReason = "temporary_failure"
+			} else {
+				delay := 5 * time.Second << meta.Attempts
+				retry = sql.NullInt64{Int64: time.Now().Add(delay).UnixMilli(), Valid: true}
+				meta.Attempts++
+			}
+		}
 		updated, err = update(ctx, tx, row, status, meta, retry)
-		return err
+		if err != nil || (status != StatusDone && status != StatusRemoved) {
+			return err
+		}
+		return clearStaging(ctx, tx, row.ID)
 	})
 	if err != nil {
 		return storedb.ImportJob{}, err
 	}
-	s.cancel()
-	s.active, s.cancel = 0, nil
-	if updated.Status == StatusFailed {
+	if updated.Status == StatusFailed || updated.Status == StatusRemoved {
 		// Engine errors can contain uploaded text or request URLs.
-		s.logger.Warn("history import failed", "job", updated.ID, "invalid_input", meta.Invalid)
+		s.logger.Warn("history import failed", "job", updated.ID, "reason", meta.FailureReason)
 	}
 	return updated, nil
 }
 
-func (s *Service) cleanupTerminal(row storedb.ImportJob) {
-	if err := s.removeUpload(row); err != nil {
+func retryable(err error) bool {
+	if errors.Is(err, historyimport.ErrTemporary) {
+		return true
+	}
+	if sqliteErr, ok := errors.AsType[*sqlite.Error](err); ok {
+		switch sqliteErr.Code() & 0xff {
+		case sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_IOERR:
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) cleanupTerminal(ctx context.Context, row storedb.ImportJob) {
+	if err := s.removeUnreferencedUpload(ctx, row.UploadPath.String); err != nil {
 		s.logger.Error("could not remove retained history upload", "job", row.ID, "error", err)
 	}
 }

@@ -48,9 +48,8 @@ func (s *Store) Checkpoint(ctx context.Context, job historyimport.Job) (historyi
 	return readCheckpoint(row)
 }
 
-// Commit compares engine progress, while the scheduler owns worker claims.
-// The scheduler must cancel and drain a worker before publishing a pause or
-// reassigning its job. A status-only update does not invalidate a checkpoint.
+// Commit checks the active scheduler claim and engine checkpoint under the
+// same writer transaction as the listen mutations.
 func (s *Store) Commit(ctx context.Context, job historyimport.Job, batch historyimport.Batch) error {
 	if err := validateBatch(job.Format, batch); err != nil {
 		return err

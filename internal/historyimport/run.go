@@ -91,7 +91,7 @@ func (r *run) commit() error {
 }
 
 func (r *run) onLookupError(err error) error {
-	if _, paused := errors.AsType[*Pause](err); paused && r.ctx.Err() == nil {
+	if _, paused := errors.AsType[*Pause](err); (paused || errors.Is(err, ErrTemporary)) && r.ctx.Err() == nil {
 		// Commit only the prefix preceding the interrupted row. A retry rereads
 		// the checkpoint even when the previous commit's outcome is unknown.
 		if commitErr := r.commit(); commitErr != nil {
@@ -191,7 +191,7 @@ func (r *run) privacy(uploads fs.FS, paths []string) error {
 func (r *run) addPrivacyCandidate(row privacyRow, played int64) error {
 	key := privacyLookup(*row.TrackName, *row.ArtistName, false)
 	result, err := r.resolve(key)
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrSearchRejected) {
 		return err
 	}
 	if result.Track == nil {
@@ -199,10 +199,10 @@ func (r *run) addPrivacyCandidate(row privacyRow, played int64) error {
 		if fallback != key {
 			key = fallback
 			result, err = r.resolve(key)
-			if err != nil {
-				return err
-			}
 		}
+	}
+	if err != nil {
+		return err
 	}
 	return r.addCandidate(key, result, played)
 }

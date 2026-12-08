@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -38,6 +37,8 @@ var (
 	ErrInvalidFormat  = errors.New("unknown history import format")
 	ErrInvalidUpload  = errors.New("invalid history import multipart upload")
 	ErrUploadTooLarge = errors.New("history import upload exceeds the size or file limit")
+	ErrUploadBusy     = errors.New("too many history uploads are in progress")
+	ErrUploadCapacity = errors.New("history upload storage is full")
 )
 
 // Store provides the durable engine state and catalog staging.
@@ -65,10 +66,13 @@ type Service struct {
 	wake    chan struct{}
 	running atomic.Bool
 
-	mu        sync.Mutex
-	active    int64
-	cancel    context.CancelFunc
-	uploading map[int64]bool
+	mu     sync.Mutex
+	active map[int64]activeClaim // keyed by owner
+
+	uploadMu  sync.Mutex
+	uploading map[int64]uploadReservation
+	reading   map[string]bool
+	limits    uploadLimits
 }
 
 func New(db *storage.Store, store Store, load LoadStagedCatalog, client *spotify.Client, dataDir string, logger *slog.Logger) (*Service, error) {
@@ -85,7 +89,10 @@ func New(db *storage.Store, store Store, load LoadStagedCatalog, client *spotify
 	spotifyStore := spotifydb.New(db)
 	return &Service{
 		db: db, store: store, usage: spotifyStore, dir: directory, logger: logger, wake: make(chan struct{}, 1),
-		uploading: make(map[int64]bool),
+		uploading: make(map[int64]uploadReservation),
+		reading:   make(map[string]bool),
+		active:    make(map[int64]activeClaim),
+		limits:    uploadLimits{concurrent: 2, directories: 16, bytes: 4 << 30},
 		engine: historyimport.Engine{
 			Sink: store, Planner: store, Cache: store,
 			Resolver: resolver{client: client, store: store, load: load, catalog: spotifyStore},
@@ -129,12 +136,25 @@ type metadata struct {
 	ReauthRevision int64                     `json:"reauth_revision,omitempty"`
 	BudgetLimit    int                       `json:"budget_limit,omitempty"`
 	Invalid        bool                      `json:"invalid,omitempty"`
+	Claim          string                    `json:"claim,omitempty"`
+	FailureReason  string                    `json:"failure_reason,omitempty"`
+	Attempts       int                       `json:"attempts,omitempty"`
 }
 
 // JobPauseReason is empty for jobs without a Spotify wait.
 func JobPauseReason(row storedb.ImportJob) historyimport.PauseReason {
 	meta, _ := jobMetadata(row)
 	return meta.PauseReason
+}
+
+// JobFailureReason returns a category that contains no upload or Spotify data.
+func JobFailureReason(row storedb.ImportJob) string {
+	meta, _ := jobMetadata(row)
+	switch meta.FailureReason {
+	case "invalid_upload", "spotify_request", "temporary_failure", "storage_failure":
+		return meta.FailureReason
+	}
+	return ""
 }
 
 func jobMetadata(row storedb.ImportJob) (metadata, bool) {
@@ -147,10 +167,7 @@ func jobMetadata(row storedb.ImportJob) (metadata, bool) {
 }
 
 func managedName(name string) bool {
-	suffix, ok := strings.CutPrefix(name, uploadPrefix)
-	return ok && len(suffix) >= 26 && strings.IndexFunc(suffix, func(r rune) bool {
-		return !(r >= 'A' && r <= 'Z' || r >= '2' && r <= '7')
-	}) < 0
+	return historyimport.ManagedUploadName(name)
 }
 
 func (s *Service) Pause(ctx context.Context, ownerID, id int64) (storedb.ImportJob, error) {
@@ -164,7 +181,7 @@ func (s *Service) Retry(ctx context.Context, ownerID, id int64) (storedb.ImportJ
 func (s *Service) Cleanup(ctx context.Context, ownerID, id int64) (storedb.ImportJob, error) {
 	row, err := s.change(ctx, ownerID, id, StatusRemoved)
 	if err == nil {
-		err = s.removeUpload(row)
+		s.cleanupTerminal(ctx, row)
 	}
 	return row, err
 }
@@ -202,6 +219,9 @@ func (s *Service) change(ctx context.Context, ownerID, id int64, status string) 
 			if meta.PauseReason != "" {
 				status = StatusWaiting
 			}
+			if row.Status == StatusFailed {
+				meta.Attempts, meta.FailureReason = 0, ""
+			}
 		case StatusRemoved:
 			if row.Status != StatusPaused && row.Status != StatusFailed && row.Status != StatusWaiting && row.Status != StatusRemoved {
 				return ErrConflict
@@ -209,15 +229,17 @@ func (s *Service) change(ctx context.Context, ownerID, id int64, status string) 
 			meta.PauseReason = ""
 			row.RetryAtMS = sql.NullInt64{}
 		}
+		meta.Claim = ""
 		updated, err = update(ctx, tx, row, status, meta, row.RetryAtMS)
-		if err == nil && status == StatusPaused && s.active == id {
-			// Cancel before the transaction releases the writer, so an import
-			// batch waiting for that connection observes cancellation.
-			s.cancel()
+		if err == nil && status == StatusRemoved {
+			err = clearStaging(ctx, tx, row.ID)
 		}
 		return err
 	})
 	if err == nil {
+		if active := s.active[ownerID]; status == StatusPaused && active.id == id {
+			active.cancel()
+		}
 		s.notify()
 	}
 	return updated, err
@@ -259,8 +281,20 @@ func (s *Service) notify() {
 	}
 }
 
-func (s *Service) removeUpload(row storedb.ImportJob) error {
-	if _, ok := jobMetadata(row); !ok {
+func clearStaging(ctx context.Context, tx *storage.Tx, id int64) error {
+	if err := tx.DeleteHistoryImportPlanParts(ctx, id); err != nil {
+		return err
+	}
+	if err := tx.DeleteHistoryImportResolutions(ctx, id); err != nil {
+		return err
+	}
+	return tx.DeleteHistoryImportCatalog(ctx, id)
+}
+
+func (s *Service) removeUnreferencedUpload(ctx context.Context, name string) error {
+	s.uploadMu.Lock()
+	defer s.uploadMu.Unlock()
+	if !managedName(name) || s.inProgressUpload(name) || s.reading[name] {
 		return nil
 	}
 	root, err := os.OpenRoot(s.dir)
@@ -271,5 +305,6 @@ func (s *Service) removeUpload(row storedb.ImportJob) error {
 		return err
 	}
 	defer root.Close()
-	return root.RemoveAll(row.UploadPath.String)
+	_, err = s.removeIfUnreferenced(ctx, root, name)
+	return err
 }

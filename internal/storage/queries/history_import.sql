@@ -103,3 +103,18 @@ WHERE job_id = sqlc.arg(job_id) AND title = '' AND artist = ''
 SELECT track_id, CAST(COALESCE(json_extract(payload, '$.ISRC'), '') AS TEXT) AS isrc
 FROM history_import_catalog
 WHERE job_id = sqlc.arg(job_id) AND track_id IN (sqlc.slice('track_ids'));
+
+-- name: HasLiveHistoryImportUpload :one
+SELECT EXISTS (
+    SELECT 1 FROM import_jobs WHERE upload_path = sqlc.arg(path)
+    AND status NOT IN ('success', 'failure-removed')
+);
+
+-- name: DeleteHistoryImportPlanParts :exec
+DELETE FROM history_import_plan_parts WHERE job_id = ?;
+
+-- name: DeleteHistoryImportResolutions :exec
+DELETE FROM history_import_resolutions WHERE job_id = ?;
+
+-- name: DeleteHistoryImportCatalog :exec
+DELETE FROM history_import_catalog WHERE job_id = ?;

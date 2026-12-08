@@ -3,16 +3,18 @@ package importservice
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math"
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode"
 
 	"github.com/Kirari04/your_spotify/internal/historyimport"
 	"github.com/Kirari04/your_spotify/internal/spotify"
 	"github.com/Kirari04/your_spotify/internal/spotifydb"
 )
+
+var errSpotifyRequest = errors.New("Spotify rejected the history import request or returned invalid data")
 
 type resolver struct {
 	client  *spotify.Client
@@ -55,11 +57,15 @@ func (r resolver) Resolve(ctx context.Context, job historyimport.Job, key histor
 			return nil, err
 		}
 		if response.ID != key.ID && response.LinkedFrom.ID != key.ID {
-			return nil, errors.New("Spotify track response returned the wrong ID")
+			return nil, errSpotifyRequest
 		}
 	} else {
+		title, artist := searchTerm(key.Title), searchTerm(key.Artist)
+		if title == "" || artist == "" {
+			return nil, nil
+		}
 		query := url.Values{
-			"q": {"track:" + key.Title + " artist:" + key.Artist}, "type": {"track"}, "limit": {"10"},
+			"q": {"track:" + title + " artist:" + artist}, "type": {"track"}, "limit": {"10"},
 		}
 		var search struct {
 			Tracks struct {
@@ -71,7 +77,7 @@ func (r resolver) Resolve(ctx context.Context, job historyimport.Job, key histor
 			return nil, err
 		}
 		if search.Tracks.Items == nil {
-			return nil, errors.New("Spotify track search response omits items")
+			return nil, errSpotifyRequest
 		}
 		if len(search.Tracks.Items) == 0 {
 			return nil, nil
@@ -85,7 +91,7 @@ func (r resolver) Resolve(ctx context.Context, job historyimport.Job, key histor
 	if !validID(track.ID) || !validID(track.Album.ID) ||
 		len(track.Artists) == 0 || !validID(track.Artists[0].ID) ||
 		track.DurationMS < 0 || int64(track.DurationMS) > math.MaxUint32 {
-		return nil, errors.New("Spotify track response contains invalid playback metadata")
+		return nil, errSpotifyRequest
 	}
 	track.ISRC = spotify.NormalizeISRC(response.ExternalIDs.ISRC)
 	track.ISRCChecked = true
@@ -154,7 +160,7 @@ func (r resolver) Prepare(ctx context.Context, job historyimport.Job, resolved h
 		if !found {
 			artist.ArtistCredit = spotify.ArtistCredit{ID: id, Name: names[id]}
 		} else if artist.ID != id || artist.Name == "" {
-			return errors.New("Spotify artist response returned invalid metadata")
+			return errSpotifyRequest
 		}
 		artists = append(artists, artist)
 		if err := r.store.StageCatalog(ctx, job, track, artists); err != nil {
@@ -167,9 +173,15 @@ func (r resolver) Prepare(ctx context.Context, job historyimport.Job, resolved h
 func (r resolver) get(ctx context.Context, job historyimport.Job, path string, dst any, allowBadID bool) (bool, error) {
 	err := r.client.Do(ctx, job.UserID, http.MethodGet, path, nil, dst, spotify.RequestOptions{Source: spotify.SourceImport})
 	var response *spotify.HTTPError
-	if errors.As(err, &response) &&
-		(response.StatusCode == http.StatusNotFound || (allowBadID && response.StatusCode == http.StatusBadRequest)) {
-		return false, nil
+	if errors.As(err, &response) {
+		switch {
+		case allowBadID && (response.StatusCode == http.StatusNotFound || response.StatusCode == http.StatusBadRequest):
+			return false, nil
+		case !allowBadID && response.StatusCode == http.StatusBadRequest:
+			// A rejected query can use the engine's alternate Privacy
+			// terms. An HTTP error alone is never a cached search miss.
+			return false, historyimport.ErrSearchRejected
+		}
 	}
 	return err == nil, spotifyError(err)
 }
@@ -189,8 +201,21 @@ func spotifyError(err error) error {
 	if budget, ok := errors.AsType[*spotify.BudgetExceededError](err); ok {
 		return &historyimport.Pause{Reason: historyimport.BudgetExceeded, Until: budget.Until, Cause: budget}
 	}
-	// The underlying error may contain a request URL with private search terms.
-	return fmt.Errorf("Spotify import request failed: %w", err)
+	if errors.As(err, &response) && response.StatusCode < 500 && response.StatusCode != http.StatusRequestTimeout {
+		return errSpotifyRequest
+	}
+	// Drop underlying transport and decode errors, which may contain URLs or
+	// response data. The scheduler only needs their retry category.
+	return historyimport.ErrTemporary
+}
+
+func searchTerm(value string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, value))
 }
 
 func validID(id string) bool {

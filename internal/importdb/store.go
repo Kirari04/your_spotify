@@ -78,6 +78,18 @@ func historyJob(ctx context.Context, queries *storedb.Queries, job historyimport
 	if err == nil && row.Kind != string(job.Format) {
 		return storedb.ImportJob{}, sql.ErrNoRows
 	}
+	if err != nil {
+		return storedb.ImportJob{}, err
+	}
+	if job.Claim != "" || historyimport.ManagedUploadName(row.UploadPath.String) {
+		var metadata struct {
+			Claim string `json:"claim,omitempty"`
+		}
+		if row.Status != "progress" || job.Claim == "" ||
+			json.Unmarshal([]byte(row.MetadataJSON), &metadata) != nil || metadata.Claim != job.Claim {
+			return storedb.ImportJob{}, historyimport.ErrClaimLost
+		}
+	}
 	return row, err
 }
 
