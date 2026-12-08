@@ -126,7 +126,7 @@ func Serve(ctx context.Context, config Config) error {
 		metrics = newRuntimeMetrics(db, importRows)
 		serverConfig.Metrics = metrics.handler
 	}
-	configureRPC(&serverConfig, db, location, client, imports)
+	configureRPC(&serverConfig, db, location, client, imports, enrichmentWorker)
 	server, err := httpserver.New(serverConfig)
 	if err != nil {
 		return err

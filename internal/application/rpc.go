@@ -10,12 +10,15 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/Kirari04/your_spotify/internal/accountrpc"
 	"github.com/Kirari04/your_spotify/internal/catalogrpc"
+	"github.com/Kirari04/your_spotify/internal/enrichment"
 	"github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1/yourspotifyv1connect"
 	"github.com/Kirari04/your_spotify/internal/historyimport"
 	"github.com/Kirari04/your_spotify/internal/httpserver"
 	"github.com/Kirari04/your_spotify/internal/importdb"
 	"github.com/Kirari04/your_spotify/internal/importrpc"
 	"github.com/Kirari04/your_spotify/internal/importservice"
+	"github.com/Kirari04/your_spotify/internal/insightsrpc"
+	"github.com/Kirari04/your_spotify/internal/maintenancerpc"
 	"github.com/Kirari04/your_spotify/internal/playbackrpc"
 	"github.com/Kirari04/your_spotify/internal/spotify"
 	"github.com/Kirari04/your_spotify/internal/statisticsrpc"
@@ -35,7 +38,7 @@ func newImports(db *storage.Store, client *spotify.Client, directory string, log
 	return service, store.ProcessedRows, err
 }
 
-func configureRPC(config *httpserver.Config, db *storage.Store, location *time.Location, client *spotify.Client, imports *importservice.Service) {
+func configureRPC(config *httpserver.Config, db *storage.Store, location *time.Location, client *spotify.Client, imports *importservice.Service, enrichmentWorker *enrichment.Service) {
 	var importAPI *importrpc.Service
 	if imports != nil {
 		importAPI = importrpc.New(imports, config.Logger)
@@ -46,6 +49,10 @@ func configureRPC(config *httpserver.Config, db *storage.Store, location *time.L
 		yourspotifyv1connect.RegisterCatalogServiceHandler(rpc, catalogrpc.New(db, requireUser, config.Logger))
 		yourspotifyv1connect.RegisterStatisticsServiceHandler(rpc,
 			statisticsrpc.New(db, requireUser, statisticsrpc.WithInstanceTimezone(location)))
+		yourspotifyv1connect.RegisterInsightsServiceHandler(rpc, insightsrpc.New(db, requireUser, location, config.Logger))
+		if enrichmentWorker != nil {
+			yourspotifyv1connect.RegisterMaintenanceServiceHandler(rpc, maintenancerpc.New(db, enrichmentWorker, requireUser, config.Logger))
+		}
 		if importAPI != nil {
 			importAPI.Register(rpc, requireUser)
 		}
