@@ -4,7 +4,7 @@ Install Go, Node.js, and Bun using the versions in [go.mod](https://github.com/K
 
 [Create a Spotify application](./installation.md#configure-spotify) and export `SPOTIFY_PUBLIC` and `SPOTIFY_SECRET` in the shell. To sign in locally, register `http://127.0.0.1:8080/oauth/spotify/callback` for your Spotify application. See [deployment configuration](./go-rewrite.md) for a different public origin.
 
-```bash
+```bash [Bun]
 bun install --frozen-lockfile
 ./dev.sh
 ```
@@ -13,7 +13,7 @@ Open `http://127.0.0.1:8080`. The script builds the Vue assets and serves them t
 
 To build a binary with the dashboard embedded, run these from the repository root:
 
-```bash
+```bash [Go binary ~vscode-icons:file-type-go~]
 bun run --cwd apps/web build
 mkdir -p internal/webui/dist
 cp -R apps/web/dist/. internal/webui/dist/

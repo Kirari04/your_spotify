@@ -1,23 +1,76 @@
+<script setup>
+import ScreenshotGallery from './.vitepress/theme/components/ScreenshotGallery.vue'
+
+const desktop = [
+  {
+    file: 'overview-dark.png',
+    caption: 'Overview · dark theme',
+    alt: 'Listening totals, trends, top songs and top artists',
+  },
+  {
+    file: 'habits-light.png',
+    caption: 'Habits · light theme',
+    alt: 'Streaks, a listening calendar and a heatmap of plays by weekday and hour',
+  },
+  {
+    file: 'taste-dark.png',
+    caption: 'Taste · dark theme',
+    alt: 'Musical age, genres and the most played release years',
+  },
+  {
+    file: 'discoveries-dark.png',
+    caption: 'Discoveries · dark theme',
+    alt: 'New artists and songs heard this year',
+  },
+  {
+    file: 'story-light.png',
+    caption: 'Your story · light theme',
+    alt: 'Forgotten favorite songs and artists',
+  },
+  {
+    file: 'recap-dark.png',
+    caption: 'Recap · dark theme',
+    alt: 'Yearly listening totals alongside the top songs, artists and albums',
+  },
+  {
+    file: 'song-light.png',
+    caption: 'Song page · light theme',
+    alt: 'Plays per month and when the song got you hooked',
+  },
+  {
+    file: 'artist-dark.png',
+    caption: 'Artist page · dark theme',
+    alt: 'Artist genres, plays per month and the most played songs and albums',
+  },
+  {
+    file: 'charts-light.png',
+    caption: 'Song charts · light theme',
+    alt: 'Song rankings with play counts, listening time and album details',
+  },
+]
+
+const mobile = [
+  {
+    file: 'recap-mobile.png',
+    caption: 'Recap · dark theme',
+    alt: 'Recap on a phone showing the top artist of the year',
+  },
+  {
+    file: 'artist-mobile.png',
+    caption: 'Artist page · light theme',
+    alt: 'Artist page on a phone showing play statistics and plays per month',
+  },
+]
+</script>
+
 # Screenshots
 
-The screenshots show a made-up listening history built from real songs and artists. Click an image to view it at full size.
+The screenshots show a made-up listening history built from real songs and artists. Select an image to open the gallery.
 
-[![Overview in dark mode showing listening totals, trends, top songs and top artists](/screenshots/overview-dark.png)](/screenshots/overview-dark.png)
-
-| Habits · light theme | Taste · dark theme |
-| --- | --- |
-| [![Habits in light mode with streaks, a listening calendar, a weekday and hour heatmap and artists by time of day](/screenshots/habits-light.png)](/screenshots/habits-light.png) | [![Taste in dark mode with musical age, genres and the most played release years](/screenshots/taste-dark.png)](/screenshots/taste-dark.png) |
-| **Discoveries · dark theme** | **Your story · light theme** |
-| [![Discoveries in dark mode with new artists and new songs of this year](/screenshots/discoveries-dark.png)](/screenshots/discoveries-dark.png) | [![Your story in light mode with forgotten favorite songs and artists](/screenshots/story-light.png)](/screenshots/story-light.png) |
-| **Recap · dark theme** | **Song page · light theme** |
-| [![Recap of 2025 in dark mode with numbers compared with 2024 and the top songs, artists and albums](/screenshots/recap-dark.png)](/screenshots/recap-dark.png) | [![A song page in light mode with plays per month and when the song got you hooked](/screenshots/song-light.png)](/screenshots/song-light.png) |
-| **Artist page · dark theme** | **Song charts · light theme** |
-| [![An artist page in dark mode with genres, plays per month and the most played songs and albums](/screenshots/artist-dark.png)](/screenshots/artist-dark.png) | [![Song rankings in light mode with play counts, listening time and album details](/screenshots/charts-light.png)](/screenshots/charts-light.png) |
+<ScreenshotGallery :screenshots="desktop" :width="1440" :height="1100" lead />
 
 ## On phones
 
 The dashboard switches to a single column with navigation along the bottom.
 
-| Recap · dark theme | Artist page · light theme |
-| --- | --- |
-| [![Recap on a phone showing the top artist of the year](/screenshots/recap-mobile.png)](/screenshots/recap-mobile.png) | [![Artist page on a phone showing play statistics and plays per month](/screenshots/artist-mobile.png)](/screenshots/artist-mobile.png) |
+<ScreenshotGallery :screenshots="mobile" :width="390" :height="844" />
