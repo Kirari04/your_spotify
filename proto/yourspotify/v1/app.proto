@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package yourspotify.v1;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1";
+
+service SessionService {
+  rpc GetSession(google.protobuf.Empty) returns (GetSessionResponse);
+  rpc Logout(google.protobuf.Empty) returns (google.protobuf.Empty);
+}
+
+message GetSessionResponse {
+  SessionUser user = 1;
+}
+
+message SessionUser {
+  string id = 1;
+  string display_name = 2;
+  bool admin = 3;
+  string timezone = 4;
+  bool spotify_reauth_required = 5;
+}
+
+service HistoryService {
+  rpc ListHistory(ListHistoryRequest) returns (ListHistoryResponse);
+  rpc RemoveListens(UpdateListensRequest) returns (google.protobuf.Empty);
+  rpc RestoreListens(UpdateListensRequest) returns (google.protobuf.Empty);
+}
+
+message ListHistoryRequest {
+  uint32 page_size = 1;
+  string page_token = 2;
+  google.protobuf.Timestamp start = 3;
+  google.protobuf.Timestamp end = 4;
+  bool removed_only = 5;
+}
+
+message ListHistoryResponse {
+  repeated HistoryListen listens = 1;
+  string next_page_token = 2;
+}
+
+message HistoryListen {
+  string id = 1;
+  string track_id = 2;
+  string track_name = 3;
+  string album_id = 4;
+  string album_name = 5;
+  string cover_url = 6;
+  repeated ArtistCredit artists = 7;
+  google.protobuf.Timestamp played_at = 8;
+  uint32 duration_ms = 9;
+  bool removed = 10;
+}
+
+message ArtistCredit {
+  string id = 1;
+  string name = 2;
+}
+
+message UpdateListensRequest {
+  repeated string listen_ids = 1;
+}
