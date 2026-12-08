@@ -210,6 +210,51 @@ func TestPrivacyRestartAfterAtomicWriteFailure(t *testing.T) {
 	}
 }
 
+func TestImportReusesUnchangedCatalog(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "history.sqlite")
+	db := openStore(t, path)
+	owner := createUser(t, db, "owner")
+	job := createJob(t, db, owner, "owner", string(historyimport.Extended))
+	store := New(db)
+	check(t, spotifydb.New(db).WithIngestion(ctx, func(tx spotify.IngestionTx) error {
+		_, err := tx.UpsertTrack(ctx, spotify.Track{
+			ID: "release", Name: "Release", ISRC: "USABC1234567", DurationMS: 120000,
+			Album:   spotify.Album{ID: "edition", Name: "Edition"},
+			Artists: []spotify.ArtistCredit{{ID: "lead", Name: "Lead"}, {ID: "guest", Name: "Guest"}},
+		})
+		return err
+	}))
+	catalog, err := store.LookupCatalogTrack(ctx, "release")
+	check(t, err)
+	if catalog == nil {
+		t.Fatal("expected reusable release")
+	}
+	audit, err := sql.Open("sqlite", path)
+	check(t, err)
+	defer audit.Close()
+	_, err = audit.ExecContext(ctx, `
+		CREATE TRIGGER unchanged_album BEFORE UPDATE ON albums
+		BEGIN SELECT RAISE(ABORT, 'unchanged album'); END;
+		CREATE TRIGGER unchanged_track BEFORE UPDATE ON tracks
+		BEGIN SELECT RAISE(ABORT, 'unchanged track'); END;
+		CREATE TRIGGER unchanged_credit BEFORE DELETE ON track_artists
+		BEGIN SELECT RAISE(ABORT, 'unchanged track credit'); END;
+	`)
+	check(t, err)
+	check(t, store.Commit(ctx, job, historyimport.Batch{
+		After:      historyimport.Checkpoint{Validated: true, TotalRows: 1, NextRow: 1, Done: true},
+		Candidates: []historyimport.Candidate{{Track: *catalog, PlayedAtMS: 1735689600000}},
+	}))
+	listen, err := db.Read().GetListen(ctx, storedb.GetListenParams{ID: 1, UserID: owner})
+	check(t, err)
+	credits, err := db.Read().ListListenArtists(ctx, []int64{listen.ID})
+	check(t, err)
+	if len(credits) != 2 || credits[0].SpotifyID != "lead" || credits[1].SpotifyID != "guest" {
+		t.Fatalf("recorded credits = %+v", credits)
+	}
+}
+
 func assertNoRows(t *testing.T, err error) {
 	t.Helper()
 	if !errors.Is(err, sql.ErrNoRows) {

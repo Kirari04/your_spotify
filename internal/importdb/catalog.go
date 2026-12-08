@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/Kirari04/your_spotify/internal/historyimport"
 	"github.com/Kirari04/your_spotify/internal/spotify"
@@ -114,20 +115,39 @@ func storePlaybackCatalog(ctx context.Context, tx *storage.Tx, stored storedb.Tr
 	}
 	// The catalog retains an available name and metadata. The listen keeps
 	// this response's release details even if an ISRC merge changes track_id.
-	current, err := tx.UpsertTrack(ctx, storedb.UpsertTrackParams{
+	values := storedb.UpsertTrackParams{
 		SpotifyID: track.ID, Name: name, AlbumID: albumID, DurationMS: track.DurationMS,
 		ISRC: nullableText(isrc), MetadataJSON: metadata,
-	})
-	if err != nil {
-		return storage.ListenInput{}, err
 	}
-	if err := tx.ReplaceTrackArtists(ctx, current.ID, artistIDs); err != nil {
+	current := stored
+	if stored.ID == 0 || stored.Name != values.Name || stored.AlbumID != values.AlbumID ||
+		stored.DurationMS != values.DurationMS || stored.ISRC != values.ISRC || stored.MetadataJSON != values.MetadataJSON {
+		var err error
+		current, err = tx.UpsertTrack(ctx, values)
+		if err != nil {
+			return storage.ListenInput{}, err
+		}
+	}
+	if err := updateTrackArtists(ctx, tx, current.ID, artistIDs); err != nil {
 		return storage.ListenInput{}, err
 	}
 	return storage.ListenInput{
 		OriginalTrackID: current.ID, AlbumID: albumID, PrimaryArtistID: nullableID(artistIDs[0]),
 		ArtistIDs: artistIDs, DurationMS: uint32(track.DurationMS),
 	}, nil
+}
+
+func updateTrackArtists(ctx context.Context, tx *storage.Tx, trackID int64, artistIDs []int64) error {
+	stored, err := tx.ListTrackArtists(ctx, trackID)
+	if err != nil {
+		return err
+	}
+	if slices.EqualFunc(stored, artistIDs, func(artist storedb.Artist, id int64) bool {
+		return artist.ID == id
+	}) {
+		return nil
+	}
+	return tx.ReplaceTrackArtists(ctx, trackID, artistIDs)
 }
 
 func storeAlbum(ctx context.Context, tx *storage.Tx, album spotify.Album, artists map[string]spotify.Artist) (int64, error) {
@@ -157,11 +177,13 @@ func storeAlbum(ctx context.Context, tx *storage.Tx, album spotify.Album, artist
 		}
 		metadata = string(data)
 	}
-	stored, err = tx.UpsertAlbum(ctx, storedb.UpsertAlbumParams{
-		SpotifyID: album.ID, Name: name, CoverURL: cover, MetadataJSON: metadata,
-	})
-	if err != nil {
-		return 0, err
+	if stored.ID == 0 || stored.Name != name || stored.CoverURL != cover || stored.MetadataJSON != metadata {
+		stored, err = tx.UpsertAlbum(ctx, storedb.UpsertAlbumParams{
+			SpotifyID: album.ID, Name: name, CoverURL: cover, MetadataJSON: metadata,
+		})
+		if err != nil {
+			return 0, err
+		}
 	}
 	var ids []int64
 	for _, artist := range album.Artists {
