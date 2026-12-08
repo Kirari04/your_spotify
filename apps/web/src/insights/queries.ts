@@ -16,6 +16,23 @@ import { statisticsRequest, useStatistics } from "../statistics/queries";
 
 export const insightsClient = createClient(InsightsService, transport);
 
+export function insightBucket(
+  step: InsightStep | undefined,
+  fallback: Bucket,
+): Bucket {
+  switch (step) {
+    case InsightStep.YEAR:
+      return "year";
+    case InsightStep.MONTH:
+      return "month";
+    case InsightStep.DAY:
+    case InsightStep.WEEK:
+      return "day";
+    default:
+      return fallback;
+  }
+}
+
 const currentOwner = () =>
   queryClient.getQueryData<SessionUser | null>(sessionKey)?.id;
 let owner = currentOwner();

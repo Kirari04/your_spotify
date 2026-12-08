@@ -130,19 +130,25 @@
 .insight-plot-dense .insight-x-axis {
   position: absolute;
   inset-block-start: var(--plot-height);
-  inset-inline: 0;
-  justify-self: center;
+  inset-inline-start: 50%;
+  translate: -50% 0;
   inline-size: max-content;
   max-inline-size: 19cqi;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.insight-plot-dense .insight-x-axis:dir(rtl) {
+  translate: 50% 0;
+}
 .insight-plot-dense .insight-chart-column:first-child .insight-x-axis {
-  justify-self: start;
+  inset-inline-start: 0;
+  translate: none;
 }
 .insight-plot-dense .insight-chart-column:last-child .insight-x-axis {
-  justify-self: end;
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  translate: none;
 }
 @container (max-width: 360px) {
   .insight-plot-dense .insight-x-axis-extra {

@@ -27,6 +27,7 @@ import InsightSection from "./InsightSection.vue";
 import InsightSelect from "./InsightSelect.vue";
 import { bestDay, count, dayParts, dayTop, localDate, percent } from "./model";
 import {
+  insightBucket,
   insightsClient,
   useInsights,
   usePeriodInsight,
@@ -195,7 +196,13 @@ const stats = computed(() => {
 const hookSteps = computed(() => data.value?.hooks?.steps ?? []);
 const variety = computed(() => data.value?.variety ?? []);
 const stepLabel = (date: string) =>
-  dateLabel(date, context.bucket.value, locale.value);
+  dateLabel(
+    date,
+    insightBucket(data.value?.trendStep, context.bucket.value),
+    locale.value,
+  );
+const hookLabel = (date: string) =>
+  dateLabel(date, date.length === 4 ? "year" : "month", locale.value);
 const timeWindow = (timestamp: Parameters<typeof localDate>[0], time = false) =>
   localDate(timestamp, zone.value, locale.value, time);
 const pace = (value: number) =>
@@ -426,7 +433,7 @@ const pace = (value: number) =>
               >
             </p>
             <InsightChart
-              :labels="hookSteps.map(({ date }) => stepLabel(date))"
+              :labels="hookSteps.map(({ date }) => hookLabel(date))"
               :series="[
                 {
                   label: 'New finds',

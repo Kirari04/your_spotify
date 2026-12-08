@@ -20,6 +20,7 @@ import InsightSelect from "./InsightSelect.vue";
 import { discoveryRows, localDate, percent } from "./model";
 import PhaseRows from "./PhaseRows.vue";
 import {
+  insightBucket,
   insightsClient,
   useInsights,
   usePeriodInsight,
@@ -30,13 +31,16 @@ import "./styles.css";
 
 const route = useRoute();
 const context = useInsights();
-const { locale, zone, query, bucket, user } = context;
+const { locale, zone, query, user } = context;
 const { data, isPending, isError, refetch } = usePeriodInsight(
   context,
   "discoveries",
   (input, signal) => insightsClient.getDiscoveries(input, { signal }),
 );
 const summary = computed(() => data.value?.discoveries);
+const bucket = computed(() =>
+  insightBucket(data.value?.trendStep, context.bucket.value),
+);
 const list = computed(() => route.params.list);
 const songTab = useSelector(
   () => (list.value === "new-songs" ? "tab" : "songs"),

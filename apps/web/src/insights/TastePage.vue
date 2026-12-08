@@ -16,7 +16,12 @@ import StatsSection from "../statistics/StatsSection.vue";
 import StatStrip from "../statistics/StatStrip.vue";
 import InsightChart from "./InsightChart.vue";
 import { count, percent, topLocation } from "./model";
-import { insightsClient, useInsights, usePeriodInsight } from "./queries";
+import {
+  insightBucket,
+  insightsClient,
+  useInsights,
+  usePeriodInsight,
+} from "./queries";
 
 import "./styles.css";
 
@@ -90,7 +95,11 @@ const decadeSeries = computed(() => {
 });
 const labels = computed(() =>
   steps.value.map(({ date }) =>
-    dateLabel(date, context.bucket.value, locale.value),
+    dateLabel(
+      date,
+      insightBucket(data.value?.trendStep, context.bucket.value),
+      locale.value,
+    ),
   ),
 );
 const genreList = computed(() =>

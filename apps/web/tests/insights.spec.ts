@@ -137,10 +137,16 @@ async function installFixtures(
     loggedOut?: boolean;
     failTaste?: boolean;
     expire?: boolean;
+    dense?: boolean;
   } = {},
 ) {
   const calls: Call[] = [];
   let failTaste = options.failTaste;
+  const months = Array.from(
+    { length: 24 },
+    (_, i) =>
+      `${2024 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}-01`,
+  );
   await page.route("**/fixture-insights.svg", (route) =>
     route.fulfill({
       contentType: "image/svg+xml",
@@ -182,7 +188,15 @@ async function installFixtures(
         return route.fulfill({
           json: options.empty
             ? {}
-            : { taste: options.rare ? { cleanListens: "24" } : taste },
+            : options.dense
+              ? {
+                  trendStep: "INSIGHT_STEP_MONTH",
+                  taste: {
+                    ...taste,
+                    steps: months.map((date) => ({ ...taste.steps[0], date })),
+                  },
+                }
+              : { taste: options.rare ? { cleanListens: "24" } : taste },
         });
       case "GetDiscoveries":
         if (options.expire)
@@ -194,7 +208,18 @@ async function installFixtures(
           json: options.empty
             ? {}
             : {
-                discoveries: options.rare ? { listens: "24" } : discoveries,
+                trendStep: options.dense ? "INSIGHT_STEP_MONTH" : undefined,
+                discoveries: options.rare
+                  ? { listens: "24" }
+                  : options.dense
+                    ? {
+                        ...discoveries,
+                        steps: months.map((date) => ({
+                          ...discoveries.steps[0],
+                          date,
+                        })),
+                      }
+                    : discoveries,
                 trackPhases: options.rare ? [] : [phase],
               },
         });
@@ -501,6 +526,37 @@ test("recap year selection, annual comparisons and rankings wrap on mobile", asy
   await expect(
     page.getByRole("heading", { name: "Recap 2025", exact: true }),
   ).toBeVisible();
+});
+
+test("dense trend labels stay inside the plot and use the returned granularity", async ({
+  page,
+}) => {
+  await installFixtures(page, { dense: true });
+  for (const [path, title] of [
+    ["/discoveries", "Exploring over time"],
+    ["/taste", "Release decades over time"],
+  ] as const) {
+    await page.goto(path);
+    const plot = page
+      .getByRole("region", { name: title })
+      .locator(".insight-plot");
+    const dates = plot.locator(".insight-x-axis");
+    for (const width of [1440, 1000, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(dates.last()).toHaveText("Dec 2025");
+      const fits = await plot.evaluate((element) => {
+        const { left, right } = element.getBoundingClientRect();
+        return Array.from(element.querySelectorAll(".insight-x-axis")).every(
+          (label) => {
+            if (!label.getClientRects().length) return true;
+            const box = label.getBoundingClientRect();
+            return box.left >= left - 1 && box.right <= right + 1;
+          },
+        );
+      });
+      expect(fits).toBe(true);
+    }
+  }
 });
 
 test("sparse and empty histories keep clear page-specific states", async ({
