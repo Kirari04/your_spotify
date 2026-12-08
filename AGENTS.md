@@ -10,8 +10,9 @@ Keep this file about current behavior. The Express and React packages below prov
 
 - `go test -race -short ./...` and `go vet ./...` verify Go.
 - `go generate ./internal/storage` regenerates sqlc bindings. The SQL source and Goose migrations are in `internal/storage`.
-- `corepack pnpm dlx @bufbuild/buf@1.76.0 lint` and `corepack pnpm dlx @bufbuild/buf@1.76.0 generate` verify and regenerate RPC contracts from `proto`.
-- `corepack pnpm --dir apps/web lint`, `typecheck`, `test`, `build`, and `test:e2e` verify the Vue app. `PLAYWRIGHT_PORT` allows parallel fixture runs on separate ports.
+- `bun install --frozen-lockfile` installs the workspace from `bun.lock`. Bun is pinned in `package.json` and the tools run on the Node.js version in `.node-version`.
+- `bun x @bufbuild/buf@1.76.0 lint` and `bun x @bufbuild/buf@1.76.0 generate` verify and regenerate RPC contracts from `proto`.
+- `bun run --cwd apps/web lint`, `typecheck`, `test`, `build`, and `test:e2e` verify the Vue app. `PLAYWRIGHT_PORT` allows parallel fixture runs on separate ports.
 - `./dev.sh` builds and serves locally. `./prod.sh` builds and runs the one-container deployment. See [CONTRIBUTING.md](CONTRIBUTING.md) and [the deployment guide](docs/go-rewrite.md).
 
 ## Go application

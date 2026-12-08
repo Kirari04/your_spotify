@@ -42,14 +42,14 @@ When ranking with a nonpositive session limit, the iterator is skipped.
 
 ## Reproducing parity and benchmarks
 
-Run from the repository root with Node 24, Corepack, and Go. The Vitest checker
+Run from the repository root with Node 24, Bun, and Go. The Vitest checker
 compares the shared JSON fixture with the actual legacy TypeScript exports for
 sessions, local dates, period dates, streaks, weekly grouping, artist ranking,
 and musical age. The Go test checks the same expected values.
 
 ```bash
-corepack pnpm --filter @your_spotify/server... install --frozen-lockfile
-LC_ALL=en_US.UTF-8 corepack pnpm --dir apps/server exec vitest run --root ../.. \
+bun install --filter '@your_spotify/server...' --frozen-lockfile
+LC_ALL=en_US.UTF-8 bun run --cwd apps/server vitest run --root ../.. \
   --config apps/server/vitest.config.mts --globals internal/stats/testdata/legacy-parity.test.mjs
 go test ./internal/stats -run '^TestLegacyParity$'
 go test -race ./internal/stats

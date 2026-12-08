@@ -1,10 +1,13 @@
+FROM oven/bun:1.4.3-alpine AS bun
+
 FROM node:24-alpine AS web
 WORKDIR /src
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+COPY package.json bun.lock ./
 COPY apps/web/package.json ./apps/web/
-RUN corepack pnpm install --filter ./apps/web --frozen-lockfile
+RUN bun install --filter @your_spotify/web --frozen-lockfile
 COPY apps/web ./apps/web
-RUN corepack pnpm --dir apps/web build
+RUN bun run --cwd apps/web build
 
 FROM golang:1.26-alpine AS build
 WORKDIR /src

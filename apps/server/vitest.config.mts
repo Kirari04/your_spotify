@@ -20,7 +20,7 @@ export default defineConfig({
     // another one's stubs
     unstubGlobals: true,
     restoreMocks: true,
-    // pnpm coverage: list untested files too, not only those tests import
+    // Include untested files in coverage reports.
     coverage: { include: ["src/**/*.ts"] },
   },
 });

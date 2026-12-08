@@ -7,7 +7,7 @@ export default defineConfig({
   testDir: "./tests",
   use: { baseURL },
   webServer: {
-    command: `corepack pnpm exec vite --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `bun run vite --host 127.0.0.1 --port ${port} --strictPort`,
     url: baseURL,
   },
 });

@@ -17,7 +17,7 @@ The Vue app and ConnectRPC API can use routes designed for the rewrite. The migr
 | Chart candidate | Apache ECharts via `vue-echarts`. Recreate one listening timeline first and check tooltip behavior, keyboard interaction, mobile layout, and bundle size. Import only the chart features the app uses. |
 | Verification | Go tests for backend logic and SQLite behavior, fixture-based comparison against the current app, and Playwright for browser and visual parity checks. |
 
-Node and pnpm are build tools for the Vue assets. Go serves the embedded production build and runs the collector, importers, and enrichment jobs in the same process.
+Node and Bun are build tools for the Vue assets. Go serves the embedded production build and runs the collector, importers, and enrichment jobs in the same process.
 
 ## SQLite design
 

@@ -9,7 +9,7 @@ export default defineConfig({
     // CSS reads as empty in tests; index.css is kept so a test can check
     // the chart colours against it
     css: { include: [/index\.css/] },
-    // pnpm coverage: list untested files too, not only those tests import
+    // Include untested files in coverage reports.
     coverage: { include: ["src/**/*.{ts,tsx}"] },
   },
 });

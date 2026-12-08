@@ -1,15 +1,13 @@
+FROM oven/bun:1.4.3-alpine AS bun
+
 FROM node:24-alpine AS builder
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 
 WORKDIR /app
 
 ENV MONGO_ENDPOINT=mongodb://mongo:27017/your_spotify
 
-COPY package.json package.json
-# The pnpm version comes from packageManager in package.json
-RUN npm install -g --ignore-scripts nodemon pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")
-
-COPY pnpm-lock.yaml pnpm-lock.yaml
-COPY pnpm-workspace.yaml pnpm-workspace.yaml
+COPY package.json bun.lock ./
 
 COPY apps/dev/package.json apps/dev/package.json
 COPY apps/dev/tsconfig.json apps/dev/tsconfig.json
@@ -17,7 +15,7 @@ COPY apps/dev/tsconfig.json apps/dev/tsconfig.json
 COPY apps/server/package.json apps/server/package.json
 COPY apps/server/tsconfig.json apps/server/tsconfig.json
 
-RUN CI=true pnpm install --frozen-lockfile
+RUN bun install --filter @your_spotify/server --frozen-lockfile
 
 COPY apps/server/rsbuild.config.ts apps/server/rsbuild.config.ts
 

@@ -4,6 +4,6 @@ set -e
 source /app/apps/server/scripts/run/deprecated.sh
 
 cd apps/server
-pnpm build
-pnpm migrate
-exec pnpm dev
+bun run build
+bun run migrate
+exec bun run dev

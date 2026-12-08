@@ -15,5 +15,5 @@ db_data*
 your_spotify_db
 *.gz
 
-# Test coverage reports (pnpm coverage)
+# Test coverage reports
 coverage/

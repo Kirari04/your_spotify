@@ -6,7 +6,7 @@ Thanks for helping out. Bugs and ideas go in [issues](https://github.com/Kirari0
 
 ## Setup
 
-Install Go using the version in [go.mod](go.mod), and Node.js using [.node-version](.node-version). Install dependencies with `corepack pnpm install --frozen-lockfile`. See [local installation](LOCAL_INSTALL.md) for running the server and setting up a Spotify application.
+Install Go, Node.js, and Bun using the versions in [go.mod](go.mod), [.node-version](.node-version), and [package.json](package.json). Install workspace dependencies with `bun install --frozen-lockfile`. See [local installation](LOCAL_INSTALL.md) for running the server and setting up a Spotify application.
 
 Run `./dev.sh` to build Vue and serve it alongside the Go API. It uses a local SQLite database. Run `./prod.sh` to build the single-container deployment. For instance settings, pass the environment variables described in the [deployment guide](docs/go-rewrite.md).
 
@@ -17,14 +17,14 @@ From the repository root:
 ```bash
 go vet ./...
 go test -race -short ./...
-corepack pnpm --dir apps/web lint
-corepack pnpm --dir apps/web test
-corepack pnpm --dir apps/web build
-corepack pnpm --dir apps/web exec playwright install chromium
-corepack pnpm --dir apps/web test:e2e
+bun run --cwd apps/web lint
+bun run --cwd apps/web test
+bun run --cwd apps/web build
+bun run --cwd apps/web playwright install --only-shell chromium
+bun run --cwd apps/web test:e2e
 ```
 
-Generate SQLite query bindings with `go generate ./internal/storage`. Generate the Go and TypeScript RPC bindings with `corepack pnpm dlx @bufbuild/buf@1.76.0 generate`. Commit the generated changes with the SQL or Protobuf edits.
+Generate SQLite query bindings with `go generate ./internal/storage`. Generate the Go and TypeScript RPC bindings with `bun x @bufbuild/buf@1.76.0 generate`. Commit the generated changes with the SQL or Protobuf edits.
 
 PRs targeting `main` run Go and generated-code checks, Vue and legacy parity tests, Chromium, and container smoke tests in separate jobs. The container job checks the production Compose configuration and tests fresh, migrated, and restored databases. Failed Chromium runs retain their traces for seven days.
 
