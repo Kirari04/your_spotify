@@ -1,0 +1,120 @@
+syntax = "proto3";
+
+package yourspotify.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1";
+
+service StatisticsService {
+  rpc GetOverview(GetOverviewRequest) returns (GetOverviewResponse);
+  rpc GetTop(GetTopRequest) returns (GetTopResponse);
+  rpc GetItem(GetItemRequest) returns (GetItemResponse);
+  rpc GetCollaborativeTop(GetCollaborativeTopRequest) returns (GetCollaborativeTopResponse);
+}
+
+message ListeningPeriod {
+  // Both bounds are exclusive and optional.
+  google.protobuf.Timestamp start = 1;
+  google.protobuf.Timestamp end = 2;
+}
+
+message ListeningTotal {
+  uint64 listens = 1;
+  uint64 duration_ms = 2;
+}
+
+message ListeningDay {
+  // Local calendar date formatted as YYYY-MM-DD.
+  string date = 1;
+  ListeningTotal total = 2;
+}
+
+message ListeningHour {
+  // ISO weekday from Monday (1) through Sunday (7).
+  uint32 weekday = 1;
+  uint32 hour = 2;
+  ListeningTotal total = 3;
+}
+
+message ListeningSession {
+  google.protobuf.Timestamp start = 1;
+  google.protobuf.Timestamp end = 2;
+  ListeningTotal total = 3;
+}
+
+enum CatalogKind {
+  CATALOG_KIND_UNSPECIFIED = 0;
+  CATALOG_KIND_TRACK = 1;
+  CATALOG_KIND_ALBUM = 2;
+  CATALOG_KIND_ARTIST = 3;
+}
+
+enum RankingMetric {
+  RANKING_METRIC_UNSPECIFIED = 0;
+  RANKING_METRIC_LISTENS = 1;
+  RANKING_METRIC_DURATION = 2;
+}
+
+message RankedItem {
+  string id = 1;
+  string name = 2;
+  string subtitle = 3;
+  string image_url = 4;
+  ListeningTotal total = 5;
+  double score = 6;
+}
+
+message GetOverviewRequest {
+  ListeningPeriod period = 1;
+}
+
+message GetOverviewResponse {
+  ListeningTotal total = 1;
+  uint64 distinct_tracks = 2;
+  uint64 distinct_albums = 3;
+  uint64 distinct_artists = 4;
+  repeated ListeningDay days = 5;
+  repeated ListeningHour heatmap = 6;
+  repeated ListeningSession sessions = 7;
+  uint32 current_streak = 8;
+  uint32 longest_streak = 9;
+  string timezone = 10;
+}
+
+message GetTopRequest {
+  ListeningPeriod period = 1;
+  CatalogKind kind = 2;
+  RankingMetric metric = 3;
+  uint32 limit = 4;
+}
+
+message GetTopResponse {
+  repeated RankedItem items = 1;
+}
+
+message GetItemRequest {
+  ListeningPeriod period = 1;
+  CatalogKind kind = 2;
+  string id = 3;
+}
+
+message GetItemResponse {
+  RankedItem item = 1;
+  google.protobuf.Timestamp first_played_at = 2;
+  google.protobuf.Timestamp last_played_at = 3;
+  repeated ListeningDay days = 4;
+  repeated RankedItem related_tracks = 5;
+}
+
+message GetCollaborativeTopRequest {
+  ListeningPeriod period = 1;
+  CatalogKind kind = 2;
+  repeated string user_ids = 3;
+  bool use_minimum = 4;
+  uint32 limit = 5;
+}
+
+message GetCollaborativeTopResponse {
+  repeated RankedItem items = 1;
+}
