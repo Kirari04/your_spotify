@@ -247,6 +247,7 @@ jobs:
               echo "Single-container image smoke-tested on Linux amd64"
               echo
               echo "- \`$IMAGE:$VERSION\`"
+              echo "- [Deployment, MongoDB migration, and rollback]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/go-rewrite.md)"
             } > "$notes"
             gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes --notes-file "$notes"
           fi
