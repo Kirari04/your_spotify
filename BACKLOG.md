@@ -55,8 +55,8 @@ These are Go-to-database timings on an amd64 VM. Measure full-app latency and to
 
 ### 1. First working slice
 
-- [ ] Build the single-container image. Start the server with Cobra, apply the first embedded Goose migrations, and generate the first sqlc queries and Connect clients.
-- [ ] Mount ConnectRPC and the embedded Vue build behind the same Echo router. Verify direct navigation to `/history`, API and asset 404s, the OAuth callback route, and graceful shutdown.
+- [x] Build the single-container image. Start the server with Cobra, apply the first embedded Goose migrations, and generate the first sqlc queries and Connect clients.
+- [x] Mount ConnectRPC and the embedded Vue build behind the same Echo router. Verify direct navigation to `/history`, API and asset 404s, the OAuth callback route, and graceful shutdown.
 - [ ] Import a rehearsal fixture and render History in Vue with real, paginated results. Match the current desktop and mobile layouts, dark and light themes, and history row interactions.
 - [ ] Sign in with Spotify and record a new play through the Go collector. Verify it appears in the rebuilt History page.
 

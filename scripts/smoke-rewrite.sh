@@ -32,3 +32,5 @@ session=$(curl --fail --silent --show-error \
 [[ $(docker exec "$container" id -u) != 0 ]]
 docker exec "$container" /usr/local/bin/yourspotify backup /data/smoke-backup.sqlite
 docker exec "$container" test -s /data/smoke-backup.sqlite
+docker stop --time 20 "$container" >/dev/null
+[[ $(docker inspect --format '{{.State.ExitCode}}' "$container") == 0 ]]
