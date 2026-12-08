@@ -17,3 +17,7 @@ your_spotify_db
 
 # Test coverage reports
 coverage/
+
+# VitePress output
+/docs/.vitepress/cache/
+/docs/.vitepress/dist/

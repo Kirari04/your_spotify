@@ -1,0 +1,50 @@
+:root {
+  --vp-c-brand-1: #087044;
+  --vp-c-brand-2: #096942;
+  --vp-c-brand-3: #087044;
+  --vp-c-brand-soft: rgb(8 112 68 / 14%);
+}
+
+.dark {
+  --vp-c-brand-1: #58de9c;
+  --vp-c-brand-2: #6ae7a9;
+  --vp-c-brand-3: #137b50;
+  --vp-c-brand-soft: rgb(88 222 156 / 16%);
+  --vp-button-brand-hover-bg: #087044;
+}
+
+.VPHero.has-image .image {
+  order: 3;
+  margin: 24px 0 0;
+  min-height: 0;
+}
+
+.VPHero.has-image .image-container {
+  width: min(100%, 480px);
+  height: auto;
+  transform: none;
+}
+
+.VPHero .VPImage.image-src {
+  position: static;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  transform: none;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+}
+
+@media (min-width: 960px) {
+  .VPHero.has-image .container {
+    align-items: center;
+  }
+
+  .VPHero.has-image .main {
+    width: 52%;
+  }
+
+  .VPHero.has-image .image {
+    margin: 0 0 0 32px;
+  }
+}

@@ -59,4 +59,4 @@ Instance variables are listed in the [deployment guide](docs/go-rewrite.md). Per
 
 ## Docs
 
-The README and other docs describe how things work now. Notes about a change between versions ("X was removed", "after updating, do Y") go in the release notes, not the docs; what people running the app must do or will notice goes under the pull request's "For people running the app" heading, and the release notes are written from it at release time. The README's "This fork adds" list and the guides for switching from the original project stay, because they remain true.
+The README and documentation site describe how things work now. Notes about a change between versions ("X was removed", "after updating, do Y") go in the release notes, not the docs; what people running the app must do or will notice goes under the pull request's "For people running the app" heading, and the release notes are written from it at release time. Keep the [feature list](docs/about.md) and [migration guide](docs/migration.md) current.
