@@ -1,5 +1,7 @@
 import { createRouter, createWebHistory } from "vue-router";
 
+import { insightRoutes } from "./insights/routes";
+
 const importsPath = "/settings/imports";
 
 export const router = createRouter({
@@ -11,6 +13,7 @@ export const router = createRouter({
       name: "overview",
       component: () => import("./statistics/OverviewPage.vue"),
     },
+    ...insightRoutes,
     {
       path: "/top",
       redirect: { name: "stats-top", params: { kind: "songs" } },
