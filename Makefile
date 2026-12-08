@@ -51,8 +51,9 @@ generate: ## Regenerate SQLite and RPC bindings
 build: ## Build the Docker image
 	docker build --tag "$(IMAGE)" .
 
-up: ## Build and start the Docker Compose deployment
-	./prod.sh
+up: build ## Build and start the Docker Compose deployment
+	YOURSPOTIFY_IMAGE="$(IMAGE)" docker compose -f docker-compose-example.yml \
+		$(if $(wildcard docker-compose-personal.yml),-f docker-compose-personal.yml) up --build --attach app
 
 smoke: build ## Test fresh installation, migration, and restore in Docker
 	bash scripts/smoke-rewrite.sh "$(IMAGE)"
