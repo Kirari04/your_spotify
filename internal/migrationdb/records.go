@@ -7,6 +7,7 @@ import (
 	"errors"
 
 	"github.com/Kirari04/your_spotify/internal/mongomigrate"
+	"github.com/Kirari04/your_spotify/internal/spotify"
 	"github.com/Kirari04/your_spotify/internal/storage"
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
 )
@@ -223,7 +224,7 @@ func writeTrack(ctx context.Context, tx *storage.Tx, row *mongomigrate.Track) (p
 	}
 	track, err := tx.UpsertTrack(ctx, storedb.UpsertTrackParams{
 		SpotifyID: row.SpotifyID, Name: row.Name, AlbumID: album, DurationMS: duration,
-		ISRC: stringValue(row.ISRC), MetadataJSON: metadata,
+		ISRC: nonempty(spotify.NormalizeISRC(stringValue(row.ISRC).String)), MetadataJSON: metadata,
 	})
 	if err != nil {
 		return p, err

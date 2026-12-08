@@ -30,7 +30,7 @@ func TestHanutaEnrichmentCutover(t *testing.T) {
 	for i, name := range []string{"pending", "known-miss", "unchecked"} {
 		f.add(t, mongomigrate.Tracks, 40+i, bson.M{"id": name, "name": name, "duration_ms": 180000})
 	}
-	f.add(t, mongomigrate.ISRCLookups, 43, bson.M{"trackId": "pending", "isrc": "us-xyz-00-00001", "fetchedAt": at})
+	f.add(t, mongomigrate.ISRCLookups, 43, bson.M{"trackId": "pending", "isrc": "us-xy z-00-00001", "fetchedAt": at})
 	f.add(t, mongomigrate.ISRCLookups, 44, bson.M{"trackId": "known-miss", "isrc": nil, "fetchedAt": at})
 	f.add(t, mongomigrate.ISRCLookups, 45, bson.M{"trackId": "missing-track", "isrc": "USXYZ0000002", "fetchedAt": at})
 	f.add(t, mongomigrate.ISRCLookups, 46, bson.M{"trackId": "known-miss", "isrc": "USXYZ0000003", "fetchedAt": at.Add(-time.Hour)})
@@ -73,7 +73,7 @@ func TestHanutaEnrichmentCutover(t *testing.T) {
 		t.Fatalf("original merge job = %+v, %v", retained.Job, err)
 	}
 	lookup, err := decodeDetails[mongomigrate.ISRCLookup](lookupMapping(t, db, mongomigrate.ISRCLookups, 43))
-	if err != nil || lookup.ISRC == nil || *lookup.ISRC != "us-xyz-00-00001" {
+	if err != nil || lookup.ISRC == nil || *lookup.ISRC != "us-xy z-00-00001" {
 		t.Fatalf("original lookup = %+v, %v", lookup, err)
 	}
 	q := db.Read()

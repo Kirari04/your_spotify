@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/Kirari04/your_spotify/internal/mongomigrate"
@@ -55,9 +54,7 @@ func writeISRCLookup(ctx context.Context, tx *storage.Tx, row *mongomigrate.ISRC
 }
 
 func isrcLookupCache(row *mongomigrate.ISRCLookup, trackID int64) storedb.PutMongoISRCEnrichmentLookupParams {
-	// Match the catalog migration's normalization so these codes can form
-	// merge groups with codes already on legacy tracks.
-	code := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(stringValue(row.ISRC).String), "-", ""))
+	code := spotify.NormalizeISRC(stringValue(row.ISRC).String)
 	return storedb.PutMongoISRCEnrichmentLookupParams{TrackID: trackID, ISRC: nonempty(code), FetchedAtMS: row.FetchedAt.UnixMilli()}
 }
 
