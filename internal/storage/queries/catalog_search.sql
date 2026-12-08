@@ -9,7 +9,7 @@ WHERE tracks_name_search.name MATCH sqlc.arg(phrase)
   AND EXISTS (
     SELECT 1 FROM listens
     WHERE user_id = sqlc.arg(user_id) AND track_id = tracks.id
-      AND removed = FALSE AND artist_blacklisted = FALSE
+      AND removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE
   )
 ORDER BY CASE
     WHEN lower(tracks.name) = search.needle THEN 0
@@ -29,7 +29,7 @@ WHERE albums_name_search.name MATCH sqlc.arg(phrase)
   AND EXISTS (
     SELECT 1 FROM listens
     WHERE user_id = sqlc.arg(user_id) AND album_id = albums.id
-      AND removed = FALSE AND artist_blacklisted = FALSE
+      AND removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE
   )
 ORDER BY CASE
     WHEN lower(albums.name) = search.needle THEN 0
@@ -50,7 +50,7 @@ WHERE artists_name_search.name MATCH sqlc.arg(phrase)
     SELECT 1 FROM listen_artists
     CROSS JOIN listens ON listens.id = listen_artists.listen_id
     WHERE listen_artists.artist_id = artists.id AND listens.user_id = sqlc.arg(user_id)
-      AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE
+      AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE AND listens.legacy_hidden = FALSE
   )
 ORDER BY CASE
     WHEN lower(artists.name) = search.needle THEN 0

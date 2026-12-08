@@ -46,12 +46,12 @@ func (q *Queries) GetStatsArtistByID(ctx context.Context, id int64) (Artist, err
 const getVisibleStatsDateRange = `-- name: GetVisibleStatsDateRange :one
 WITH first_play AS (
     SELECT listens.played_at_ms FROM listens
-    WHERE listens.user_id = ?1 AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE
+    WHERE listens.user_id = ?1 AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE AND listens.legacy_hidden = FALSE
       AND listens.played_at_ms >= ?2 AND listens.played_at_ms <= ?3
     ORDER BY listens.played_at_ms ASC LIMIT 1
 ), last_play AS (
     SELECT listens.played_at_ms FROM listens
-    WHERE listens.user_id = ?1 AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE
+    WHERE listens.user_id = ?1 AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE AND listens.legacy_hidden = FALSE
       AND listens.played_at_ms >= ?2 AND listens.played_at_ms <= ?3
     ORDER BY listens.played_at_ms DESC LIMIT 1
 )
@@ -80,7 +80,7 @@ func (q *Queries) GetVisibleStatsDateRange(ctx context.Context, arg GetVisibleSt
 const getVisibleStatsTotals = `-- name: GetVisibleStatsTotals :one
 SELECT COUNT(*) AS plays, CAST(COALESCE(SUM(duration_ms), 0) AS INTEGER) AS duration_ms
 FROM listens
-WHERE user_id = ?1 AND removed = FALSE AND artist_blacklisted = FALSE
+WHERE user_id = ?1 AND removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE
   AND played_at_ms >= ?2 AND played_at_ms <= ?3
 `
 
@@ -194,7 +194,7 @@ WITH counts AS (
            END AS item_id,
            COUNT(*) AS plays, CAST(SUM(duration_ms) AS INTEGER) AS duration_ms
     FROM listens
-    WHERE user_id = ?2 AND removed = FALSE AND artist_blacklisted = FALSE
+    WHERE user_id = ?2 AND removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE
       AND played_at_ms >= ?3 AND played_at_ms <= ?4
     GROUP BY item_id
 )
@@ -331,7 +331,7 @@ func (q *Queries) ListStatsDetailRank(ctx context.Context, arg ListStatsDetailRa
 const listStatsSessionListens = `-- name: ListStatsSessionListens :many
 SELECT id, played_at_ms, duration_ms, track_id, original_track_id, album_id, primary_artist_id, artist_blacklisted
 FROM listens
-WHERE user_id = ?1 AND removed = FALSE AND artist_blacklisted = FALSE
+WHERE user_id = ?1 AND removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE
   AND played_at_ms >= ?2 AND played_at_ms <= ?3
 ORDER BY played_at_ms, id
 `
@@ -394,7 +394,7 @@ WITH counts AS (
            COUNT(DISTINCT track_id) AS distinct_songs,
            CASE CAST(?4 AS TEXT) WHEN 'duration' THEN SUM(duration_ms) ELSE COUNT(*) END AS sort_score
     FROM listens
-    WHERE user_id = ?5 AND removed = FALSE AND artist_blacklisted = FALSE
+    WHERE user_id = ?5 AND removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE
       AND played_at_ms >= ?6 AND played_at_ms <= ?7
     GROUP BY item_id
 ), totals AS (

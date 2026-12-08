@@ -142,7 +142,7 @@ func (q *Queries) FindDuplicateListen(ctx context.Context, arg FindDuplicateList
 }
 
 const getListen = `-- name: GetListen :one
-SELECT id, user_id, track_id, original_track_id, album_id, primary_artist_id, played_at_ms, duration_ms, removed, artist_blacklisted FROM listens WHERE id = ? AND user_id = ?
+SELECT id, user_id, track_id, original_track_id, album_id, primary_artist_id, played_at_ms, duration_ms, removed, artist_blacklisted, legacy_hidden FROM listens WHERE id = ? AND user_id = ?
 `
 
 type GetListenParams struct {
@@ -164,6 +164,7 @@ func (q *Queries) GetListen(ctx context.Context, arg GetListenParams) (Listen, e
 		&i.DurationMS,
 		&i.Removed,
 		&i.ArtistBlacklisted,
+		&i.LegacyHidden,
 	)
 	return i, err
 }
@@ -361,7 +362,7 @@ SELECT listens.id, listens.played_at_ms, listens.duration_ms, listens.removed,
 FROM listens
 JOIN tracks ON tracks.id = listens.track_id
 LEFT JOIN albums ON albums.id = listens.album_id
-WHERE listens.user_id = ?1 AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE
+WHERE listens.user_id = ?1 AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE AND listens.legacy_hidden = FALSE
   AND listens.played_at_ms >= ?2 AND played_at_ms <= ?3
   AND (listens.played_at_ms, listens.id) < (?4, ?5)
 ORDER BY listens.played_at_ms DESC, listens.id DESC

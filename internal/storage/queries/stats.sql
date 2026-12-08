@@ -1,12 +1,12 @@
 -- name: GetVisibleStatsDateRange :one
 WITH first_play AS (
     SELECT listens.played_at_ms FROM listens
-    WHERE listens.user_id = sqlc.arg(user_id) AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE
+    WHERE listens.user_id = sqlc.arg(user_id) AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE AND listens.legacy_hidden = FALSE
       AND listens.played_at_ms >= sqlc.arg(first_ms) AND listens.played_at_ms <= sqlc.arg(last_ms)
     ORDER BY listens.played_at_ms ASC LIMIT 1
 ), last_play AS (
     SELECT listens.played_at_ms FROM listens
-    WHERE listens.user_id = sqlc.arg(user_id) AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE
+    WHERE listens.user_id = sqlc.arg(user_id) AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE AND listens.legacy_hidden = FALSE
       AND listens.played_at_ms >= sqlc.arg(first_ms) AND listens.played_at_ms <= sqlc.arg(last_ms)
     ORDER BY listens.played_at_ms DESC LIMIT 1
 )
@@ -16,7 +16,7 @@ FROM first_play, last_play;
 -- name: GetVisibleStatsTotals :one
 SELECT COUNT(*) AS plays, CAST(COALESCE(SUM(duration_ms), 0) AS INTEGER) AS duration_ms
 FROM listens
-WHERE user_id = sqlc.arg(user_id) AND removed = FALSE AND artist_blacklisted = FALSE
+WHERE user_id = sqlc.arg(user_id) AND removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE
   AND played_at_ms >= sqlc.arg(first_ms) AND played_at_ms <= sqlc.arg(last_ms);
 
 -- name: ListStatsTopItems :many
@@ -28,7 +28,7 @@ WITH counts AS (
            COUNT(DISTINCT track_id) AS distinct_songs,
            CASE CAST(sqlc.arg(metric) AS TEXT) WHEN 'duration' THEN SUM(duration_ms) ELSE COUNT(*) END AS sort_score
     FROM listens
-    WHERE user_id = sqlc.arg(user_id) AND removed = FALSE AND artist_blacklisted = FALSE
+    WHERE user_id = sqlc.arg(user_id) AND removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE
       AND played_at_ms >= sqlc.arg(first_ms) AND played_at_ms <= sqlc.arg(last_ms)
     GROUP BY item_id
 ), totals AS (
@@ -57,7 +57,7 @@ WITH counts AS (
            END AS item_id,
            COUNT(*) AS plays, CAST(SUM(duration_ms) AS INTEGER) AS duration_ms
     FROM listens
-    WHERE user_id = sqlc.arg(user_id) AND removed = FALSE AND artist_blacklisted = FALSE
+    WHERE user_id = sqlc.arg(user_id) AND removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE
       AND played_at_ms >= sqlc.arg(first_ms) AND played_at_ms <= sqlc.arg(last_ms)
     GROUP BY item_id
 )
@@ -77,7 +77,7 @@ SELECT * FROM artists WHERE id = ?;
 -- name: ListStatsSessionListens :many
 SELECT id, played_at_ms, duration_ms, track_id, original_track_id, album_id, primary_artist_id, artist_blacklisted
 FROM listens
-WHERE user_id = sqlc.arg(user_id) AND removed = FALSE AND artist_blacklisted = FALSE
+WHERE user_id = sqlc.arg(user_id) AND removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE
   AND played_at_ms >= sqlc.arg(first_ms) AND played_at_ms <= sqlc.arg(last_ms)
 ORDER BY played_at_ms, id;
 

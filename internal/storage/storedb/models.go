@@ -122,6 +122,7 @@ type Listen struct {
 	DurationMS        int64
 	Removed           bool
 	ArtistBlacklisted bool
+	LegacyHidden      bool
 }
 
 type ListenArtist struct {
@@ -135,6 +136,14 @@ type ListenArtist struct {
 type MigrationCheckpoint struct {
 	Name     string
 	Position string
+}
+
+type MongoSourceRecord struct {
+	Collection    string
+	SourceID      string
+	DestinationID sql.NullInt64
+	DetailsJSON   string
+	IssuesJSON    string
 }
 
 type MusicbrainzArtistGenre struct {

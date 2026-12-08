@@ -76,9 +76,9 @@ END;
 -- +goose StatementEnd
 
 CREATE INDEX listens_visible_by_track ON listens (user_id, track_id)
-    WHERE removed = FALSE AND artist_blacklisted = FALSE;
+    WHERE removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE;
 CREATE INDEX listens_visible_by_album ON listens (user_id, album_id)
-    WHERE removed = FALSE AND artist_blacklisted = FALSE AND album_id IS NOT NULL;
+    WHERE removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE AND album_id IS NOT NULL;
 CREATE INDEX listen_artists_by_artist ON listen_artists (artist_id, listen_id);
 
 -- +goose Down

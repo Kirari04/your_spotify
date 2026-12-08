@@ -50,7 +50,7 @@ SELECT listens.id, listens.played_at_ms, listens.duration_ms, listens.removed,
 FROM listens
 JOIN tracks ON tracks.id = listens.track_id
 LEFT JOIN albums ON albums.id = listens.album_id
-WHERE listens.user_id = sqlc.arg(user_id) AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE
+WHERE listens.user_id = sqlc.arg(user_id) AND listens.removed = FALSE AND listens.artist_blacklisted = FALSE AND listens.legacy_hidden = FALSE
   AND listens.played_at_ms >= sqlc.arg(first_ms) AND played_at_ms <= sqlc.arg(last_ms)
   AND (listens.played_at_ms, listens.id) < (sqlc.arg(before_ms), sqlc.arg(before_id))
 ORDER BY listens.played_at_ms DESC, listens.id DESC

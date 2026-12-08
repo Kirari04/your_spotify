@@ -18,7 +18,7 @@ SELECT l.played_at_ms, t.spotify_id, COALESCE(a.spotify_id, '')
 FROM listens AS l
 JOIN tracks AS t ON t.id = l.track_id
 LEFT JOIN artists AS a ON a.id = l.primary_artist_id
-WHERE l.user_id = ? AND l.removed = FALSE AND l.artist_blacklisted = FALSE
+WHERE l.user_id = ? AND l.removed = FALSE AND l.artist_blacklisted = FALSE AND l.legacy_hidden = FALSE
   AND l.played_at_ms BETWEEN ? AND ?
 ORDER BY l.played_at_ms, l.id`
 	rows, err := q.db.QueryContext(ctx, query, userID, firstMS, lastMS)
@@ -43,7 +43,7 @@ SELECT l.played_at_ms, a.spotify_id
 FROM listens AS l
 JOIN listen_artists AS c ON c.listen_id = l.id
 JOIN artists AS a ON a.id = c.artist_id
-WHERE l.user_id = ? AND l.removed = FALSE AND l.artist_blacklisted = FALSE
+WHERE l.user_id = ? AND l.removed = FALSE AND l.artist_blacklisted = FALSE AND l.legacy_hidden = FALSE
 ORDER BY l.played_at_ms, l.id, c.position`
 	rows, err := q.db.QueryContext(ctx, query, userID)
 	if err != nil {
@@ -68,7 +68,7 @@ SELECT a.spotify_id, a.metadata_json
 FROM artists AS a
 JOIN (
     SELECT DISTINCT primary_artist_id FROM listens
-    WHERE user_id = ? AND removed = FALSE AND artist_blacklisted = FALSE
+    WHERE user_id = ? AND removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE
       AND primary_artist_id IS NOT NULL
 ) AS seen ON seen.primary_artist_id = a.id`
 	rows, err := q.db.QueryContext(ctx, query, userID)
