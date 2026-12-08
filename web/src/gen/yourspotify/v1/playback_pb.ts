@@ -2,15 +2,19 @@
 // @generated from file yourspotify/v1/playback.proto (package yourspotify.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { ArtistCredit } from "./app_pb";
+import { file_yourspotify_v1_app } from "./app_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file yourspotify/v1/playback.proto.
  */
 export const file_yourspotify_v1_playback: GenFile = /*@__PURE__*/
-  fileDesc("Ch15b3Vyc3BvdGlmeS92MS9wbGF5YmFjay5wcm90bxIOeW91cnNwb3RpZnkudjEiJgoRUGxheVRyYWNrc1JlcXVlc3QSEQoJdHJhY2tfaWRzGAEgAygJIhQKElBsYXlUcmFja3NSZXNwb25zZSJZCghQbGF5bGlzdBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC3Nwb3RpZnlfdXJsGAMgASgJEhMKBnB1YmxpYxgEIAEoCEgAiAEBQgkKB19wdWJsaWMiJgoUTGlzdFBsYXlsaXN0c1JlcXVlc3QSDgoGb2Zmc2V0GAEgASgNIm4KFUxpc3RQbGF5bGlzdHNSZXNwb25zZRIrCglwbGF5bGlzdHMYASADKAsyGC55b3Vyc3BvdGlmeS52MS5QbGF5bGlzdBIYCgtuZXh0X29mZnNldBgCIAEoDUgAiAEBQg4KDF9uZXh0X29mZnNldCJFChVDcmVhdGVQbGF5bGlzdFJlcXVlc3QSDAoEbmFtZRgBIAEoCRITCgZwdWJsaWMYAiABKAhIAIgBAUIJCgdfcHVibGljIkQKFkNyZWF0ZVBsYXlsaXN0UmVzcG9uc2USKgoIcGxheWxpc3QYASABKAsyGC55b3Vyc3BvdGlmeS52MS5QbGF5bGlzdCIyChVQbGF5bGlzdENyZWF0ZU91dGNvbWUSGQoRb3V0Y29tZV91bmNlcnRhaW4YASABKAgiRAoaQWRkVHJhY2tzVG9QbGF5bGlzdFJlcXVlc3QSEwoLcGxheWxpc3RfaWQYASABKAkSEQoJdHJhY2tfaWRzGAIgAygJIjIKG0FkZFRyYWNrc1RvUGxheWxpc3RSZXNwb25zZRITCgthZGRlZF9jb3VudBgBIAEoDSJIChZQbGF5bGlzdEFwcGVuZFByb2dyZXNzEhMKC2FkZGVkX2NvdW50GAEgASgNEhkKEW91dGNvbWVfdW5jZXJ0YWluGAIgASgIMpUDCg9QbGF5YmFja1NlcnZpY2USUwoKUGxheVRyYWNrcxIhLnlvdXJzcG90aWZ5LnYxLlBsYXlUcmFja3NSZXF1ZXN0GiIueW91cnNwb3RpZnkudjEuUGxheVRyYWNrc1Jlc3BvbnNlElwKDUxpc3RQbGF5bGlzdHMSJC55b3Vyc3BvdGlmeS52MS5MaXN0UGxheWxpc3RzUmVxdWVzdBolLnlvdXJzcG90aWZ5LnYxLkxpc3RQbGF5bGlzdHNSZXNwb25zZRJfCg5DcmVhdGVQbGF5bGlzdBIlLnlvdXJzcG90aWZ5LnYxLkNyZWF0ZVBsYXlsaXN0UmVxdWVzdBomLnlvdXJzcG90aWZ5LnYxLkNyZWF0ZVBsYXlsaXN0UmVzcG9uc2USbgoTQWRkVHJhY2tzVG9QbGF5bGlzdBIqLnlvdXJzcG90aWZ5LnYxLkFkZFRyYWNrc1RvUGxheWxpc3RSZXF1ZXN0GisueW91cnNwb3RpZnkudjEuQWRkVHJhY2tzVG9QbGF5bGlzdFJlc3BvbnNlQkxaSmdpdGh1Yi5jb20vS2lyYXJpMDQveW91cl9zcG90aWZ5L2ludGVybmFsL2dlbi95b3Vyc3BvdGlmeS92MTt5b3Vyc3BvdGlmeXYxYgZwcm90bzM");
+  fileDesc("Ch15b3Vyc3BvdGlmeS92MS9wbGF5YmFjay5wcm90bxIOeW91cnNwb3RpZnkudjEiJgoRUGxheVRyYWNrc1JlcXVlc3QSEQoJdHJhY2tfaWRzGAEgAygJIhQKElBsYXlUcmFja3NSZXNwb25zZSJZCghQbGF5bGlzdBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC3Nwb3RpZnlfdXJsGAMgASgJEhMKBnB1YmxpYxgEIAEoCEgAiAEBQgkKB19wdWJsaWMiJgoUTGlzdFBsYXlsaXN0c1JlcXVlc3QSDgoGb2Zmc2V0GAEgASgNIm4KFUxpc3RQbGF5bGlzdHNSZXNwb25zZRIrCglwbGF5bGlzdHMYASADKAsyGC55b3Vyc3BvdGlmeS52MS5QbGF5bGlzdBIYCgtuZXh0X29mZnNldBgCIAEoDUgAiAEBQg4KDF9uZXh0X29mZnNldCJFChVDcmVhdGVQbGF5bGlzdFJlcXVlc3QSDAoEbmFtZRgBIAEoCRITCgZwdWJsaWMYAiABKAhIAIgBAUIJCgdfcHVibGljIkQKFkNyZWF0ZVBsYXlsaXN0UmVzcG9uc2USKgoIcGxheWxpc3QYASABKAsyGC55b3Vyc3BvdGlmeS52MS5QbGF5bGlzdCIyChVQbGF5bGlzdENyZWF0ZU91dGNvbWUSGQoRb3V0Y29tZV91bmNlcnRhaW4YASABKAgiRAoaQWRkVHJhY2tzVG9QbGF5bGlzdFJlcXVlc3QSEwoLcGxheWxpc3RfaWQYASABKAkSEQoJdHJhY2tfaWRzGAIgAygJIjIKG0FkZFRyYWNrc1RvUGxheWxpc3RSZXNwb25zZRITCgthZGRlZF9jb3VudBgBIAEoDSJIChZQbGF5bGlzdEFwcGVuZFByb2dyZXNzEhMKC2FkZGVkX2NvdW50GAEgASgNEhkKEW91dGNvbWVfdW5jZXJ0YWluGAIgASgIIj4KEVNwb3RpZnlSZXRyeUFmdGVyEikKBXVudGlsGAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCISChBHZXRQbGF5ZXJSZXF1ZXN0Ij8KEUdldFBsYXllclJlc3BvbnNlEioKBXN0YXRlGAEgASgLMhsueW91cnNwb3RpZnkudjEuUGxheWVyU3RhdGUihwEKDFBsYXllckRldmljZRIMCgRuYW1lGAEgASgJEgwKBHR5cGUYAiABKAkSGwoOdm9sdW1lX3BlcmNlbnQYAyABKA1IAIgBARIXCg9zdXBwb3J0c192b2x1bWUYBCABKAgSEgoKcmVzdHJpY3RlZBgFIAEoCEIRCg9fdm9sdW1lX3BlcmNlbnQi5gEKClBsYXllckl0ZW0SLAoEa2luZBgBIAEoDjIeLnlvdXJzcG90aWZ5LnYxLlBsYXllckl0ZW1LaW5kEgoKAmlkGAIgASgJEgwKBG5hbWUYAyABKAkSLQoHYXJ0aXN0cxgEIAMoCzIcLnlvdXJzcG90aWZ5LnYxLkFydGlzdENyZWRpdBIQCghhbGJ1bV9pZBgFIAEoCRISCgphbGJ1bV9uYW1lGAYgASgJEhEKCWNvdmVyX3VybBgHIAEoCRITCgtkdXJhdGlvbl9tcxgIIAEoDRITCgtzcG90aWZ5X3VybBgJIAEoCSLNAQoPUGxheWVyRGlzYWxsb3dzEg8KB3BhdXNpbmcYASABKAgSEAoIcmVzdW1pbmcYAiABKAgSDwoHc2Vla2luZxgDIAEoCBIVCg1za2lwcGluZ19uZXh0GAQgASgIEhUKDXNraXBwaW5nX3ByZXYYBSABKAgSGAoQdG9nZ2xpbmdfc2h1ZmZsZRgGIAEoCBIfChd0b2dnbGluZ19yZXBlYXRfY29udGV4dBgHIAEoCBIdChV0b2dnbGluZ19yZXBlYXRfdHJhY2sYCCABKAgirQIKC1BsYXllclN0YXRlEiwKBmRldmljZRgBIAEoCzIcLnlvdXJzcG90aWZ5LnYxLlBsYXllckRldmljZRIPCgdwbGF5aW5nGAIgASgIEhMKC3Byb2dyZXNzX21zGAMgASgNEi8KC29ic2VydmVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIoCgRpdGVtGAUgASgLMhoueW91cnNwb3RpZnkudjEuUGxheWVySXRlbRIPCgdzaHVmZmxlGAYgASgIEioKBnJlcGVhdBgHIAEoDjIaLnlvdXJzcG90aWZ5LnYxLlJlcGVhdE1vZGUSMgoJZGlzYWxsb3dzGAggASgLMh8ueW91cnNwb3RpZnkudjEuUGxheWVyRGlzYWxsb3dzIt8BChRDb250cm9sUGxheWVyUmVxdWVzdBIPCgVwYXVzZRgBIAEoCEgAEhAKBnJlc3VtZRgCIAEoCEgAEg4KBG5leHQYAyABKAhIABISCghwcmV2aW91cxgEIAEoCEgAEhoKEHNlZWtfcG9zaXRpb25fbXMYBSABKA1IABIRCgdzaHVmZmxlGAYgASgISAASLAoGcmVwZWF0GAcgASgOMhoueW91cnNwb3RpZnkudjEuUmVwZWF0TW9kZUgAEhgKDnZvbHVtZV9wZXJjZW50GAggASgNSABCCQoHY29tbWFuZCIXChVDb250cm9sUGxheWVyUmVzcG9uc2UiJwoSUXVldWVUcmFja3NSZXF1ZXN0EhEKCXRyYWNrX2lkcxgBIAMoCSIrChNRdWV1ZVRyYWNrc1Jlc3BvbnNlEhQKDHF1ZXVlZF9jb3VudBgBIAEoDSJACg1RdWV1ZVByb2dyZXNzEhQKDHF1ZXVlZF9jb3VudBgBIAEoDRIZChFvdXRjb21lX3VuY2VydGFpbhgCIAEoCCpuCgpSZXBlYXRNb2RlEhsKF1JFUEVBVF9NT0RFX1VOU1BFQ0lGSUVEEAASEwoPUkVQRUFUX01PREVfT0ZGEAESFwoTUkVQRUFUX01PREVfQ09OVEVYVBACEhUKEVJFUEVBVF9NT0RFX1RSQUNLEAMqhQEKDlBsYXllckl0ZW1LaW5kEiAKHFBMQVlFUl9JVEVNX0tJTkRfVU5TUEVDSUZJRUQQABIaChZQTEFZRVJfSVRFTV9LSU5EX1RSQUNLEAESHAoYUExBWUVSX0lURU1fS0lORF9FUElTT0RFEAISFwoTUExBWUVSX0lURU1fS0lORF9BRBADMp0FCg9QbGF5YmFja1NlcnZpY2USUwoKUGxheVRyYWNrcxIhLnlvdXJzcG90aWZ5LnYxLlBsYXlUcmFja3NSZXF1ZXN0GiIueW91cnNwb3RpZnkudjEuUGxheVRyYWNrc1Jlc3BvbnNlElwKDUxpc3RQbGF5bGlzdHMSJC55b3Vyc3BvdGlmeS52MS5MaXN0UGxheWxpc3RzUmVxdWVzdBolLnlvdXJzcG90aWZ5LnYxLkxpc3RQbGF5bGlzdHNSZXNwb25zZRJfCg5DcmVhdGVQbGF5bGlzdBIlLnlvdXJzcG90aWZ5LnYxLkNyZWF0ZVBsYXlsaXN0UmVxdWVzdBomLnlvdXJzcG90aWZ5LnYxLkNyZWF0ZVBsYXlsaXN0UmVzcG9uc2USbgoTQWRkVHJhY2tzVG9QbGF5bGlzdBIqLnlvdXJzcG90aWZ5LnYxLkFkZFRyYWNrc1RvUGxheWxpc3RSZXF1ZXN0GisueW91cnNwb3RpZnkudjEuQWRkVHJhY2tzVG9QbGF5bGlzdFJlc3BvbnNlElAKCUdldFBsYXllchIgLnlvdXJzcG90aWZ5LnYxLkdldFBsYXllclJlcXVlc3QaIS55b3Vyc3BvdGlmeS52MS5HZXRQbGF5ZXJSZXNwb25zZRJcCg1Db250cm9sUGxheWVyEiQueW91cnNwb3RpZnkudjEuQ29udHJvbFBsYXllclJlcXVlc3QaJS55b3Vyc3BvdGlmeS52MS5Db250cm9sUGxheWVyUmVzcG9uc2USVgoLUXVldWVUcmFja3MSIi55b3Vyc3BvdGlmeS52MS5RdWV1ZVRyYWNrc1JlcXVlc3QaIy55b3Vyc3BvdGlmeS52MS5RdWV1ZVRyYWNrc1Jlc3BvbnNlQkxaSmdpdGh1Yi5jb20vS2lyYXJpMDQveW91cl9zcG90aWZ5L2ludGVybmFsL2dlbi95b3Vyc3BvdGlmeS92MTt5b3Vyc3BvdGlmeXYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_yourspotify_v1_app]);
 
 /**
  * @generated from message yourspotify.v1.PlayTracksRequest
@@ -247,6 +251,473 @@ export const PlaylistAppendProgressSchema: GenMessage<PlaylistAppendProgress> = 
   messageDesc(file_yourspotify_v1_playback, 10);
 
 /**
+ * Error detail with the time Spotify accepts requests again.
+ *
+ * @generated from message yourspotify.v1.SpotifyRetryAfter
+ */
+export type SpotifyRetryAfter = Message<"yourspotify.v1.SpotifyRetryAfter"> & {
+  /**
+   * @generated from field: google.protobuf.Timestamp until = 1;
+   */
+  until?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message yourspotify.v1.SpotifyRetryAfter.
+ * Use `create(SpotifyRetryAfterSchema)` to create a new message.
+ */
+export const SpotifyRetryAfterSchema: GenMessage<SpotifyRetryAfter> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_playback, 11);
+
+/**
+ * @generated from message yourspotify.v1.GetPlayerRequest
+ */
+export type GetPlayerRequest = Message<"yourspotify.v1.GetPlayerRequest"> & {
+};
+
+/**
+ * Describes the message yourspotify.v1.GetPlayerRequest.
+ * Use `create(GetPlayerRequestSchema)` to create a new message.
+ */
+export const GetPlayerRequestSchema: GenMessage<GetPlayerRequest> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_playback, 12);
+
+/**
+ * @generated from message yourspotify.v1.GetPlayerResponse
+ */
+export type GetPlayerResponse = Message<"yourspotify.v1.GetPlayerResponse"> & {
+  /**
+   * Unset when no Spotify Connect device is active.
+   *
+   * @generated from field: yourspotify.v1.PlayerState state = 1;
+   */
+  state?: PlayerState | undefined;
+};
+
+/**
+ * Describes the message yourspotify.v1.GetPlayerResponse.
+ * Use `create(GetPlayerResponseSchema)` to create a new message.
+ */
+export const GetPlayerResponseSchema: GenMessage<GetPlayerResponse> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_playback, 13);
+
+/**
+ * @generated from message yourspotify.v1.PlayerDevice
+ */
+export type PlayerDevice = Message<"yourspotify.v1.PlayerDevice"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * Spotify device type, such as Computer or Smartphone.
+   *
+   * @generated from field: string type = 2;
+   */
+  type: string;
+
+  /**
+   * @generated from field: optional uint32 volume_percent = 3;
+   */
+  volumePercent?: number | undefined;
+
+  /**
+   * @generated from field: bool supports_volume = 4;
+   */
+  supportsVolume: boolean;
+
+  /**
+   * Spotify accepts no Web API commands for a restricted device.
+   *
+   * @generated from field: bool restricted = 5;
+   */
+  restricted: boolean;
+};
+
+/**
+ * Describes the message yourspotify.v1.PlayerDevice.
+ * Use `create(PlayerDeviceSchema)` to create a new message.
+ */
+export const PlayerDeviceSchema: GenMessage<PlayerDevice> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_playback, 14);
+
+/**
+ * @generated from message yourspotify.v1.PlayerItem
+ */
+export type PlayerItem = Message<"yourspotify.v1.PlayerItem"> & {
+  /**
+   * @generated from field: yourspotify.v1.PlayerItemKind kind = 1;
+   */
+  kind: PlayerItemKind;
+
+  /**
+   * Spotify ID. Empty for local files and ads.
+   *
+   * @generated from field: string id = 2;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 3;
+   */
+  name: string;
+
+  /**
+   * Track artists. Episodes list their show here without an ID.
+   *
+   * @generated from field: repeated yourspotify.v1.ArtistCredit artists = 4;
+   */
+  artists: ArtistCredit[];
+
+  /**
+   * @generated from field: string album_id = 5;
+   */
+  albumId: string;
+
+  /**
+   * Album name for tracks and show name for episodes.
+   *
+   * @generated from field: string album_name = 6;
+   */
+  albumName: string;
+
+  /**
+   * @generated from field: string cover_url = 7;
+   */
+  coverUrl: string;
+
+  /**
+   * @generated from field: uint32 duration_ms = 8;
+   */
+  durationMs: number;
+
+  /**
+   * @generated from field: string spotify_url = 9;
+   */
+  spotifyUrl: string;
+};
+
+/**
+ * Describes the message yourspotify.v1.PlayerItem.
+ * Use `create(PlayerItemSchema)` to create a new message.
+ */
+export const PlayerItemSchema: GenMessage<PlayerItem> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_playback, 15);
+
+/**
+ * Commands Spotify currently disallows in the playback context.
+ *
+ * @generated from message yourspotify.v1.PlayerDisallows
+ */
+export type PlayerDisallows = Message<"yourspotify.v1.PlayerDisallows"> & {
+  /**
+   * @generated from field: bool pausing = 1;
+   */
+  pausing: boolean;
+
+  /**
+   * @generated from field: bool resuming = 2;
+   */
+  resuming: boolean;
+
+  /**
+   * @generated from field: bool seeking = 3;
+   */
+  seeking: boolean;
+
+  /**
+   * @generated from field: bool skipping_next = 4;
+   */
+  skippingNext: boolean;
+
+  /**
+   * @generated from field: bool skipping_prev = 5;
+   */
+  skippingPrev: boolean;
+
+  /**
+   * @generated from field: bool toggling_shuffle = 6;
+   */
+  togglingShuffle: boolean;
+
+  /**
+   * @generated from field: bool toggling_repeat_context = 7;
+   */
+  togglingRepeatContext: boolean;
+
+  /**
+   * @generated from field: bool toggling_repeat_track = 8;
+   */
+  togglingRepeatTrack: boolean;
+};
+
+/**
+ * Describes the message yourspotify.v1.PlayerDisallows.
+ * Use `create(PlayerDisallowsSchema)` to create a new message.
+ */
+export const PlayerDisallowsSchema: GenMessage<PlayerDisallows> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_playback, 16);
+
+/**
+ * @generated from message yourspotify.v1.PlayerState
+ */
+export type PlayerState = Message<"yourspotify.v1.PlayerState"> & {
+  /**
+   * @generated from field: yourspotify.v1.PlayerDevice device = 1;
+   */
+  device?: PlayerDevice | undefined;
+
+  /**
+   * @generated from field: bool playing = 2;
+   */
+  playing: boolean;
+
+  /**
+   * Position when the server read the state.
+   *
+   * @generated from field: uint32 progress_ms = 3;
+   */
+  progressMs: number;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp observed_at = 4;
+   */
+  observedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: yourspotify.v1.PlayerItem item = 5;
+   */
+  item?: PlayerItem | undefined;
+
+  /**
+   * @generated from field: bool shuffle = 6;
+   */
+  shuffle: boolean;
+
+  /**
+   * @generated from field: yourspotify.v1.RepeatMode repeat = 7;
+   */
+  repeat: RepeatMode;
+
+  /**
+   * @generated from field: yourspotify.v1.PlayerDisallows disallows = 8;
+   */
+  disallows?: PlayerDisallows | undefined;
+};
+
+/**
+ * Describes the message yourspotify.v1.PlayerState.
+ * Use `create(PlayerStateSchema)` to create a new message.
+ */
+export const PlayerStateSchema: GenMessage<PlayerState> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_playback, 17);
+
+/**
+ * @generated from message yourspotify.v1.ControlPlayerRequest
+ */
+export type ControlPlayerRequest = Message<"yourspotify.v1.ControlPlayerRequest"> & {
+  /**
+   * @generated from oneof yourspotify.v1.ControlPlayerRequest.command
+   */
+  command: {
+    /**
+     * @generated from field: bool pause = 1;
+     */
+    value: boolean;
+    case: "pause";
+  } | {
+    /**
+     * @generated from field: bool resume = 2;
+     */
+    value: boolean;
+    case: "resume";
+  } | {
+    /**
+     * @generated from field: bool next = 3;
+     */
+    value: boolean;
+    case: "next";
+  } | {
+    /**
+     * @generated from field: bool previous = 4;
+     */
+    value: boolean;
+    case: "previous";
+  } | {
+    /**
+     * @generated from field: uint32 seek_position_ms = 5;
+     */
+    value: number;
+    case: "seekPositionMs";
+  } | {
+    /**
+     * @generated from field: bool shuffle = 6;
+     */
+    value: boolean;
+    case: "shuffle";
+  } | {
+    /**
+     * @generated from field: yourspotify.v1.RepeatMode repeat = 7;
+     */
+    value: RepeatMode;
+    case: "repeat";
+  } | {
+    /**
+     * @generated from field: uint32 volume_percent = 8;
+     */
+    value: number;
+    case: "volumePercent";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message yourspotify.v1.ControlPlayerRequest.
+ * Use `create(ControlPlayerRequestSchema)` to create a new message.
+ */
+export const ControlPlayerRequestSchema: GenMessage<ControlPlayerRequest> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_playback, 18);
+
+/**
+ * @generated from message yourspotify.v1.ControlPlayerResponse
+ */
+export type ControlPlayerResponse = Message<"yourspotify.v1.ControlPlayerResponse"> & {
+};
+
+/**
+ * Describes the message yourspotify.v1.ControlPlayerResponse.
+ * Use `create(ControlPlayerResponseSchema)` to create a new message.
+ */
+export const ControlPlayerResponseSchema: GenMessage<ControlPlayerResponse> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_playback, 19);
+
+/**
+ * @generated from message yourspotify.v1.QueueTracksRequest
+ */
+export type QueueTracksRequest = Message<"yourspotify.v1.QueueTracksRequest"> & {
+  /**
+   * Spotify track IDs to queue in the supplied order, up to 20.
+   *
+   * @generated from field: repeated string track_ids = 1;
+   */
+  trackIds: string[];
+};
+
+/**
+ * Describes the message yourspotify.v1.QueueTracksRequest.
+ * Use `create(QueueTracksRequestSchema)` to create a new message.
+ */
+export const QueueTracksRequestSchema: GenMessage<QueueTracksRequest> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_playback, 20);
+
+/**
+ * @generated from message yourspotify.v1.QueueTracksResponse
+ */
+export type QueueTracksResponse = Message<"yourspotify.v1.QueueTracksResponse"> & {
+  /**
+   * @generated from field: uint32 queued_count = 1;
+   */
+  queuedCount: number;
+};
+
+/**
+ * Describes the message yourspotify.v1.QueueTracksResponse.
+ * Use `create(QueueTracksResponseSchema)` to create a new message.
+ */
+export const QueueTracksResponseSchema: GenMessage<QueueTracksResponse> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_playback, 21);
+
+/**
+ * Error detail for an interrupted queue request.
+ *
+ * @generated from message yourspotify.v1.QueueProgress
+ */
+export type QueueProgress = Message<"yourspotify.v1.QueueProgress"> & {
+  /**
+   * Length of the input prefix Spotify confirmed.
+   *
+   * @generated from field: uint32 queued_count = 1;
+   */
+  queuedCount: number;
+
+  /**
+   * Spotify may have queued the following track.
+   *
+   * @generated from field: bool outcome_uncertain = 2;
+   */
+  outcomeUncertain: boolean;
+};
+
+/**
+ * Describes the message yourspotify.v1.QueueProgress.
+ * Use `create(QueueProgressSchema)` to create a new message.
+ */
+export const QueueProgressSchema: GenMessage<QueueProgress> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_playback, 22);
+
+/**
+ * @generated from enum yourspotify.v1.RepeatMode
+ */
+export enum RepeatMode {
+  /**
+   * @generated from enum value: REPEAT_MODE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: REPEAT_MODE_OFF = 1;
+   */
+  OFF = 1,
+
+  /**
+   * @generated from enum value: REPEAT_MODE_CONTEXT = 2;
+   */
+  CONTEXT = 2,
+
+  /**
+   * @generated from enum value: REPEAT_MODE_TRACK = 3;
+   */
+  TRACK = 3,
+}
+
+/**
+ * Describes the enum yourspotify.v1.RepeatMode.
+ */
+export const RepeatModeSchema: GenEnum<RepeatMode> = /*@__PURE__*/
+  enumDesc(file_yourspotify_v1_playback, 0);
+
+/**
+ * @generated from enum yourspotify.v1.PlayerItemKind
+ */
+export enum PlayerItemKind {
+  /**
+   * @generated from enum value: PLAYER_ITEM_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: PLAYER_ITEM_KIND_TRACK = 1;
+   */
+  TRACK = 1,
+
+  /**
+   * @generated from enum value: PLAYER_ITEM_KIND_EPISODE = 2;
+   */
+  EPISODE = 2,
+
+  /**
+   * @generated from enum value: PLAYER_ITEM_KIND_AD = 3;
+   */
+  AD = 3,
+}
+
+/**
+ * Describes the enum yourspotify.v1.PlayerItemKind.
+ */
+export const PlayerItemKindSchema: GenEnum<PlayerItemKind> = /*@__PURE__*/
+  enumDesc(file_yourspotify_v1_playback, 1);
+
+/**
  * @generated from service yourspotify.v1.PlaybackService
  */
 export const PlaybackService: GenService<{
@@ -281,6 +752,36 @@ export const PlaybackService: GenService<{
     methodKind: "unary";
     input: typeof AddTracksToPlaylistRequestSchema;
     output: typeof AddTracksToPlaylistResponseSchema;
+  },
+  /**
+   * GetPlayer reads the signed-in user's Spotify Connect playback.
+   *
+   * @generated from rpc yourspotify.v1.PlaybackService.GetPlayer
+   */
+  getPlayer: {
+    methodKind: "unary";
+    input: typeof GetPlayerRequestSchema;
+    output: typeof GetPlayerResponseSchema;
+  },
+  /**
+   * ControlPlayer sends one command to the active Spotify Connect device.
+   *
+   * @generated from rpc yourspotify.v1.PlaybackService.ControlPlayer
+   */
+  controlPlayer: {
+    methodKind: "unary";
+    input: typeof ControlPlayerRequestSchema;
+    output: typeof ControlPlayerResponseSchema;
+  },
+  /**
+   * QueueTracks appends tracks to the Spotify playback queue in order.
+   *
+   * @generated from rpc yourspotify.v1.PlaybackService.QueueTracks
+   */
+  queueTracks: {
+    methodKind: "unary";
+    input: typeof QueueTracksRequestSchema;
+    output: typeof QueueTracksResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_yourspotify_v1_playback, 0);

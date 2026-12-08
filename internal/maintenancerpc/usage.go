@@ -21,7 +21,7 @@ const (
 // Keep output stable and group sources unknown to this version under Other.
 var usageSources = [...]spotify.Source{
 	spotify.SourcePolling, spotify.SourceImport, spotify.SourceISRC,
-	spotify.SourceCatalog, spotify.SourceAlbums, spotify.SourceAuth, spotify.SourceOther,
+	spotify.SourceCatalog, spotify.SourceAlbums, spotify.SourceAuth, spotify.SourcePlayer, spotify.SourceOther,
 }
 
 func (s *Service) GetSpotifyUsage(ctx context.Context, _ *yourspotifyv1.GetSpotifyUsageRequest) (*yourspotifyv1.GetSpotifyUsageResponse, error) {

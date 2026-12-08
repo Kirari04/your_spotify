@@ -15,6 +15,7 @@ import AppShell from "./components/AppShell.vue";
 import RouteContent from "./components/RouteContent.vue";
 import SpotifyReconnectReminder from "./components/SpotifyReconnectReminder.vue";
 import StartupState from "./components/StartupState.vue";
+import NowPlaying from "./playback/NowPlaying.vue";
 import { rememberReturn, takeReturn } from "./router";
 import { syncAccountTheme } from "./settings/account";
 
@@ -101,6 +102,7 @@ const logout = useMutation({
           v-bind="route.name === 'history' ? { user } : {}" />
       </RouterView>
     </RouteContent>
+    <NowPlaying :user="user" />
   </AppShell>
   <StartupState
     v-else

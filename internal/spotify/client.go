@@ -90,6 +90,7 @@ func NewClient(queue *Queue, store CredentialsStore, config OAuthConfig) *Client
 				"user-read-private",
 				"user-read-email",
 				"user-read-recently-played",
+				"user-read-playback-state",
 				"user-modify-playback-state",
 				"playlist-read-private",
 				"playlist-modify-private",
@@ -216,7 +217,7 @@ func (c *Client) do(ctx context.Context, accessToken, method, endpoint string, b
 	res := result.res
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return true, &HTTPError{StatusCode: res.StatusCode}
+		return true, &HTTPError{StatusCode: res.StatusCode, Reason: errorReason(res.Body)}
 	}
 	if dst == nil {
 		return true, nil

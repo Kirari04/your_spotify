@@ -21,6 +21,7 @@ RAM and CPU are 26-minute averages from one installation on December 8, 2026. Th
 - A responsive dashboard with light and dark themes, colors drawn from artwork, and comparisons with previous periods.
 - [Listening insights](./dashboard.md#listening-insights), including Taste, Habits, Discoveries, Your story, and On this day.
 - Yearly recaps with shareable images and the option to save insights as Spotify playlists.
+- A [Spotify player](./dashboard.md#spotify-player) that shows what is playing on your active device, with playback controls and actions to play songs or add them to the queue.
 - Track deduplication by ISRC, with an admin preview for merging older history across releases.
 - Multi-artist credits and artist pages, plus the album version you actually played in track and history views.
 - Listen removal with Undo and a list in Settings to restore removed plays.

@@ -17,7 +17,9 @@ const (
 	SourceCatalog Source = "catalog"
 	SourceAlbums  Source = "albums"
 	SourceAuth    Source = "auth"
-	SourceOther   Source = "other"
+	// SourcePlayer covers the in-app player: playback reads, commands and queueing.
+	SourcePlayer Source = "player"
+	SourceOther  Source = "other"
 
 	DefaultDailyBudget = 4500
 	BudgetResumeRoom   = 250
@@ -120,7 +122,7 @@ func (source Source) IsBackground() bool {
 
 func normalizeSource(source Source) Source {
 	switch source {
-	case SourcePolling, SourceImport, SourceISRC, SourceCatalog, SourceAlbums, SourceAuth:
+	case SourcePolling, SourceImport, SourceISRC, SourceCatalog, SourceAlbums, SourceAuth, SourcePlayer:
 		return source
 	default:
 		return SourceOther
