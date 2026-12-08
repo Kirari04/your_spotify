@@ -35,7 +35,6 @@ export default defineConfig({
         text: 'Get started',
         items: [
           { text: 'Install with Docker Compose', link: '/installation' },
-          { text: 'Install without Docker', link: '/local-installation' },
           { text: 'Use the dashboard', link: '/dashboard' },
           { text: 'Import listening history', link: '/imports' },
           { text: 'Screenshots', link: '/screenshots' },

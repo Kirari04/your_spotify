@@ -1,6 +1,6 @@
 # Install with Docker Compose
 
-Install Docker with the [Compose plugin](https://docs.docker.com/compose/install/). To run the app directly from source, see [Local installation without Docker](./local-installation.md).
+YourSpotify runs as a single Docker container. Install Docker with the [Compose plugin](https://docs.docker.com/compose/install/) to get started.
 
 ## Configure Spotify
 

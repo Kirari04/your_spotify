@@ -1,8 +1,0 @@
-/* Chart left, top list right (the grid is .ruled-columns) */
-.work {
-  --columns: minmax(0, 1.55fr) minmax(0, 1fr);
-}
-
-.work > * {
-  border-bottom: 1px solid var(--line);
-}

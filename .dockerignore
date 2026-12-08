@@ -1,6 +1,5 @@
-# The build context is the repository root, the Dockerfiles copy what they need
+# The build context is the repository root. The Dockerfile copies what it needs.
 **/node_modules
-apps/*/build
 apps/*/dist
 internal/webui/dist
 # Dotfiles and local tool folders (.git, .github, .env, editor and agent files)
