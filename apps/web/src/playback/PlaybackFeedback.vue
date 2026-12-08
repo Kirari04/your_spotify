@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useRoute } from "vue-router";
 
-import { rememberHistory } from "../router";
+import { rememberReturn } from "../router";
 import type { PlaybackActions } from "./actions";
 import PlaylistDialog from "./PlaylistDialog.vue";
 
@@ -21,7 +21,7 @@ const route = useRoute();
       <a
         v-if="notice.reconnect"
         href="/oauth/spotify"
-        @click="rememberHistory(route.fullPath)"
+        @click="rememberReturn(route.fullPath)"
         >Reconnect Spotify</a
       >
     </div>

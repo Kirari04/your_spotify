@@ -12,7 +12,7 @@ import {
   sessionKey,
 } from "./api";
 import AppShell from "./components/AppShell.vue";
-import { rememberHistory, takeHistoryReturn } from "./router";
+import { rememberReturn, takeReturn } from "./router";
 import { syncAccountTheme } from "./settings/account";
 
 syncAccountTheme();
@@ -44,11 +44,11 @@ watch(
       page !== "login" &&
       page !== "registrations-disabled"
     ) {
-      if (page === "history") rememberHistory(route.fullPath);
+      rememberReturn(route.fullPath);
       void router.replace({ name: "login" });
     }
     if (current && page === "login" && !failed) {
-      void router.replace(takeHistoryReturn());
+      void router.replace(takeReturn());
     }
   },
   { immediate: true },

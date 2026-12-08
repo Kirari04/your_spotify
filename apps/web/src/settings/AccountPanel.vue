@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 
 import { ManageShareLinkRequest_Action as ShareAction } from "../gen/yourspotify/v1/account_pb";
 import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
+import { rememberReturn } from "../router";
 import {
   settingsError,
   useAccountPreferences,
@@ -13,6 +15,7 @@ import {
 import ConfirmAction from "./ConfirmAction.vue";
 
 const props = defineProps<{ user: SessionUser }>();
+const route = useRoute();
 const { data, isPending, isError, refetch } = useAccountPreferences();
 
 const name = ref(props.user.displayName);
@@ -222,7 +225,12 @@ function prompt(action: ShareAction, event: MouseEvent) {
             : "Reconnect Spotify to refresh your account connection."
         }}
       </p>
-      <a class="button" href="/oauth/spotify">Reconnect Spotify</a>
+      <a
+        class="button"
+        href="/oauth/spotify"
+        @click="rememberReturn(route.fullPath)">
+        Reconnect Spotify
+      </a>
     </section>
 
     <section class="settings-panel" aria-labelledby="share-link">

@@ -28,7 +28,7 @@ import {
   type TrackAction,
 } from "../playback/actions";
 import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
-import { rememberHistory } from "../router";
+import { rememberReturn } from "../router";
 import HistoryRow from "./HistoryRow.vue";
 import { listenDate, listenedAt, selectListen } from "./listens";
 import {
@@ -403,7 +403,7 @@ onUnmounted(() => {
   <div v-if="user.spotifyReauthRequired || blockedUntil" role="status">
     <p v-if="user.spotifyReauthRequired" class="status-strip">
       Spotify needs you to log in again before new plays can be fetched.
-      <a href="/oauth/spotify" @click="rememberHistory(route.fullPath)"
+      <a href="/oauth/spotify" @click="rememberReturn(route.fullPath)"
         >Log in again</a
       >
     </p>

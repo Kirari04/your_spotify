@@ -9,8 +9,10 @@ import {
   DialogTitle,
 } from "reka-ui";
 import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from "vue";
+import { useRoute } from "vue-router";
 
 import type { Playlist } from "../gen/yourspotify/v1/playback_pb";
+import { rememberReturn } from "../router";
 import {
   actionError,
   appendProgress,
@@ -24,6 +26,7 @@ import {
 
 const { selection } = defineProps<{ selection: PlaylistSelection }>();
 const emit = defineEmits<{ close: [] }>();
+const route = useRoute();
 const mode = ref(selection.ranked ? "create" : "existing");
 const name = ref("");
 const isPublic = ref(true);
@@ -271,7 +274,10 @@ function restoreFocus(event: Event) {
             </p>
             <p v-if="listError" role="alert">
               {{ listError.message }}
-              <a v-if="listError.reconnect" href="/oauth/spotify">
+              <a
+                v-if="listError.reconnect"
+                href="/oauth/spotify"
+                @click="rememberReturn(route.fullPath)">
                 Reconnect Spotify
               </a>
             </p>
@@ -318,7 +324,10 @@ function restoreFocus(event: Event) {
                 : "Check your Spotify library for the playlist before creating it again."
             }}
           </p>
-          <a v-if="failure.reconnect" href="/oauth/spotify"
+          <a
+            v-if="failure.reconnect"
+            href="/oauth/spotify"
+            @click="rememberReturn(route.fullPath)"
             >Reconnect Spotify</a
           >
         </div>

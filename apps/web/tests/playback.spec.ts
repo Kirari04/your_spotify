@@ -340,15 +340,22 @@ test("keeps the dashboard session when Spotify needs reauthorization", async ({
       message: "Reconnect your Spotify account to continue.",
     },
   });
-  await page.goto("/top/songs");
+  await page.route("**/oauth/spotify", (route) =>
+    route.fulfill({ status: 302, headers: { location: "/" } }),
+  );
+  await page.goto("/top/songs?period=all&metric=duration");
   await page.getByRole("button", { name: "Options for Track 1" }).click();
   await page.getByRole("menuitem", { name: "Play", exact: true }).click();
-  await expect(
-    page.getByRole("alert").getByRole("link", { name: "Reconnect Spotify" }),
-  ).toHaveAttribute("href", "/oauth/spotify");
+  const reconnect = page
+    .getByRole("alert")
+    .getByRole("link", { name: "Reconnect Spotify" });
+  await expect(reconnect).toHaveAttribute("href", "/oauth/spotify");
   await expect.poll(() => calls("GetSession").length).toBe(2);
   await expect(page.getByRole("heading", { name: "Top songs" })).toBeVisible();
   expect(calls("PlayTracks")).toHaveLength(1);
+  await reconnect.click();
+  await expect(page).toHaveURL(/\/top\/songs\?period=all&metric=duration$/);
+  await expect(page.getByRole("heading", { name: "Top songs" })).toBeVisible();
 });
 
 test.describe("touch playback", () => {

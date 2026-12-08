@@ -117,20 +117,38 @@ export const router = createRouter({
 });
 
 const returnKey = "yourspotify-return";
-const historyPath = /^\/history\/?(?:[?#]|$)/i;
+function returnRoute(path: string) {
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\"))
+    return;
+  const parsed = new URL(path, window.location.origin);
+  if (
+    parsed.origin !== window.location.origin ||
+    parsed.pathname !== path.split(/[?#]/, 1)[0]
+  )
+    return;
+  const resolved = router.resolve(path);
+  if (
+    !resolved.name ||
+    resolved.meta.sharedStatistics ||
+    ["login", "not-found", "registrations-disabled"].includes(
+      String(resolved.name),
+    )
+  )
+    return;
+  return resolved.fullPath;
+}
 
-export function rememberHistory(path: string) {
-  if (historyPath.test(path)) sessionStorage.setItem(returnKey, path);
+export function rememberReturn(path: string) {
+  const saved = returnRoute(path);
+  if (saved) sessionStorage.setItem(returnKey, saved);
 }
 
 export function rememberImports() {
   sessionStorage.setItem(returnKey, importsPath);
 }
 
-export function takeHistoryReturn() {
+export function takeReturn() {
   const path = sessionStorage.getItem(returnKey);
   sessionStorage.removeItem(returnKey);
-  return path && (path === importsPath || historyPath.test(path))
-    ? path
-    : "/history";
+  return (path && returnRoute(path)) || "/history";
 }
