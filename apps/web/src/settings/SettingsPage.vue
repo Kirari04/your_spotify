@@ -9,6 +9,8 @@ import { useSettingsSession } from "./account";
 import AccountPanel from "./AccountPanel.vue";
 import AdminPanel from "./AdminPanel.vue";
 import BudgetPanel from "./BudgetPanel.vue";
+import MergeDuplicatesPanel from "./MergeDuplicatesPanel.vue";
+import SpotifyUsagePanel from "./SpotifyUsagePanel.vue";
 import StatisticsPanel from "./StatisticsPanel.vue";
 
 import "./settings.css";
@@ -53,8 +55,13 @@ watchEffect(() => {
     </template>
     <ImportsPage v-else-if="tab?.id === 'imports'" :user="user" />
     <template v-else-if="user.admin">
-      <AdminPanel v-if="tab?.id === 'admin'" :user="user" />
-      <BudgetPanel v-else-if="tab?.id === 'spotify-api'" />
+      <template v-if="tab?.id === 'admin'">
+        <AdminPanel :user="user" />
+        <MergeDuplicatesPanel />
+      </template>
+      <SpotifyUsagePanel v-else-if="tab?.id === 'spotify-api'">
+        <BudgetPanel class="settings-wide" />
+      </SpotifyUsagePanel>
     </template>
   </div>
 </template>

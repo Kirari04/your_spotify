@@ -28,7 +28,7 @@ const client = createClient(AccountService, transport);
 
 const accountKey = (id: string) => ["account", id] as const;
 const preferencesKey = (id: string) => [...accountKey(id), "preferences"];
-const adminKey = (id: string) => [...accountKey(id), "admin"];
+export const adminKey = (id: string) => [...accountKey(id), "admin"];
 const adminSettingsKey = (id: string) => [...adminKey(id), "settings"];
 const usersKey = (id: string) => [...adminKey(id), "users"];
 
@@ -68,15 +68,17 @@ export function useSettingsSession() {
   }).data;
 }
 
-function useAccountQuery<T>(
+export function useAccountQuery<T>(
   key: (id: string) => QueryKey,
   request: (signal: AbortSignal) => Promise<T>,
   adminOnly = false,
+  refresh?: (data: T | undefined) => number | false,
 ) {
   const user = useSettingsSession();
-  return useQuery({
+  return useQuery<T>({
     queryKey: computed(() => key(user.value?.id ?? "")),
     enabled: computed(() => !!user.value && (!adminOnly || user.value.admin)),
+    refetchInterval: refresh && ((query) => refresh(query.state.data)),
     queryFn: async ({ signal }) => {
       try {
         return await request(signal);
@@ -135,7 +137,7 @@ export function syncAccountTheme() {
   );
 }
 
-function useAccountMutation<Input>(
+export function useAccountMutation<Input>(
   action: (input: Input, id: string, signal: AbortSignal) => Promise<void>,
   adminOnly = false,
 ) {
