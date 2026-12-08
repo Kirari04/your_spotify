@@ -11,7 +11,9 @@ import {
 import {
   confirm,
   confirmWindow,
+  expectationFor,
   failureDelayFor,
+  followsUp,
   formatPosition,
   nextRepeat,
   optimistic,
@@ -148,6 +150,82 @@ describe("player polling", () => {
     expect(repeated.stalls).toBe(0);
   });
 
+  // Window focus reads the player again soon after a read that expected the
+  // track to end. Spotify still plays that track, so it is not a stall.
+  it("reads at the track end after a focus read before it", () => {
+    const song = { id: "song", name: "Song", durationMs: 200_000 };
+    const first = received(
+      undefined,
+      create(PlayerStateSchema, {
+        playing: true,
+        progressMs: 196_000,
+        item: song,
+      }),
+      0,
+    );
+    expect(pollDelay(first, 0)).toBe(5_200);
+    const focused = received(
+      first,
+      create(PlayerStateSchema, {
+        playing: true,
+        progressMs: 196_330,
+        item: song,
+      }),
+      330,
+    );
+    expect(focused.stalls).toBe(0);
+    expect(pollDelay(focused, 330)).toBe(4_870);
+    // A stalled reply after the end still backs off, and a focus read
+    // before the next expected end keeps the count.
+    const stalled = received(
+      focused,
+      create(PlayerStateSchema, {
+        playing: true,
+        progressMs: 200_000,
+        item: song,
+      }),
+      5_200,
+    );
+    expect(stalled.stalls).toBe(1);
+    const again = received(
+      stalled,
+      create(PlayerStateSchema, {
+        playing: true,
+        progressMs: 200_000,
+        item: song,
+      }),
+      5_530,
+    );
+    expect(again.stalls).toBe(2);
+    expect(pollDelay(again, 5_530)).toBe(40_000);
+  });
+
+  it("does not count a short track playing again as a stall", () => {
+    const song = { id: "song", name: "Song", durationMs: 20_000 };
+    const at = (progressMs: number, repeat = RepeatMode.OFF) =>
+      create(PlayerStateSchema, {
+        playing: true,
+        progressMs,
+        item: song,
+        repeat,
+      });
+    // Restarted from another app after the end the previous read expected.
+    const ending = received(undefined, at(19_000), 0);
+    const restarted = received(ending, at(1_000), 2_200);
+    expect(restarted.stalls).toBe(0);
+    expect(pollDelay(restarted, 2_200)).toBe(20_200);
+    // An identical sample one full track later is also consistent with a
+    // frozen device, even with repeat enabled. Keep those reads bounded.
+    let previous = received(undefined, at(1_200, RepeatMode.TRACK), 0);
+    for (const now of [20_000, 40_000, 80_000]) {
+      previous = received(previous, at(1_200, RepeatMode.TRACK), now);
+    }
+    expect(previous.stalls).toBe(3);
+    expect(pollDelay(previous, 80_000)).toBe(60_000);
+    // Sought back within the same track.
+    expect(received(ending, at(5_000), 2_200).stalls).toBe(0);
+  });
+
   it("stops for missing access and waits out Spotify rate limits", () => {
     for (const code of [
       Code.Unauthenticated,
@@ -174,6 +252,18 @@ describe("player polling", () => {
     expect(failureDelayFor(new ConnectError("", Code.Unavailable), 0)).toBe(
       60_000,
     );
+  });
+
+  it("follows up a command after a passing failure but not a block", () => {
+    expect(followsUp(null)).toBe(true);
+    expect(followsUp(new ConnectError("", Code.Unavailable))).toBe(true);
+    for (const code of [
+      Code.ResourceExhausted,
+      Code.Unauthenticated,
+      Code.PermissionDenied,
+    ]) {
+      expect(followsUp(new ConnectError("", code))).toBe(false);
+    }
   });
 });
 
@@ -238,6 +328,33 @@ describe("command confirmation", () => {
     const late = confirm(snapshot(true, 50_000), expectations, confirmWindow);
     expect(late.snapshot.state?.playing).toBe(true);
     expect(late.pending).toEqual([]);
+  });
+
+  it("expects a skip to leave the track it was sent from", () => {
+    const playing = snapshot(true, 50_000);
+    const next = expectationFor(
+      { case: "next", value: true },
+      playing.state,
+      2_500,
+    );
+    expect(next.until).toBe(2_500 + confirmWindow);
+    expect(next.before?.progressMs).toBe(50_000);
+    // A read from before Spotify skipped keeps the skip unconfirmed, but
+    // shows the track Spotify reports.
+    const stale = { ...snapshot(true, 51_400), receivedAt: 3_400 };
+    const shown = confirm(stale, [next], 3_400);
+    expect(shown.pending).toEqual([next]);
+    expect(shown.snapshot.state?.progressMs).toBe(51_400);
+    // Any other track confirms it.
+    const skipped = snapshot(true, 1_000);
+    skipped.state!.item!.id = "other";
+    expect(confirm(skipped, [next], 3_400).pending).toEqual([]);
+    // Previous can restart the same track.
+    const previous = {
+      ...next,
+      command: { case: "previous", value: true } as const,
+    };
+    expect(confirm(snapshot(true, 900), [previous], 3_400).pending).toEqual([]);
   });
 
   it("checks only results it can predict", () => {

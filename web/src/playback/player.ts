@@ -14,9 +14,10 @@ import {
 } from "./actions";
 import {
   confirm,
-  confirmWindow,
   type Expectation,
+  expectationFor,
   failureDelayFor,
+  followsUp,
   needsReconnect,
   optimistic,
   type PlayerCommand,
@@ -43,33 +44,88 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
   const busy = ref(false);
   const notice = shallowRef<ActionError>();
   const key = computed(() => [...playerKey, owner.value ?? ""]);
+  // Keep the last reported playback in the query so expiry can restore it
+  // even when a read errors, without clearing the query's error or retry delay.
+  const optimisticSnapshot = shallowRef<PlayerSnapshot>();
+  let generation = 0;
+  let disposed = false;
+  let peerTimer: number | undefined;
 
   // Spotify can answer a read with the state from before a command, for
   // example to another tab that read while the command was applying. Until
   // a read confirms the command or confirmWindow passes, the command's
-  // result is shown and the player is read once more when the window ends.
+  // result is shown. When the window ends with a command still unconfirmed,
+  // because reads failed or still showed the earlier state, the player is
+  // read once more, and that read is shown as it is.
   let expectations: Expectation[] = [];
   let recheckTimer: number | undefined;
-  function expect(command: PlayerCommand) {
+  function expect(queryKey: readonly string[], next: Expectation) {
+    const command = next.command.case;
     expectations = [
-      ...expectations.filter((e) => e.command.case !== command.case),
-      { command, until: Date.now() + confirmWindow },
+      ...expectations.filter((e) => {
+        switch (e.command.case) {
+          case "pause":
+          case "resume":
+            return command !== "pause" && command !== "resume";
+          case "next":
+          case "previous":
+            return command !== "next" && command !== "previous";
+          default:
+            return e.command.case !== command;
+        }
+      }),
+      next,
     ];
+    scheduleRecheck(queryKey);
   }
   function scheduleRecheck(queryKey: readonly string[]) {
     window.clearTimeout(recheckTimer);
+    recheckTimer = undefined;
     if (!expectations.length) return;
     const until = Math.max(...expectations.map((e) => e.until));
     recheckTimer = window.setTimeout(
-      () => void queryClient.invalidateQueries({ queryKey }),
+      async () => {
+        recheckTimer = undefined;
+        expectations = [];
+        if (busy.value) return; // Re-enabling the query will read after the command.
+        optimisticSnapshot.value = undefined;
+        const revision = generation;
+        if (query.isFetching.value) {
+          // Let an existing read finish so its Retry-After can govern this read.
+          await query.refetch({ cancelRefetch: false });
+        }
+        if (
+          disposed ||
+          generation !== revision ||
+          busy.value ||
+          expectations.length
+        )
+          return;
+        if (!followsUp(queryClient.getQueryState(queryKey)?.error)) return;
+        void queryClient.invalidateQueries(
+          { queryKey, exact: true },
+          { cancelRefetch: false },
+        );
+      },
       Math.max(0, until - Date.now()),
     );
   }
-  onScopeDispose(() => window.clearTimeout(recheckTimer));
-  watch(owner, () => {
-    expectations = [];
+  onScopeDispose(() => {
+    disposed = true;
     window.clearTimeout(recheckTimer);
   });
+  const snapshot = computed(() => optimisticSnapshot.value ?? query.data.value);
+  watch(
+    owner,
+    () => {
+      generation++;
+      expectations = [];
+      optimisticSnapshot.value = undefined;
+      window.clearTimeout(recheckTimer);
+      window.clearTimeout(peerTimer);
+    },
+    { flush: "sync" },
+  );
 
   const query = useQuery<
     PlayerSnapshot,
@@ -93,11 +149,17 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
       const now = Date.now();
       const previous = queryClient.getQueryData<PlayerSnapshot>(queryKey);
       const reply = received(previous, response.state, now);
-      if (!expectations.length) return reply;
-      const { snapshot, pending } = confirm(reply, expectations, now);
-      expectations = pending;
+      if (signal.aborted || queryKey[1] !== owner.value || disposed)
+        return reply;
+      const { snapshot: shown, pending: unconfirmed } = confirm(
+        reply,
+        expectations,
+        now,
+      );
+      optimisticSnapshot.value = shown === reply ? undefined : shown;
+      expectations = unconfirmed;
       scheduleRecheck(queryKey);
-      return snapshot;
+      return reply;
     },
   });
 
@@ -114,7 +176,7 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
   const now = ref(Date.now());
   let ticker: number | undefined;
   watch(
-    () => query.data.value?.state?.playing,
+    () => snapshot.value?.state?.playing,
     (playing) => {
       window.clearInterval(ticker);
       ticker = undefined;
@@ -148,17 +210,21 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
     typeof BroadcastChannel === "undefined"
       ? undefined
       : new BroadcastChannel(channelName);
-  let peerTimer: number | undefined;
   channel?.addEventListener("message", (event: MessageEvent) => {
     const message = event.data as Partial<CommandMessage> | undefined;
     if (!message?.command || !owner.value || message.owner !== owner.value) {
       return;
     }
-    expect(message.command);
     const queryKey = key.value;
+    const before = queryClient.getQueryData<PlayerSnapshot>(queryKey)?.state;
+    expect(queryKey, expectationFor(message.command, before, Date.now()));
     window.clearTimeout(peerTimer);
     peerTimer = window.setTimeout(
-      () => void queryClient.invalidateQueries({ queryKey }),
+      () =>
+        void queryClient.invalidateQueries(
+          { queryKey, exact: true },
+          { cancelRefetch: false },
+        ),
       settleDelay,
     );
   });
@@ -175,29 +241,36 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
   onScopeDispose(() => window.clearTimeout(settleTimer));
 
   function control(command: PlayerCommand) {
-    if (!owner.value || !query.data.value?.state) return Promise.resolve(false);
+    if (!owner.value || !snapshot.value?.state) return Promise.resolve(false);
     const id = owner.value;
     const queryKey = key.value;
+    const revision = generation;
+    const isCurrent = () => !disposed && generation === revision;
     pending++;
     busy.value = true;
     window.clearTimeout(settleTimer);
     const result = chain.then(async () => {
-      const snapshot = queryClient.getQueryData<PlayerSnapshot>(queryKey);
-      if (owner.value !== id || !snapshot?.state) return false;
+      if (!isCurrent()) return false;
       showNotice(undefined);
       await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueryData(
-        queryKey,
-        optimistic(snapshot, command, Date.now()),
-      );
+      const before = snapshot.value;
+      if (!isCurrent() || !before?.state) return false;
+      const priorOverride = optimisticSnapshot.value;
+      const lastReported =
+        queryClient.getQueryData<PlayerSnapshot>(queryKey)?.state;
+      optimisticSnapshot.value = optimistic(before, command, Date.now());
       try {
         await playbackClient.controlPlayer({ command });
-        expect(command);
-        channel?.postMessage({ owner: id, command } satisfies CommandMessage);
+        if (isCurrent()) {
+          expect(queryKey, expectationFor(command, lastReported, Date.now()));
+          channel?.postMessage({ owner: id, command } satisfies CommandMessage);
+        }
         return true;
       } catch (error) {
-        queryClient.setQueryData(queryKey, snapshot);
-        if (owner.value === id) {
+        if (isCurrent()) {
+          optimisticSnapshot.value = expectations.length
+            ? priorOverride
+            : undefined;
           showNotice(
             actionError(
               error,
@@ -209,17 +282,16 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
       }
     });
     chain = result.then(() => {
-      if (--pending) return;
+      if (--pending || disposed) return;
       // Re-enabling the query reads the state again after Spotify settles.
       settleTimer = window.setTimeout(() => {
+        if (!expectations.length) optimisticSnapshot.value = undefined;
         busy.value = false;
-        void queryClient.invalidateQueries({ queryKey });
       }, settleDelay);
     });
     return result;
   }
 
-  const snapshot = computed(() => query.data.value);
   const position = computed(() => positionAt(snapshot.value, now.value));
   const reconnect = computed(
     () => Boolean(owner.value) && needsReconnect(query.error.value),

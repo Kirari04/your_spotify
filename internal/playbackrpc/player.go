@@ -32,6 +32,9 @@ const (
 	// costs about one request per playerStallTTL.
 	playerEndMinTTL = 2 * time.Second
 	playerStallTTL  = time.Minute
+	// Positions this close count as the same when telling stale replies
+	// from playback that repeated, restarted or was sought.
+	playerRestartTolerance = time.Second
 	// Spotify applies commands eventually, so a read that starts soon after a
 	// command can still show the earlier state. Such reads are not shared
 	// with later callers.
@@ -58,7 +61,7 @@ type playerEntry struct {
 	at    time.Time
 	// settling marks a read that started while a command was settling.
 	settling bool
-	// stalls counts the preceding reads that expected the same track to end.
+	// stalls counts consecutive reads that still show the same track after its expected end.
 	stalls int
 }
 
@@ -129,14 +132,32 @@ func trackRemaining(state *yourspotifyv1.PlayerState) (time.Duration, bool) {
 	return time.Duration(max(remaining, 0)) * time.Millisecond, true
 }
 
-// stallsAfter counts how often Spotify reported the track whose end the
-// previous read expected. Any other reply resets the count.
+// stallsAfter counts how often Spotify still reported a track after the end
+// that the previous read expected. A read before that end keeps the count.
+// A read that shows another track, or the same one at a position playback
+// moved to, as when it repeats, restarts or is sought, resets it.
 func stallsAfter(previous, next *playerEntry) int {
 	if previous == nil || previous.err != nil || next.err != nil ||
 		!expectsEnd(previous.state) || !expectsEnd(next.state) || !sameItem(previous.state.Item, next.state.Item) {
 		return 0
 	}
+	elapsed := next.at.Sub(previous.at)
+	if moved(previous.state, next.state) {
+		return 0
+	}
+	remaining, _ := trackRemaining(previous.state)
+	if elapsed < remaining {
+		return previous.stalls
+	}
 	return previous.stalls + 1
+}
+
+// moved reports a reset or meaningful progress short of the track end.
+func moved(previous, next *yourspotifyv1.PlayerState) bool {
+	tolerance := playerRestartTolerance.Milliseconds()
+	duration := int64(next.GetItem().GetDurationMs())
+	before, after := int64(previous.GetProgressMs()), int64(next.GetProgressMs())
+	return after+tolerance < before || (after > before+tolerance && after+tolerance < duration)
 }
 
 func sameItem(a, b *yourspotifyv1.PlayerItem) bool {
@@ -158,6 +179,12 @@ func (e *playerEntry) shareFor() time.Duration {
 	share := playerCacheTTL
 	if remaining, ok := trackRemaining(e.state); ok {
 		share = min(share, remaining+playerTrackEndSlack)
+		// If a repeat landed at the same early position, sample a different
+		// part of the track once before treating further replies as stalled.
+		if e.stalls == 1 && e.state.GetRepeat() != yourspotifyv1.RepeatMode_REPEAT_MODE_OFF &&
+			e.state.GetProgressMs() < e.state.GetItem().GetDurationMs()/2 {
+			share = min(playerCacheTTL, share+playerEndMinTTL)
+		}
 	}
 	minimum := playerStallTTL
 	if e.stalls < 8 {

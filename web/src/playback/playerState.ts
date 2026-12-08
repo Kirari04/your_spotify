@@ -16,7 +16,8 @@ export type PlayerSnapshot = {
   state?: PlayerState;
   // Client clock time for state.progressMs.
   receivedAt: number;
-  // Earlier replies in a row that expected this track to end.
+  // Earlier replies in a row that still showed this track after the end
+  // the reply before them expected.
   stalls?: number;
 };
 
@@ -36,6 +37,9 @@ const trackEndSlack = 1_200;
 // When it keeps doing so, as a stalled device can, reads back off.
 const endedDelay = 10_000;
 const failureDelay = 60_000;
+// Positions this close count as the same when telling stale replies from
+// playback that repeated, restarted or was sought.
+const restartTolerance = 1_000;
 // How long a command's result is shown although a read still contradicts it.
 export const confirmWindow = 4_000;
 
@@ -59,7 +63,15 @@ export function pollDelay(snapshot: PlayerSnapshot | undefined, now: number) {
   if (duration <= 0) return playingDelay;
   const stalls = snapshot.stalls ?? 0;
   if (stalls > 0 || state.progressMs >= duration) {
-    return Math.min(playingDelay, endedDelay * 2 ** stalls);
+    // Sample a different part of a repeating track once if the first
+    // suspected stall was at an early position.
+    const offset =
+      stalls === 1 &&
+      state.repeat !== RepeatMode.OFF &&
+      state.progressMs < duration / 2
+        ? minDelay
+        : 0;
+    return Math.min(playingDelay, endedDelay * 2 ** stalls + offset);
   }
   const remaining = duration - positionAt(snapshot, now);
   return Math.min(playingDelay, Math.max(minDelay, remaining + trackEndSlack));
@@ -85,22 +97,42 @@ function sameItem(a: PlayerState, b: PlayerState) {
 }
 
 // received makes the snapshot of a reply and counts replies that still show
-// the track whose end the previous one expected.
+// the track after the end that the previous one expected. A reply before
+// that end, such as one read on window focus, keeps the count.
 export function received(
   previous: PlayerSnapshot | undefined,
   state: PlayerState | undefined,
   now: number,
 ): PlayerSnapshot {
+  return { state, receivedAt: now, stalls: stallsAfter(previous, state, now) };
+}
+
+function stallsAfter(
+  previous: PlayerSnapshot | undefined,
+  state: PlayerState | undefined,
+  now: number,
+) {
   const before = previous?.state;
-  const stalled =
-    before && state && expectsEnd(before) && expectsEnd(state)
-      ? sameItem(before, state)
-      : false;
-  return {
-    state,
-    receivedAt: now,
-    stalls: stalled ? (previous?.stalls ?? 0) + 1 : 0,
-  };
+  if (!previous || !before || !state) return 0;
+  if (!expectsEnd(before) || !expectsEnd(state) || !sameItem(before, state)) {
+    return 0;
+  }
+  const elapsed = Math.max(0, now - previous.receivedAt);
+  if (moved(before, state)) return 0;
+  const stalls = previous.stalls ?? 0;
+  const remaining = (before.item?.durationMs ?? 0) - before.progressMs;
+  return elapsed < remaining ? stalls : stalls + 1;
+}
+
+// moved reports a reset or meaningful progress short of the track end.
+// The server applies the same rule.
+function moved(before: PlayerState, after: PlayerState) {
+  const duration = after.item?.durationMs ?? 0;
+  return (
+    after.progressMs + restartTolerance < before.progressMs ||
+    (after.progressMs > before.progressMs + restartTolerance &&
+      after.progressMs + restartTolerance < duration)
+  );
 }
 
 // failureDelay returns false when only reconnecting or reloading can help.
@@ -124,6 +156,14 @@ export function failureDelayFor(error: unknown, now: number): number | false {
 export function needsReconnect(error: unknown) {
   const code = ConnectError.from(error).code;
   return code === Code.Unauthenticated || code === Code.PermissionDenied;
+}
+
+// followsUp reports whether a command's follow-up read may run after error,
+// the last read's failure. It waits out Spotify blocks and missing access.
+export function followsUp(error: unknown) {
+  if (!error) return true;
+  if (ConnectError.from(error).code === Code.ResourceExhausted) return false;
+  return failureDelayFor(error, 0) !== false;
 }
 
 // optimistic shows a command's expected result until Spotify confirms it.
@@ -165,12 +205,30 @@ export function optimistic(
   return { state, receivedAt: now };
 }
 
-// A command Spotify accepted, whose result a read may not show yet.
-export type Expectation = { command: PlayerCommand; until: number };
+// A command Spotify accepted, whose result a read may not show yet. before
+// is the state shown when the command was sent, which a skip leaves.
+export type Expectation = {
+  command: PlayerCommand;
+  until: number;
+  before?: PlayerState;
+};
 
-// contradicts reports whether state still lacks the command's result.
+// expectationFor records the last reported state when Spotify accepted a
+// command. A stale read can return that position without advancing it.
+export function expectationFor(
+  command: PlayerCommand,
+  before: PlayerState | undefined,
+  now: number,
+): Expectation {
+  return { command, until: now + confirmWindow, before };
+}
+
+// contradicts reports whether state still lacks the command's result. A
+// skip is unconfirmed while the same track plays on from where it was, but
+// any other track, or the same one from an earlier position, confirms it.
 // Commands whose result cannot be predicted never contradict a read.
-export function contradicts(state: PlayerState, command: PlayerCommand) {
+export function contradicts(state: PlayerState, expectation: Expectation) {
+  const { command, before } = expectation;
   switch (command.case) {
     case "pause":
       return state.playing;
@@ -185,6 +243,13 @@ export function contradicts(state: PlayerState, command: PlayerCommand) {
         state.device?.volumePercent !== undefined &&
         state.device.volumePercent !== command.value
       );
+    case "next":
+    case "previous":
+      return (
+        before !== undefined &&
+        sameItem(before, state) &&
+        state.progressMs + restartTolerance >= before.progressMs
+      );
     default:
       return false;
   }
@@ -193,7 +258,8 @@ export function contradicts(state: PlayerState, command: PlayerCommand) {
 // confirm shows the result of accepted commands over a read that was taken
 // before Spotify applied them. A read that shows a command's result confirms
 // it, and after confirmWindow the read is trusted as it is. pending lists
-// the commands a later read still has to confirm.
+// the commands a later read still has to confirm. Spotify picks the track
+// after a skip, so a read that still shows the earlier one stays as it is.
 export function confirm(
   snapshot: PlayerSnapshot,
   expectations: readonly Expectation[],
@@ -202,10 +268,10 @@ export function confirm(
   const pending: Expectation[] = [];
   let result = snapshot;
   for (const expectation of expectations) {
-    const state = result.state;
+    const state = snapshot.state;
     if (!state || now >= expectation.until) continue;
-    if (!contradicts(state, expectation.command)) continue;
-    result = { ...optimistic(result, expectation.command, now), stalls: 0 };
+    if (!contradicts(state, expectation)) continue;
+    result = optimistic(result, expectation.command, now);
     pending.push(expectation);
   }
   return { snapshot: result, pending };

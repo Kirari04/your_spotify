@@ -300,6 +300,73 @@ func TestTrackChangeAndCommandsResetTheStallBackoff(t *testing.T) {
 	}
 }
 
+// A short track on repeat starts again from the beginning after each end.
+// That is not a stall, so every read after the end shows the new position.
+func TestRepeatedShortTrackIsNotAStall(t *testing.T) {
+	const track = 20 * time.Second
+	start := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	now := start
+	// The first read sees 19 of 20 seconds played.
+	position := func() time.Duration { return (now.Sub(start) + 19*time.Second) % track }
+	var reads atomic.Int32
+	s := fixtureService(t, func(*http.Request) (*http.Response, error) {
+		reads.Add(1)
+		body := strings.Replace(stalePlayback(int(position().Milliseconds())), `"duration_ms": 200000`, `"duration_ms": 20000`, 1)
+		return fixtureResponse(200, body), nil
+	})
+	s.now = func() time.Time { return now }
+	for ; now.Before(start.Add(10 * time.Minute)); now = now.Add(time.Second) {
+		res, err := s.GetPlayer(t.Context(), &yourspotifyv1.GetPlayerRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown := time.Duration(res.State.ProgressMs) * time.Millisecond
+		if off := (shown - position() + track) % track; off > 3*time.Second && off < track-3*time.Second {
+			t.Fatalf("after %v the shared read shows %v of the track instead of %v",
+				now.Sub(start), shown, position())
+		}
+	}
+	// About one read after each end of the track and one in between.
+	if got := reads.Load(); got > 65 {
+		t.Errorf("%d requests in ten minutes", got)
+	}
+}
+
+// Without repeat, Spotify can still play the same track again from the
+// start, for example after Previous in another app.
+func TestRestartedShortTrackIsNotAStall(t *testing.T) {
+	short := func(progress int) string {
+		body := strings.Replace(stalePlayback(progress), `"duration_ms": 200000`, `"duration_ms": 20000`, 1)
+		return strings.Replace(body, `"repeat_state": "context"`, `"repeat_state": "off"`, 1)
+	}
+	reply := short(19000)
+	var reads atomic.Int32
+	s := fixtureService(t, func(*http.Request) (*http.Response, error) {
+		reads.Add(1)
+		return fixtureResponse(200, reply), nil
+	})
+	start := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	now := start
+	s.now = func() time.Time { return now }
+	read := func() *yourspotifyv1.PlayerState {
+		t.Helper()
+		res, err := s.GetPlayer(t.Context(), &yourspotifyv1.GetPlayerRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.State
+	}
+	read()
+	now = now.Add(playerEndMinTTL)
+	reply = short(1000)
+	if state := read(); state.ProgressMs != 1000 || reads.Load() != 2 {
+		t.Fatalf("read after the end shows %d ms after %d requests", state.ProgressMs, reads.Load())
+	}
+	// The restarted track is shared until its own end, not a stall minimum.
+	if s.players.entries[fixtureOwner].stalls != 0 {
+		t.Fatalf("restart counted as %d stalls", s.players.entries[fixtureOwner].stalls)
+	}
+}
 
 func TestControlPlayerSendsDocumentedCommands(t *testing.T) {
 	for _, tc := range []struct {
