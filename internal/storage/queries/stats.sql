@@ -76,7 +76,7 @@ SELECT * FROM artists WHERE id = ?;
 
 -- name: ListStatsSessionListens :many
 SELECT id, played_at_ms, duration_ms, track_id, original_track_id, album_id, primary_artist_id, artist_blacklisted
-FROM listens
+FROM listens INDEXED BY listens_visible_history
 WHERE user_id = sqlc.arg(user_id) AND removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE
   AND played_at_ms >= sqlc.arg(first_ms) AND played_at_ms <= sqlc.arg(last_ms)
 ORDER BY played_at_ms, id;

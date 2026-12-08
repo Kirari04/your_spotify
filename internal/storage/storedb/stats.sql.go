@@ -330,7 +330,7 @@ func (q *Queries) ListStatsDetailRank(ctx context.Context, arg ListStatsDetailRa
 
 const listStatsSessionListens = `-- name: ListStatsSessionListens :many
 SELECT id, played_at_ms, duration_ms, track_id, original_track_id, album_id, primary_artist_id, artist_blacklisted
-FROM listens
+FROM listens INDEXED BY listens_visible_history
 WHERE user_id = ?1 AND removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE
   AND played_at_ms >= ?2 AND played_at_ms <= ?3
 ORDER BY played_at_ms, id

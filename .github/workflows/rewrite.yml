@@ -29,7 +29,8 @@ jobs:
           go generate ./internal/storage
           git diff --exit-code
       - run: go vet ./...
-      - run: go test -race ./...
+      - run: go test -race -short ./...
+      - run: go test -run '^TestStatsQueryPlans$' ./internal/storage/storedb
       - run: MONGOMIGRATE_TEST_MONGO44=1 go test -count=1 -run TestMongo44 ./internal/mongomigrate
       - run: corepack pnpm --dir apps/web lint
       - run: corepack pnpm --dir apps/web test

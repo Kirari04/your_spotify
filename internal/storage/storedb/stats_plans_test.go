@@ -71,7 +71,11 @@ func TestStatsQueryPlans(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, size := range []int{160_000, 630_000} {
+	sizes := []int{160_000, 630_000}
+	if testing.Short() {
+		sizes = []int{16_000}
+	}
+	for _, size := range sizes {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
 			ctx := t.Context()
 			db, provider := statsPlanDatabase(t)

@@ -6,8 +6,10 @@ network=$(docker network create "yourspotify-mongo-fixture-$BASHPID")
 mongo=
 app=
 volume=
+restored=
 cleanup() {
   [[ -z "$app" ]] || docker rm --force --volumes "$app" >/dev/null
+  [[ -z "$restored" ]] || docker volume rm "$restored" >/dev/null
   [[ -z "$volume" ]] || docker volume rm "$volume" >/dev/null
   [[ -z "$mongo" ]] || docker rm --force --volumes "$mongo" >/dev/null
   docker network rm "$network" >/dev/null
@@ -45,6 +47,26 @@ for (const name of Object.keys(schemas)) {
 }
 JS
 
+check_overview() {
+  local address overview
+  address="http://$(docker port "$app" 8080/tcp)"
+  for _ in {1..30}; do
+    if curl --fail --silent "$address/healthz" >/dev/null; then
+      break
+    fi
+    if [[ $(docker inspect --format '{{.State.Running}}' "$app") != true ]]; then
+      docker logs "$app"
+      exit 1
+    fi
+    sleep 1
+  done
+  overview=$(curl --fail --silent --show-error \
+    --header 'Content-Type: application/json' --header 'Connect-Protocol-Version: 1' \
+    --header 'X-YourSpotify-Share-Token: fixture-share' \
+    --data '{}' "$address/api/yourspotify.v1.StatisticsService/GetOverview")
+  python3 -c 'import json, sys; data = json.load(sys.stdin); assert data["total"]["listens"] == "2"' <<< "$overview"
+}
+
 for edition in upstream hanuta; do
   volume=$(docker volume create)
   migration=(
@@ -62,28 +84,25 @@ for edition in upstream hanuta; do
 
   app=$(docker run --detach --publish 127.0.0.1::8080 --volume "$volume:/data" \
     --env DISABLE_MUSICBRAINZ=true "$image")
-  address="http://$(docker port "$app" 8080/tcp)"
-  for _ in {1..30}; do
-    if curl --fail --silent "$address/healthz" >/dev/null; then
-      break
-    fi
-    if [[ $(docker inspect --format '{{.State.Running}}' "$app") != true ]]; then
-      docker logs "$app"
-      exit 1
-    fi
-    sleep 1
-  done
-  overview=$(curl --fail --silent --show-error \
-    --header 'Content-Type: application/json' --header 'Connect-Protocol-Version: 1' \
-    --header 'X-YourSpotify-Share-Token: fixture-share' \
-    --data '{}' "$address/api/yourspotify.v1.StatisticsService/GetOverview")
-  python3 -c 'import json, sys; data = json.load(sys.stdin); assert data["total"]["listens"] == "2"' <<< "$overview"
+  check_overview
   docker exec "$app" /usr/local/bin/yourspotify backup /data/fixture-backup.sqlite
   docker exec "$app" test -s /data/fixture-backup.sqlite
   docker stop --time 20 "$app" >/dev/null
   [[ $(docker inspect --format '{{.State.ExitCode}}' "$app") == 0 ]]
   docker rm "$app" >/dev/null
   app=
+
+  restored=$(docker volume create)
+  docker run --rm --entrypoint /bin/sh \
+    --volume "$volume:/backup:ro" --volume "$restored:/data" "$image" \
+    -c 'cp /backup/fixture-backup.sqlite /data/yourspotify.sqlite'
+  app=$(docker run --detach --publish 127.0.0.1::8080 --volume "$restored:/data" \
+    --env DISABLE_MUSICBRAINZ=true "$image")
+  check_overview
+  docker rm --force "$app" >/dev/null
+  app=
+  docker volume rm "$restored" >/dev/null
+  restored=
   docker volume rm "$volume" >/dev/null
   volume=
 done
