@@ -22,6 +22,8 @@ message HistoryImport {
   google.protobuf.Timestamp retry_at = 6;
   string pause_reason = 7;
   google.protobuf.Timestamp created_at = 8;
+  // An application-defined diagnostic code without uploaded content.
+  string failure_reason = 9;
 }
 
 message ListImportsRequest {

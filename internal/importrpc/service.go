@@ -127,7 +127,8 @@ func jobMessage(row storedb.ImportJob) *yourspotifyv1.HistoryImport {
 	job := &yourspotifyv1.HistoryImport{
 		Id: strconv.FormatInt(row.ID, 10), Format: row.Kind, Status: row.Status,
 		Position: uint64(max(0, row.Position)), PauseReason: string(importservice.JobPauseReason(row)),
-		CreatedAt: timestamppb.New(time.UnixMilli(row.CreatedAtMS)),
+		CreatedAt:     timestamppb.New(time.UnixMilli(row.CreatedAtMS)),
+		FailureReason: importservice.JobFailureReason(row),
 	}
 	if row.Total.Valid && row.Total.Int64 >= 0 {
 		total := uint64(row.Total.Int64)
@@ -151,6 +152,10 @@ func (s *Service) Upload(w http.ResponseWriter, r *http.Request, owner int64) {
 			http.Error(w, "account not found", http.StatusNotFound)
 		case errors.Is(err, importservice.ErrConflict):
 			http.Error(w, "another history import is active", http.StatusConflict)
+		case errors.Is(err, importservice.ErrUploadBusy):
+			http.Error(w, "other history uploads are in progress", http.StatusTooManyRequests)
+		case errors.Is(err, importservice.ErrUploadCapacity):
+			http.Error(w, "history upload storage is full", http.StatusInsufficientStorage)
 		case r.Context().Err() == nil:
 			s.logger.ErrorContext(r.Context(), "accept history import upload", "error", err)
 			http.Error(w, "could not accept history import", http.StatusInternalServerError)
