@@ -16,18 +16,11 @@ export class Version {
   }
 
   isNewerThan(version: Version) {
-    for (let i = 0; i < this.parts.length; i += 1) {
-      const currentPart = this.parts[i]!;
-      const currentVersionPart = version.parts[i];
-
-      if (!currentVersionPart) {
-        return false;
-      }
-      if (currentPart && !currentVersionPart) {
-        return true;
-      }
-      if (currentPart > currentVersionPart) {
-        return true;
+    for (let i = 0; i < Math.max(this.parts.length, version.parts.length); i += 1) {
+      const currentPart = this.parts[i] ?? 0;
+      const otherPart = version.parts[i] ?? 0;
+      if (currentPart !== otherPart) {
+        return currentPart > otherPart;
       }
     }
     return false;

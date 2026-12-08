@@ -1,4 +1,4 @@
-import { Gauge, Counter, collectDefaultMetrics } from "prom-client";
+import { Gauge, Counter, collectDefaultMetrics } from "@prometheus-io/client";
 
 export class Metrics {
   static httpRequestsTotal = new Counter({

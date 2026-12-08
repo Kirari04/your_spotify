@@ -1,21 +1,20 @@
 packages:
   - apps/*
 
-allowBuilds:
-  core-js-pure: true
-
 catalog:
   '@eslint/json': 1.2.0
-  '@rsbuild/core': 2.0.15
+  '@rsbuild/core': 2.3.8
   globals: 17.6.0
   typescript: 6.0.3
   typescript-eslint: 8.59.3
   oxfmt: 0.55.0
   oxlint: 1.70.0
 
-minimumReleaseAgeExclude:
-  - uuid@14.0.1
-
 onlyBuiltDependencies:
   - core-js
   - unrs-resolver
+
+overrides:
+  migrate>minimatch: ^11.0.8
+  nodemon>minimatch: ^11.0.8
+  oxfmt>tinypool: ^2.1.2

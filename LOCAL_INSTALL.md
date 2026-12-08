@@ -1,77 +1,22 @@
-# Local installation (no docker)
+# Local development
 
-## Prerequisites
+Use Node.js from `.node-version`, Corepack, and MongoDB 8. Install workspace dependencies from the repository root.
 
-You will need to have
-
-- Git clone of this repo (you can `git clone git@github.com:Yooooomi/your_spotify.git --depth=1`)
-- A mongo database
-- NodeJS
-
-## Hosting backend
-
-- Go to the server directory and `yarn` in it
-- Run `yarn build`
-- Run `yarn migrate` with the right environment variables
-- Run `node lib/bin/www.js` the right environment variables
-
-The environment variables are the same as in the docker-compose for server, with an additional `PORT` variable you can set.
-
-## Hosting client
-
-- Go to the client directory and `yarn` in it
-- Run `yarn build`
-- In the build directory produced, copy `variables-template.js` into `variables.js` and replace the endpoint with the API_ENDPOINT, that is the endpoint of your backend
-- Host the static website in the build directory the way you want, I personally use `serve`
-
-> Note that you need to redirect all 404 errors to index.html, serve does this by default.
-> You can find an `.htaccess` file for Apache2.
-
-### Using systemd user unit
-
-You can have the Mongo and backend running through systemd user units.
-
-- Create a systemd unit file in your home directory at `.config/systemd/user/` (create the folders if they don't exist) and name it something like `your_spotify.service`.
-
-File content should be something like (seperate one for MongoDB if needed):
-
-```
-[Unit]
-Description=Your Spotify Backend
-Wants=network-online.target mongodb.service
-After=syslog.target network.target nss-lookup.target network-online.target
-
-[Service]
-EnvironmentFile=/home/YOUR_USER/sites/applications/spotify/your_spotify/server/.env
-ExecStart=/home/YOUR_USER/.nvm/versions/node/v16.14.0/bin/node lib/bin/www
-StandardOutput=journal
-Restart=on-failure
-WorkingDirectory=/home/YOUR_USER/sites/applications/spotify/your_spotify/server
-
-[Install]
-WantedBy=multi-user.target
+```sh
+corepack enable
+pnpm install --frozen-lockfile
+pnpm -r --if-present typecheck
+pnpm -r --if-present build
 ```
 
-> Refrenced env file only has the ENV variables in it.
+Set the server environment variables from the [README](README.md#environment). For MongoDB running on the same host, use `MONGO_ENDPOINT=mongodb://127.0.0.1:27017/your_spotify`. Set `API_ENDPOINT=http://127.0.0.1:8080` and `CLIENT_ENDPOINT=http://127.0.0.1:3000` for local development.
 
-Example MongoDB version of the systemd unit file:
+Run the database migrations once, then start the API and frontend in separate terminals.
 
-```
-[Unit]
-Description=MongoDB
-Wants=network-online.target
-After=syslog.target network.target nss-lookup.target network-online.target
-
-[Service]
-Type=forking
-ExecStart=/home/YOUR_USER/filesystem/bin/mongod --dbpath /home/YOUR_USER/filesystem/var/lib/mongo --logpath /home/YOUR_USER/filesystem/var/log/mongodb/mongod.log --fork --bind_ip 127.0.0.1 --port 40097
-StandardOutput=journal
-Restart=on-failure
-WorkingDirectory=/home/YOUR_USER/filesystem/
-
-[Install]
-WantedBy=multi-user.target
+```sh
+pnpm --filter @your_spotify/server migrate
+pnpm --filter @your_spotify/server dev
+pnpm --filter @your_spotify/client start
 ```
 
-- Enable the services and start them with `systemctl --user --now enable mongodb` and `systemctl --user --now enable your_spotify`.
-- The backend should have started up properly.
+The frontend reads its API URL from `apps/client/public/variables.js` during development. For a production build, configure the corresponding file in `apps/client/build` and serve that directory with an HTML fallback for client-side routes.

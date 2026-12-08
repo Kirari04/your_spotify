@@ -1,6 +1,6 @@
 services:
   server:
-    image: yooooomi/your_spotify_server
+    image: ghcr.io/kirari04/your_spotify-server:${YOUR_SPOTIFY_TAG:-latest}
     restart: always
     ports:
       - "8080:8080"
@@ -22,7 +22,7 @@ services:
       - ./your_spotify_db:/data/db
 
   web:
-    image: yooooomi/your_spotify_client
+    image: ghcr.io/kirari04/your_spotify-client:${YOUR_SPOTIFY_TAG:-latest}
     restart: always
     ports:
       - "3000:3000"

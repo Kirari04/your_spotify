@@ -1,5 +1,4 @@
-![Build CI](https://github.com/Yooooomi/your_spotify/workflows/Nightly%20build%20CI/badge.svg)
-![Release CI](https://github.com/Yooooomi/your_spotify/workflows/Release%20CI/badge.svg)
+![CI and publish](https://github.com/Kirari04/your_spotify/actions/workflows/ci.yml/badge.svg?branch=main)
 [![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate/?hosted_button_id=BLAPT49PK9A8G)
 
 <p align='center'>
@@ -42,44 +41,13 @@ It's composed of a web server which polls the Spotify API every now and then and
 
 ## Using `docker-compose`
 
-Follow the [docker-compose-example.yml](https://github.com/Yooooomi/your_spotify/blob/master/docker-compose-example.yml) to host your application through docker.
+Copy [docker-compose-example.yml](docker-compose-example.yml), set your Spotify credentials, and start it with `docker compose -f docker-compose-example.yml up -d`.
 
-```yml
-services:
-  server:
-    image: yooooomi/your_spotify_server
-    restart: always
-    ports:
-      - "8080:8080"
-    links:
-      - mongo
-    depends_on:
-      - mongo
-    environment:
-      API_ENDPOINT: http://localhost:8080 # This MUST be included as a valid URL in the spotify dashboard (see below)
-      CLIENT_ENDPOINT: http://localhost:3000
-      SPOTIFY_PUBLIC: __your_spotify_client_id__
-      SPOTIFY_SECRET: __your_spotify_secret__
-
-  web:
-    image: yooooomi/your_spotify_client
-    restart: always
-    ports:
-      - "3000:3000"
-    environment:
-      API_ENDPOINT: http://localhost:8080
-
-  mongo:
-    container_name: mongo
-    image: mongo:8
-    volumes:
-      - ./your_spotify_db:/data/db
-
-```
+Each successful push to `main` publishes client and server images to GitHub Container Registry with a commit tag and `latest`. Changing the version in the root, client, and server package manifests together also creates a [GitHub release](https://github.com/Kirari04/your_spotify/releases) and publishes versioned images. Set `YOUR_SPOTIFY_TAG` to a release tag to pin both images. If the packages are private, authenticate to `ghcr.io` with a GitHub token that has `read:packages` access before pulling.
 
 ## Installing locally (not recommended)
 
-You can follow the instructions [here](https://github.com/Yooooomi/your_spotify/blob/master/LOCAL_INSTALL.md). Note that you will still have to do the steps below.
+You can follow the instructions [here](LOCAL_INSTALL.md). Note that you will still have to do the steps below.
 
 ## Environment
 
@@ -117,7 +85,7 @@ To do so, you need to create a **Spotify application** [here](https://developer.
 1. Click on **Create app**.
 2. Fill out all the information.
 3. Set the redirect URI, corresponding to your **server** location on the internet (or your local network) adding the suffix **/oauth/spotify/callback** (**/api/oauth/spotify/callback** if using the [linuxserver](https://github.com/linuxserver/docker-your_spotify) image).
-- i.e: `http://localhost:8080/oauth/spotify/callback` or `http://home.mydomain.com/your_spotify_backend/oauth/spotify/callback`
+- i.e: `http://127.0.0.1:8080/oauth/spotify/callback` or `https://home.mydomain.com/your_spotify_backend/oauth/spotify/callback`
 4. Check **Web API**
 5. Check **I understand and agree**
 6. Hit **Settings** at the top right corner
@@ -190,7 +158,7 @@ Any user can set his proper timezone in the settings, it will be used for any co
 
 # Contributing
 
-If you have any issue or any idea that could make the project better, feel free to open an [issue](https://github.com/Yooooomi/your_spotify/issues/new/choose). I'd love to hear about new ideas or bugs you are encountering.
+If you have any issue or any idea that could make the project better, feel free to open an [issue](https://github.com/Kirari04/your_spotify/issues/new/choose). I'd love to hear about new ideas or bugs you are encountering.
 
 # Sponsoring
 

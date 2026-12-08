@@ -1,6 +1,6 @@
+import { register } from "@prometheus-io/client";
 import { Router } from "express";
 import basicAuth from "express-basic-auth";
-import { register } from "prom-client";
 
 import { get } from "../tools/env";
 

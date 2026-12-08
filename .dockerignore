@@ -1,0 +1,9 @@
+.git
+.github
+**/node_modules
+**/build
+.env
+.env.*
+docker-compose-personal.yml
+db_data
+your_spotify_db

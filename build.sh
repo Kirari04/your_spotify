@@ -1,4 +1,5 @@
 #!/bin/sh
+set -eu
 
-cd client && docker build -f Dockerfile.production . -t yooooomi/your_spotify_client:latest ; cd -
-cd server && docker build -f Dockerfile.production . -t yooooomi/your_spotify_server:latest ; cd -
+cd "$(dirname "$0")"
+docker compose -f docker-compose-prod.yml build
