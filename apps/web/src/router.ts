@@ -39,6 +39,11 @@ export const router = createRouter({
       component: () => import("./history/HistoryPage.vue"),
     },
     {
+      path: "/settings/imports",
+      name: "imports",
+      component: () => import("./imports/ImportsPage.vue"),
+    },
+    {
       path: "/login",
       name: "login",
       component: () => import("./LoginPage.vue"),
