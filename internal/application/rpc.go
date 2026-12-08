@@ -20,7 +20,7 @@ import (
 	"github.com/Kirari04/your_spotify/internal/storage"
 )
 
-func newImports(db *storage.Store, client *spotify.Client, directory string, logger *slog.Logger) (*importservice.Service, error) {
+func newImports(db *storage.Store, client *spotify.Client, directory string, logger *slog.Logger) (*importservice.Service, func() uint64, error) {
 	store := importdb.New(db)
 	loadStage := func(ctx context.Context, job historyimport.Job, trackID string) (spotify.Track, []spotify.Artist, error) {
 		staged, err := store.LoadStagedCatalog(ctx, job, trackID)
@@ -29,7 +29,8 @@ func newImports(db *storage.Store, client *spotify.Client, directory string, log
 		}
 		return staged.Track, staged.Artists, nil
 	}
-	return importservice.New(db, store, loadStage, client, directory, logger)
+	service, err := importservice.New(db, store, loadStage, client, directory, logger)
+	return service, store.ProcessedRows, err
 }
 
 func configureRPC(config *httpserver.Config, db *storage.Store, location *time.Location, client *spotify.Client, imports *importservice.Service) {

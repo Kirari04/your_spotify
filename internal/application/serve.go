@@ -24,9 +24,6 @@ import (
 	"github.com/Kirari04/your_spotify/internal/spotifydb"
 	"github.com/Kirari04/your_spotify/internal/storage"
 	"github.com/Kirari04/your_spotify/internal/webui"
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/collectors"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 const DatabaseName = "yourspotify.sqlite"
@@ -92,12 +89,10 @@ func Serve(ctx context.Context, config Config) error {
 		PublicURL: config.PublicURL, Repository: repo, Sessions: sessions, Assets: assets,
 		Logger: config.Logger, MetricsUser: config.MetricsUser, MetricsPass: config.MetricsPass,
 	}
-	if config.MetricsUser != "" {
-		serverConfig.Metrics = metrics(db, databasePath)
-	}
 	var poller *spotify.Poller
 	var client *spotify.Client
 	var imports *importservice.Service
+	var importRows func() uint64
 	if config.SpotifyID != "" {
 		provider, worker, err := spotifyRuntime(ctx, config, db)
 		if err != nil {
@@ -108,7 +103,7 @@ func Serve(ctx context.Context, config Config) error {
 		serverConfig.OAuthReturn = http.HandlerFunc(flow.Callback)
 		poller = worker
 		client = provider.Client
-		imports, err = newImports(db, client, config.DataDirectory, config.Logger)
+		imports, importRows, err = newImports(db, client, config.DataDirectory, config.Logger)
 		if err != nil {
 			return fmt.Errorf("initialize history imports: %w", err)
 		}
@@ -122,6 +117,11 @@ func Serve(ctx context.Context, config Config) error {
 		musicBrainz = enrichment.NewMusicBrainzClient(nil, "")
 	}
 	enrichmentWorker := enrichment.New(db, isrcClient, musicBrainz, config.Logger)
+	var metrics *runtimeMetrics
+	if config.MetricsUser != "" {
+		metrics = newRuntimeMetrics(db, importRows)
+		serverConfig.Metrics = metrics.handler
+	}
 	configureRPC(&serverConfig, db, location, client, imports)
 	server, err := httpserver.New(serverConfig)
 	if err != nil {
@@ -153,6 +153,9 @@ func Serve(ctx context.Context, config Config) error {
 				config.Logger.Error("history import worker stopped", "error", err)
 			}
 		})
+	}
+	if metrics != nil {
+		group.Go(func() { metrics.observeCheckpoints(workers, db) })
 	}
 	group.Go(func() {
 		if err := enrichmentWorker.Run(workers); err != nil && workers.Err() == nil {
@@ -205,25 +208,4 @@ func spotifyRuntime(ctx context.Context, config Config, db *storage.Store) (logi
 		RedirectURL: config.PublicURL.ResolveReference(&url.URL{Path: "/oauth/spotify/callback"}).String(),
 	})
 	return loginProvider{client}, spotify.NewPoller(client, persistence, config.DisablePolling, config.Logger), nil
-}
-
-func metrics(db *storage.Store, databasePath string) http.Handler {
-	registry := prometheus.NewRegistry()
-	registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
-	registry.MustRegister(prometheus.NewCounterFunc(prometheus.CounterOpts{
-		Name: "yourspotify_sqlite_writer_waits_total", Help: "SQLite transactions that waited for the writer connection.",
-	}, func() float64 { return float64(db.WriterStats().WaitCount) }))
-	registry.MustRegister(prometheus.NewCounterFunc(prometheus.CounterOpts{
-		Name: "yourspotify_sqlite_writer_wait_seconds_total", Help: "Time spent waiting for the SQLite writer connection.",
-	}, func() float64 { return db.WriterStats().WaitDuration.Seconds() }))
-	registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{
-		Name: "yourspotify_sqlite_wal_bytes", Help: "Size of the SQLite write-ahead log on disk.",
-	}, func() float64 {
-		file, err := os.Stat(databasePath + "-wal")
-		if err != nil {
-			return 0
-		}
-		return float64(file.Size())
-	}))
-	return promhttp.HandlerFor(registry, promhttp.HandlerOpts{})
 }

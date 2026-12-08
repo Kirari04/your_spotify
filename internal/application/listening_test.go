@@ -77,7 +77,7 @@ func TestSpotifyLoginPollAndImportFeedStatistics(t *testing.T) {
 		Assets: fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("<title>YourSpotify</title>")}},
 		Logger: slog.Default(),
 	}
-	imports, err := newImports(db, client, dataDir, serverConfig.Logger)
+	imports, processedRows, err := newImports(db, client, dataDir, serverConfig.Logger)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,6 +215,9 @@ func TestSpotifyLoginPollAndImportFeedStatistics(t *testing.T) {
 	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &overview) != nil ||
 		overview.Total.Listens != "2" || overview.Timezone != "UTC" {
 		t.Fatalf("overview returned %d: %s", response.Code, response.Body)
+	}
+	if count := processedRows(); count != 1 {
+		t.Fatalf("committed import rows = %d, want 1", count)
 	}
 }
 

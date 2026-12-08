@@ -11,9 +11,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
 	"github.com/pressly/goose/v3"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 //go:generate go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate -f ../../sqlc.yaml
@@ -29,9 +32,10 @@ const (
 )
 
 type Store struct {
-	path    string
-	writer  *sql.DB
-	readers *sql.DB
+	path       string
+	writer     *sql.DB
+	readers    *sql.DB
+	busyWrites atomic.Uint64
 }
 
 // Open creates or opens a database on a local filesystem and applies pending migrations
@@ -162,7 +166,13 @@ type Tx struct {
 // database work inside fn so reads see the batch's writes and mutations maintain
 // their invariants. A nested Store write waits for this transaction's connection.
 // Return mutation errors to roll back the batch and keep external I/O outside fn.
-func (s *Store) Write(ctx context.Context, fn func(*Tx) error) error {
+func (s *Store) Write(ctx context.Context, fn func(*Tx) error) (err error) {
+	defer func() {
+		var sqliteErr *sqlite.Error
+		if errors.As(err, &sqliteErr) && sqliteErr.Code()&0xff == sqlite3.SQLITE_BUSY {
+			s.busyWrites.Add(1)
+		}
+	}()
 	tx, err := s.writer.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -178,6 +188,11 @@ func (s *Store) Write(ctx context.Context, fn func(*Tx) error) error {
 // WriterStats exposes the single connection's queue count and wait duration.
 func (s *Store) WriterStats() sql.DBStats {
 	return s.writer.Stats()
+}
+
+// BusyWrites counts write transactions that returned a SQLite BUSY result.
+func (s *Store) BusyWrites() uint64 {
+	return s.busyWrites.Load()
 }
 
 type WALCheckpoint struct {
