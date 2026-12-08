@@ -43,7 +43,9 @@ func (m *pollMemory) ListPollAccounts(context.Context) ([]PollAccount, error) {
 func (m *pollMemory) MissingCatalog(_ context.Context, candidates CatalogIDs) (CatalogIDs, error) {
 	var missing CatalogIDs
 	for _, id := range candidates.Tracks {
-		if !slices.ContainsFunc(m.tracks, func(track Track) bool { return track.ID == id }) {
+		if !slices.ContainsFunc(m.tracks, func(track Track) bool {
+			return track.ID == id && (track.ISRC != "" || track.ISRCChecked)
+		}) {
 			missing.Tracks = append(missing.Tracks, id)
 		}
 	}
@@ -161,9 +163,9 @@ func TestPollerUsesOriginalCreditsAndMatchesRemovedOrBlacklistedPlays(t *testing
 		if err := poller.pollOnce(t.Context()); err != nil || len(poll.plays) != 6 || len(store.events) != 4 {
 			t.Fatalf("overlapping poll: %d plays, %d fetches, error %v", len(poll.plays), len(store.events), err)
 		}
-		for _, event := range store.events {
-			if event.Source != SourcePolling {
-				t.Fatalf("polling request recorded as %q", event.Source)
+		for i, source := range []Source{SourcePolling, SourceCatalog, SourceCatalog, SourcePolling} {
+			if store.events[i].Source != source {
+				t.Fatalf("request %d recorded as %q, want %q", i, store.events[i].Source, source)
 			}
 		}
 	})
@@ -184,8 +186,22 @@ func TestPollerRollsBackOnInsertFailure(t *testing.T) {
 }
 
 func TestPollerCatalogLookupErrors(t *testing.T) {
-	for _, status := range []int{http.StatusBadRequest, http.StatusNotFound, http.StatusServiceUnavailable} {
-		t.Run(http.StatusText(status), func(t *testing.T) {
+	tests := []struct {
+		name       string
+		status     int
+		body       string
+		definitive bool
+	}{
+		{"bad request", http.StatusBadRequest, "{}", true},
+		{"not found", http.StatusNotFound, "{}", true},
+		{"unauthorized", http.StatusUnauthorized, "{}", false},
+		{"forbidden", http.StatusForbidden, "{}", false},
+		{"unavailable", http.StatusServiceUnavailable, "{}", false},
+		{"invalid JSON", http.StatusOK, "{", false},
+		{"missing artist", http.StatusOK, "{}", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				q := testQueue(t, &requestMemory{}, func(req *http.Request) (*http.Response, error) {
 					switch req.URL.Path {
@@ -194,7 +210,7 @@ func TestPollerCatalogLookupErrors(t *testing.T) {
 					case "/v1/artists/artist":
 						return jsonResponse(200, `{"id":"artist","name":"Artist"}`), nil
 					case "/v1/artists/album-artist":
-						return jsonResponse(status, `{}`), nil
+						return jsonResponse(tt.status, tt.body), nil
 					default:
 						return nil, errors.New("unexpected catalog request")
 					}
@@ -211,23 +227,108 @@ func TestPollerCatalogLookupErrors(t *testing.T) {
 					PlayedAt: time.Now(),
 				}}
 				err := poller.ingest(t.Context(), "user", plays)
-				if status == http.StatusServiceUnavailable {
-					var upstream *HTTPError
-					if !errors.As(err, &upstream) || upstream.StatusCode != status ||
-						len(memory.artists) != 0 || len(memory.tracks) != 0 || len(memory.plays) != 0 {
-						t.Fatalf("failed enrichment returned %v and stored %d artists, %d tracks, %d plays",
-							err, len(memory.artists), len(memory.tracks), len(memory.plays))
-					}
-					return
+				wantArtists := 1
+				if tt.definitive {
+					wantArtists++
 				}
-				if err != nil || len(memory.artists) != 1 || len(memory.tracks) != 1 ||
+				if err != nil || len(memory.artists) != wantArtists || len(memory.tracks) != 1 ||
 					memory.tracks[0].ISRC != "GBA1B1912345" || len(memory.plays) != 1 {
-					t.Fatalf("missing artist returned %v and stored %d artists, %d tracks, %d plays",
+					t.Fatalf("enrichment returned %v and stored %d artists, %d tracks, %d plays",
 						err, len(memory.artists), len(memory.tracks), len(memory.plays))
 				}
 			})
 		})
 	}
+}
+
+const recentTrack = `{"items":[{
+	"played_at":"1999-12-31T23:59:30Z",
+	"track":{"id":"track","duration_ms":1000,"artists":[{"id":"artist","name":"Simplified"}],"album":{"id":"album"}}
+}]}`
+
+func TestPollerPreservesHistoryWhenCatalogCreatesBlock(t *testing.T) {
+	for _, cancelDuringLookup := range []bool{false, true} {
+		name := "commit fetched page"
+		if cancelDuringLookup {
+			name = "respect shutdown cancellation"
+		}
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				requests := &requestMemory{}
+				transport := func(req *http.Request) (*http.Response, error) {
+					switch req.URL.Path {
+					case "/v1/me/player/recently-played":
+						return jsonResponse(200, recentTrack), nil
+					case "/v1/tracks/track":
+						if cancelDuringLookup {
+							cancel()
+						}
+						res := jsonResponse(429, "{}")
+						res.Header.Set("Retry-After", "3600")
+						return res, nil
+					default:
+						t.Errorf("unexpected request: %s", req.URL.Path)
+						return nil, errors.New("unexpected request")
+					}
+				}
+				q := testQueue(t, requests, transport, 0)
+				credentials := &credentialMemory{credentials: Credentials{AccessToken: "live", ExpiresAt: time.Now().Add(time.Hour)}}
+				client := testClient(q, credentials)
+				memory := &pollMemory{accounts: []PollAccount{{UserID: "user"}, {UserID: "another-user"}}}
+				poller := NewPoller(client, memory, false, slog.New(slog.DiscardHandler))
+				err := poller.pollOnce(ctx)
+				if cancelDuringLookup {
+					if !errors.Is(err, context.Canceled) || len(memory.plays) != 0 {
+						t.Fatalf("canceled poll returned %v and saved %d plays", err, len(memory.plays))
+					}
+				} else if err != nil || len(memory.plays) != 1 || len(memory.tracks) != 1 ||
+					memory.tracks[0].ISRCChecked || !slices.Equal(memory.tracks[0].Artists, []ArtistCredit{{ID: "artist", Name: "Simplified"}}) {
+					t.Fatalf("blocked catalog returned %v and saved %d plays with tracks %+v", err, len(memory.plays), memory.tracks)
+				}
+				if err := client.Drain(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				restored := testClient(testQueue(t, requests, transport, 0), credentials)
+				_, err = restored.RecentlyPlayed(t.Context(), "another-user")
+				var limit *RateLimitedError
+				if !errors.As(err, &limit) || limit.Kind != OutcomeBan || len(requests.events) != 2 {
+					t.Fatalf("restored block returned %v with %d attempts", err, len(requests.events))
+				}
+			})
+		})
+	}
+}
+
+func TestPollerCatalogObeysBudgetWhenRetryingIncompleteTracks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		requests := &requestMemory{limit: 2}
+		q := testQueue(t, requests, func(req *http.Request) (*http.Response, error) {
+			switch req.URL.Path {
+			case "/v1/me/player/recently-played":
+				return jsonResponse(200, recentTrack), nil
+			case "/v1/tracks/track":
+				return jsonResponse(503, "{}"), nil
+			default:
+				t.Errorf("unexpected request: %s", req.URL.Path)
+				return nil, errors.New("unexpected request")
+			}
+		}, 0)
+		credentials := &credentialMemory{credentials: Credentials{AccessToken: "live", ExpiresAt: time.Now().Add(time.Hour)}}
+		client := testClient(q, credentials)
+		memory := &pollMemory{accounts: []PollAccount{{UserID: "user"}}}
+		poller := NewPoller(client, memory, false, slog.New(slog.DiscardHandler))
+		for range 2 {
+			if err := poller.pollOnce(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(memory.plays) != 1 || len(requests.events) != 3 || requests.events[1].Source != SourceCatalog ||
+			requests.events[2].Source != SourcePolling {
+			t.Fatalf("budget-limited enrichment stored %d plays with events %+v", len(memory.plays), requests.events)
+		}
+	})
 }
 
 func TestPollerActiveAndIdleCadenceAndDisable(t *testing.T) {

@@ -42,7 +42,7 @@ func (m *requestMemory) ReadBudget(_ context.Context, from, through time.Time) (
 		hour := e.SentAt.Truncate(time.Hour)
 		if !hour.Before(from) && !hour.After(through) {
 			bucket := UsageHour{Hour: hour, Total: 1}
-			if backgroundSource(e.Source) {
+			if e.Source.IsBackground() {
 				bucket.Background = 1
 			}
 			hours = append(hours, bucket)
@@ -280,6 +280,59 @@ func TestQueueTimeoutCountsAndCanceledQueuedRequestIsUnsent(t *testing.T) {
 		}
 		if len(store.events) != 1 || store.events[0].Outcome != OutcomeError {
 			t.Fatalf("events = %+v", store.events)
+		}
+	})
+}
+
+type delayedRequestRecord struct {
+	requestMemory
+	recording, release chan struct{}
+}
+
+func (s *delayedRequestRecord) RecordRequest(ctx context.Context, event RequestEvent) error {
+	close(s.recording)
+	select {
+	case <-s.release:
+		return s.requestMemory.RecordRequest(ctx, event)
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestClientDrainWaitsForCanceledAttemptBookkeeping(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &delayedRequestRecord{recording: make(chan struct{}), release: make(chan struct{})}
+		q := testQueue(t, store, func(*http.Request) (*http.Response, error) {
+			return jsonResponse(204, ""), nil
+		}, DefaultMinDelay)
+		client := testClient(q, &credentialMemory{})
+		start := time.Now()
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 2)
+		go func() { done <- queueGet(ctx, q, "/me", RequestOptions{}) }()
+		<-store.recording
+		go func() { done <- queueGet(ctx, q, "/tracks", RequestOptions{}) }()
+		synctest.Wait()
+		cancel()
+		for range 2 {
+			if err := <-done; !errors.Is(err, context.Canceled) {
+				t.Fatalf("canceled caller returned %v", err)
+			}
+		}
+		drained := make(chan error, 1)
+		go func() { drained <- client.Drain(t.Context()) }()
+		synctest.Wait()
+		select {
+		case err := <-drained:
+			t.Fatalf("drain returned %v before recording the attempt", err)
+		default:
+		}
+		close(store.release)
+		if err := <-drained; err != nil {
+			t.Fatal(err)
+		}
+		if len(store.events) != 1 || store.events[0].Endpoint != "/me" || time.Since(start) != 0 {
+			t.Fatalf("drain finished after %v with events %+v", time.Since(start), store.events)
 		}
 	})
 }

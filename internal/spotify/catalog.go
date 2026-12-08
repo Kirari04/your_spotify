@@ -14,6 +14,9 @@ type CatalogIDs struct {
 	Artists []string
 }
 
+// Skip the rest of the optional lookups if multiple items fail on one page.
+const catalogFailureLimit = 3
+
 type Artist struct {
 	ArtistCredit
 	Images     []Image          `json:"images,omitempty"`
@@ -46,10 +49,14 @@ func (c *Client) TrackISRC(ctx context.Context, userID, trackID string) (string,
 			ID string `json:"id"`
 		} `json:"linked_from"`
 	}
-	if err := c.catalogItem(ctx, userID, "/tracks/"+url.PathEscape(trackID), &track); err != nil {
+	found, err := c.catalogItem(ctx, userID, "/tracks/"+url.PathEscape(trackID), &track)
+	if !found || err != nil {
 		return "", err
 	}
-	if track.ID == "" || !track.catalogTrack() || (track.ID != trackID && track.Linked.ID != trackID) {
+	if track.ID == "" || (track.ID != trackID && track.Linked.ID != trackID) {
+		return "", fmt.Errorf("%w: track lookup returned the wrong ID", errInvalidResponse)
+	}
+	if !track.catalogTrack() {
 		return "", nil
 	}
 	return NormalizeISRC(track.ExternalIDs.ISRC), nil
@@ -57,22 +64,29 @@ func (c *Client) TrackISRC(ctx context.Context, userID, trackID string) (string,
 
 func (c *Client) Artist(ctx context.Context, userID, artistID string) (Artist, error) {
 	var artist Artist
-	if err := c.catalogItem(ctx, userID, "/artists/"+url.PathEscape(artistID), &artist); err != nil {
+	found, err := c.catalogItem(ctx, userID, "/artists/"+url.PathEscape(artistID), &artist)
+	if !found || err != nil {
 		return Artist{}, err
 	}
-	if artist.ID != artistID {
-		return Artist{}, nil
+	if artist.ID != artistID || artist.Name == "" {
+		return Artist{}, fmt.Errorf("%w: artist lookup returned no matching artist name", errInvalidResponse)
 	}
 	return artist, nil
 }
 
-func (c *Client) catalogItem(ctx context.Context, userID, path string, dst any) error {
-	err := c.Do(ctx, userID, http.MethodGet, path, nil, dst, RequestOptions{Source: SourcePolling})
+func (c *Client) catalogItem(ctx context.Context, userID, path string, dst any) (bool, error) {
+	opts := RequestOptions{Source: SourceCatalog}
+	access, err := c.requestAccessToken(ctx, userID, opts)
+	if err != nil {
+		return false, err
+	}
+	// Only the catalog endpoint can give a definitive answer for this ID.
+	err = c.do(ctx, access, http.MethodGet, apiBase+path, nil, dst, opts)
 	var response *HTTPError
 	if errors.As(err, &response) && (response.StatusCode == http.StatusBadRequest || response.StatusCode == http.StatusNotFound) {
-		return nil
+		return false, nil
 	}
-	return err
+	return err == nil, err
 }
 
 // Plan the lookups from the entire page so repeated plays share metadata.
@@ -98,7 +112,13 @@ func catalogCandidates(plays []PlayedTrack) (CatalogIDs, map[string]string) {
 			}
 		}
 	}
-	candidates.Tracks = slices.DeleteFunc(candidates.Tracks, func(id string) bool { return isrcs[id] != "" })
+	candidates.Tracks = slices.DeleteFunc(candidates.Tracks, func(id string) bool {
+		if isrcs[id] != "" {
+			return true
+		}
+		delete(isrcs, id)
+		return false
+	})
 	return candidates, isrcs
 }
 
@@ -108,10 +128,38 @@ func (p *Poller) enrichCatalog(ctx context.Context, userID string, plays []Playe
 	if err != nil {
 		return nil, nil, fmt.Errorf("check Spotify catalog: %w", err)
 	}
+	artists := p.lookupCatalog(ctx, userID, missing, isrcs)
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	enriched := slices.Clone(plays)
+	for i := range enriched {
+		track := &enriched[i].Track
+		if track.ISRC == "" {
+			track.ISRC, track.ISRCChecked = isrcs[track.ID]
+		}
+	}
+	return enriched, artists, nil
+}
+
+func (p *Poller) lookupCatalog(ctx context.Context, userID string, missing CatalogIDs, isrcs map[string]string) []Artist {
+	failures := 0
+	stop := func(err error) bool {
+		failures++
+		p.logger.Debug("Spotify catalog lookup incomplete", "user", userID, "error", err)
+		// A persisted block or exhausted budget also stops enrichment here.
+		// The history page can still be saved using the credits it contains.
+		var response *HTTPError
+		itemFailure := errors.Is(err, errInvalidResponse) || (errors.As(err, &response) && response.StatusCode >= 500)
+		return ctx.Err() != nil || failures >= catalogFailureLimit || !itemFailure
+	}
 	for _, trackID := range missing.Tracks {
 		isrc, err := p.client.TrackISRC(ctx, userID, trackID)
 		if err != nil {
-			return nil, nil, err
+			if stop(err) {
+				return nil
+			}
+			continue
 		}
 		isrcs[trackID] = isrc
 	}
@@ -119,18 +167,15 @@ func (p *Poller) enrichCatalog(ctx context.Context, userID string, plays []Playe
 	for _, artistID := range missing.Artists {
 		artist, err := p.client.Artist(ctx, userID, artistID)
 		if err != nil {
-			return nil, nil, err
+			if stop(err) {
+				break
+			}
+			continue
 		}
-		if artist.ID != "" {
-			artists = append(artists, artist)
-		}
+		// A definitive miss still records completion, with the name supplied
+		// by the simplified credits during ingestion.
+		artist.ID = artistID
+		artists = append(artists, artist)
 	}
-	enriched := slices.Clone(plays)
-	for i := range enriched {
-		track := &enriched[i].Track
-		if track.ISRC == "" {
-			track.ISRC = isrcs[track.ID]
-		}
-	}
-	return enriched, artists, nil
+	return artists
 }

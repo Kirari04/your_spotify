@@ -46,7 +46,7 @@ func (s *Store) ReadBudget(ctx context.Context, from, through time.Time) (int, [
 		}
 		hour := &hours[len(hours)-1]
 		hour.Total += int(row.Count)
-		if row.Label == string(spotify.SourceImport) || row.Label == string(spotify.SourceISRC) {
+		if spotify.Source(row.Label).IsBackground() {
 			hour.Background += int(row.Count)
 		}
 	}

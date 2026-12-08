@@ -67,8 +67,9 @@ type Client struct {
 	store CredentialsStore
 	oauth oauth2.Config
 
-	mu    sync.Mutex
-	gates map[string]*userGate
+	mu      sync.Mutex
+	gates   map[string]*userGate
+	drained chan struct{} // nil when no credential work holds a gate
 }
 
 type userGate struct {
@@ -100,6 +101,21 @@ func NewClient(queue *Queue, store CredentialsStore, config OAuthConfig) *Client
 			},
 		},
 	}
+}
+
+// Drain waits for detached credential refreshes and queued attempt
+// bookkeeping. Call it after stopping all HTTP and poller work that can use
+// the client, and before closing their shared store. The context bounds the
+// wait and leaves in-flight work running if the wait expires.
+func (c *Client) Drain(ctx context.Context) error {
+	c.mu.Lock()
+	done := c.drained
+	c.mu.Unlock()
+	if err := waitDrained(ctx, done); err != nil {
+		return err
+	}
+	// A detached refresh can submit OAuth work until it releases its gate.
+	return c.queue.Drain(ctx)
 }
 
 // AuthorizationURL creates a fresh state for the caller to store in its OAuth cookie.
@@ -149,20 +165,24 @@ func (c *Client) Do(ctx context.Context, userID, method, path string, body, dst 
 	if err != nil {
 		return err
 	}
-	if err := wait(ctx, opts.Slowdown); err != nil {
-		return err
-	}
-	if block := c.queue.Block(); !block.Until.IsZero() {
-		return &RateLimitedError{Until: block.Until, Kind: block.Kind}
-	}
-	if err := c.queue.checkBudget(ctx, opts.Source); err != nil {
-		return err
-	}
-	access, err := c.accessToken(ctx, userID, opts.Source)
+	access, err := c.requestAccessToken(ctx, userID, opts)
 	if err != nil {
 		return err
 	}
 	return c.do(ctx, access, method, endpoint, body, dst, opts)
+}
+
+func (c *Client) requestAccessToken(ctx context.Context, userID string, opts RequestOptions) (string, error) {
+	if err := wait(ctx, opts.Slowdown); err != nil {
+		return "", err
+	}
+	if block := c.queue.Block(); !block.Until.IsZero() {
+		return "", &RateLimitedError{Until: block.Until, Kind: block.Kind}
+	}
+	if err := c.queue.checkBudget(ctx, opts.Source); err != nil {
+		return "", err
+	}
+	return c.accessToken(ctx, userID, opts.Source)
 }
 
 func (c *Client) do(ctx context.Context, accessToken, method, endpoint string, body, dst any, opts RequestOptions) error {
@@ -328,6 +348,9 @@ func (c *Client) lockUser(ctx context.Context, userID string) (func(), error) {
 	c.mu.Lock()
 	gate := c.gates[userID]
 	if gate == nil {
+		if len(c.gates) == 0 {
+			c.drained = make(chan struct{})
+		}
 		gate = &userGate{busy: make(chan struct{}, 1)}
 		c.gates[userID] = gate
 	}
@@ -339,6 +362,10 @@ func (c *Client) lockUser(ctx context.Context, userID string) (func(), error) {
 		gate.refs--
 		if gate.refs == 0 {
 			delete(c.gates, userID)
+			if len(c.gates) == 0 {
+				close(c.drained)
+				c.drained = nil
+			}
 		}
 		c.mu.Unlock()
 	}

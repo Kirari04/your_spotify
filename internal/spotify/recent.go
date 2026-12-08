@@ -39,6 +39,8 @@ type Track struct {
 	Explicit    bool           `json:"explicit"`
 	Artists     []ArtistCredit `json:"artists"`
 	Album       Album          `json:"album"`
+	// ISRCChecked also covers a definitive lookup with no usable ISRC.
+	ISRCChecked bool `json:"-"`
 }
 
 type PlayedTrack struct {

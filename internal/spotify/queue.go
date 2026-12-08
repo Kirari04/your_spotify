@@ -89,7 +89,7 @@ type Queue struct {
 	mu       sync.Mutex
 	high     []*queuedRequest
 	normal   []*queuedRequest
-	running  bool
+	drained  chan struct{} // nil while idle
 	nextSend time.Time
 	block    Block
 }
@@ -120,6 +120,27 @@ func (q *Queue) Block() Block {
 	return Block{}
 }
 
+// Drain waits for queued requests and their attempt bookkeeping. Stop request
+// producers before calling it so the queue stays idle after it returns.
+func (q *Queue) Drain(ctx context.Context) error {
+	q.mu.Lock()
+	done := q.drained
+	q.mu.Unlock()
+	return waitDrained(ctx, done)
+}
+
+func waitDrained(ctx context.Context, done <-chan struct{}) error {
+	if done == nil {
+		return nil
+	}
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func (q *Queue) do(req *http.Request, opts RequestOptions, auth bool) (*http.Response, error) {
 	if req.Body != nil {
 		defer req.Body.Close()
@@ -137,8 +158,8 @@ func (q *Queue) do(req *http.Request, opts RequestOptions, auth bool) (*http.Res
 	q.mu.Lock()
 	pending := q.pending(opts.Priority)
 	*pending = append(*pending, item)
-	if !q.running {
-		q.running = true
+	if q.drained == nil {
+		q.drained = make(chan struct{})
 		go q.run()
 	}
 	q.mu.Unlock()
@@ -167,21 +188,23 @@ func (q *Queue) run() {
 			pending = &q.normal
 		}
 		if len(*pending) == 0 {
-			q.running = false
+			close(q.drained)
+			q.drained = nil
 			q.mu.Unlock()
 			return
 		}
 
 		block := q.block
 		blocked := block.Until.After(time.Now())
+		item := (*pending)[0]
 		// Choose the item after the wait so new high-priority work can pass it.
-		if delay := time.Until(q.nextSend); !blocked && delay > 0 {
+		if delay := time.Until(q.nextSend); !blocked && delay > 0 && item.req.Context().Err() == nil {
 			q.mu.Unlock()
-			time.Sleep(delay)
+			// A canceled head can be discarded immediately during shutdown.
+			_ = wait(item.req.Context(), delay)
 			continue
 		}
 
-		item := (*pending)[0]
 		(*pending)[0] = nil
 		*pending = (*pending)[1:]
 		q.mu.Unlock()
@@ -211,7 +234,7 @@ func (q *Queue) run() {
 }
 
 func (q *Queue) checkBudget(ctx context.Context, source Source) error {
-	if !backgroundSource(source) {
+	if !source.IsBackground() {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, recordTimeout)

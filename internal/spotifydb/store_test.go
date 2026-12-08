@@ -164,7 +164,7 @@ func TestRequestBudgetAndBlockPersistence(t *testing.T) {
 	for _, event := range []spotify.RequestEvent{
 		{SentAt: from.Add(-time.Millisecond), Source: spotify.SourceImport, Outcome: spotify.OutcomeOK},
 		{SentAt: from.Add(time.Millisecond), Source: spotify.SourcePolling, Outcome: spotify.OutcomeOK},
-		{SentAt: now, Source: spotify.SourceImport, Outcome: spotify.OutcomeOK},
+		{SentAt: now, Source: spotify.SourceCatalog, Outcome: spotify.OutcomeOK},
 		{SentAt: current.Add(time.Hour), Source: spotify.SourceISRC, Outcome: spotify.OutcomeOK},
 	} {
 		check(t, store.RecordRequest(ctx, event))
@@ -368,7 +368,7 @@ func TestMissingCatalogAndEnrichedArtist(t *testing.T) {
 		Popularity:   new(0),
 		Followers:    &spotify.ArtistFollowers{Total: 7},
 	}
-	track := spotify.Track{ID: "track-present", Album: spotify.Album{ID: "album"}, Artists: []spotify.ArtistCredit{credit}}
+	track := spotify.Track{ID: "track-present", ISRC: "GBA1B1912345", Album: spotify.Album{ID: "album"}, Artists: []spotify.ArtistCredit{credit}}
 	check(t, store.WithIngestion(ctx, func(tx spotify.IngestionTx) error {
 		if err := tx.UpsertArtist(ctx, enriched); err != nil {
 			return err
@@ -387,5 +387,73 @@ func TestMissingCatalogAndEnrichedArtist(t *testing.T) {
 	const metadata = `{"images":[{"url":"https://example.test/artist","width":100,"height":100}],"genres":["classical","piano"],"popularity":0,"followers":{"total":7}}`
 	if row.Name != enriched.Name || row.MetadataJSON != metadata {
 		t.Fatalf("simplified track credits changed enriched artist = %+v", row)
+	}
+}
+
+func TestPartialCatalogCanRecoverAndDefinitiveMissesStayCached(t *testing.T) {
+	db, store, _ := testStore(t)
+	ctx := t.Context()
+	artist := spotify.ArtistCredit{ID: "artist", Name: "Simplified"}
+	absentArtist := spotify.ArtistCredit{ID: "absent-artist", Name: "Simplified guest"}
+	track := spotify.Track{ID: "track", Album: spotify.Album{ID: "album"}, Artists: []spotify.ArtistCredit{artist, absentArtist}}
+	absentTrack := track
+	absentTrack.ID = "absent-track"
+	candidates := spotify.CatalogIDs{Tracks: []string{track.ID, absentTrack.ID}, Artists: []string{artist.ID, absentArtist.ID}}
+	check(t, store.WithIngestion(ctx, func(tx spotify.IngestionTx) error {
+		for _, track := range []spotify.Track{track, absentTrack} {
+			if _, err := tx.UpsertTrack(ctx, track); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	missing, err := store.MissingCatalog(ctx, candidates)
+	check(t, err)
+	if !reflect.DeepEqual(missing, candidates) {
+		t.Fatalf("partial catalog needs %+v, want %+v", missing, candidates)
+	}
+
+	track.ISRC = "GBA1B1912345"
+	absentTrack.ISRCChecked = true
+	check(t, store.WithIngestion(ctx, func(tx spotify.IngestionTx) error {
+		if err := tx.UpsertArtist(ctx, spotify.Artist{ArtistCredit: artist, Genres: []string{"folk"}}); err != nil {
+			return err
+		}
+		if err := tx.UpsertArtist(ctx, spotify.Artist{ArtistCredit: spotify.ArtistCredit{ID: absentArtist.ID}}); err != nil {
+			return err
+		}
+		for _, track := range []spotify.Track{track, absentTrack} {
+			if _, err := tx.UpsertTrack(ctx, track); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+
+	// A later simplified page preserves the results of both lookups.
+	track.ISRC = ""
+	absentTrack.ISRCChecked = false
+	check(t, store.WithIngestion(ctx, func(tx spotify.IngestionTx) error {
+		for _, track := range []spotify.Track{track, absentTrack} {
+			if _, err := tx.UpsertTrack(ctx, track); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	missing, err = store.MissingCatalog(ctx, candidates)
+	check(t, err)
+	if len(missing.Tracks) != 0 || len(missing.Artists) != 0 {
+		t.Fatalf("completed catalog unexpectedly needs %+v", missing)
+	}
+	guest, err := db.Read().GetArtistBySpotifyID(ctx, absentArtist.ID)
+	check(t, err)
+	if guest.Name != absentArtist.Name {
+		t.Fatalf("artist lookup miss replaced the simplified name with %q", guest.Name)
+	}
+	stored, err := db.Read().GetTrackBySpotifyID(ctx, absentTrack.ID)
+	check(t, err)
+	if stored.ISRC.Valid || stored.MetadataJSON != `{"disc_number":0,"explicit":false,"spotify_catalog_checked":true,"track_number":0}` {
+		t.Fatalf("track lookup miss = %+v", stored)
 	}
 }

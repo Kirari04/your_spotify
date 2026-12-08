@@ -270,10 +270,28 @@ func TestRefreshStopsAfterConflictWithUnusableCredentials(t *testing.T) {
 	})
 }
 
-func TestCanceledCallerDoesNotLoseRotatedRefreshToken(t *testing.T) {
+type delayedCredentialSave struct {
+	credentialMemory
+	saving, release chan struct{}
+}
+
+func (s *delayedCredentialSave) CompareAndSwapCredentials(ctx context.Context, userID string, previous, next Credentials) (bool, error) {
+	close(s.saving)
+	select {
+	case <-s.release:
+		return s.credentialMemory.CompareAndSwapCredentials(ctx, userID, previous, next)
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
+}
+
+func TestClientDrainWaitsForCanceledCallersRotatedRefreshToken(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := &requestMemory{}
-		credentials := &credentialMemory{credentials: Credentials{RefreshToken: "original"}}
+		credentials := &delayedCredentialSave{
+			credentialMemory: credentialMemory{credentials: Credentials{RefreshToken: "original"}},
+			saving:           make(chan struct{}), release: make(chan struct{}),
+		}
 		refreshing := make(chan struct{})
 		refreshed := make(chan struct{})
 		q := testQueue(t, store, func(req *http.Request) (*http.Response, error) {
@@ -299,10 +317,30 @@ func TestCanceledCallerDoesNotLoseRotatedRefreshToken(t *testing.T) {
 		if err := <-done; !errors.Is(err, context.Canceled) {
 			t.Fatalf("canceled caller returned %v", err)
 		}
+		drainCtx, cancelDrain := context.WithTimeout(t.Context(), time.Second)
+		defer cancelDrain()
+		if err := client.Drain(drainCtx); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("drain returned %v while Spotify still held the response", err)
+		}
 		close(refreshed)
+		<-credentials.saving
+		drained := make(chan error, 1)
+		go func() { drained <- client.Drain(t.Context()) }()
 		synctest.Wait()
-		if len(store.events) != 1 || credentials.credentials.RefreshToken != "rotated" {
-			t.Fatal("cancellation lost the rotated refresh token")
+		select {
+		case err := <-drained:
+			t.Fatalf("drain returned %v before saving the rotated token", err)
+		default:
+		}
+		close(credentials.release)
+		if err := <-drained; err != nil {
+			t.Fatal(err)
+		}
+		saved, err := credentials.LoadCredentials(t.Context(), "user")
+		if err != nil || len(store.events) != 1 || credentials.saves != 1 ||
+			saved.RefreshToken != "rotated" || saved.AccessToken != "fresh" {
+			t.Fatalf("drain retained rotated credentials = %t, counted attempts = %d, saves = %d, error = %v",
+				saved.RefreshToken == "rotated" && saved.AccessToken == "fresh", len(store.events), credentials.saves, err)
 		}
 	})
 }

@@ -35,14 +35,15 @@ type Listen struct {
 
 type PollStore interface {
 	ListPollAccounts(context.Context) ([]PollAccount, error)
-	// MissingCatalog returns the candidate Spotify IDs absent from the catalog.
+	// MissingCatalog returns candidates absent from or incomplete in the catalog.
 	MissingCatalog(ctx context.Context, candidates CatalogIDs) (CatalogIDs, error)
 	// WithIngestion executes fn in one write transaction and rolls back on error.
 	WithIngestion(ctx context.Context, fn func(IngestionTx) error) error
 }
 
 type IngestionTx interface {
-	// UpsertArtist stores the full metadata before tracks reference the artist.
+	// UpsertArtist stores an artist lookup result before tracks reference the
+	// artist. An empty name represents a definitive miss.
 	UpsertArtist(ctx context.Context, artist Artist) error
 	// UpsertTrack stores the Spotify version and embedded catalog data and
 	// returns its canonical Spotify ID when one can be resolved. Simplified
@@ -173,6 +174,9 @@ func retryablePollError(err error) bool {
 }
 
 func (p *Poller) ingest(ctx context.Context, userID string, plays []PlayedTrack) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if len(plays) == 0 {
 		return nil
 	}

@@ -14,6 +14,7 @@ const (
 	SourcePolling Source = "polling"
 	SourceImport  Source = "import"
 	SourceISRC    Source = "isrc"
+	SourceCatalog Source = "catalog"
 	SourceAlbums  Source = "albums"
 	SourceAuth    Source = "auth"
 	SourceOther   Source = "other"
@@ -59,7 +60,7 @@ type RequestEvent struct {
 type UsageHour struct {
 	Hour       time.Time
 	Total      int
-	Background int // SourceImport plus SourceISRC
+	Background int // Attempts with a budget-checked source.
 }
 
 type BudgetUsage struct {
@@ -112,13 +113,14 @@ type RequestStore interface {
 	RecordRequest(context.Context, RequestEvent) error
 }
 
-func backgroundSource(source Source) bool {
-	return source == SourceImport || source == SourceISRC
+// IsBackground reports whether requests from this source are budget-checked.
+func (source Source) IsBackground() bool {
+	return source == SourceImport || source == SourceISRC || source == SourceCatalog
 }
 
 func normalizeSource(source Source) Source {
 	switch source {
-	case SourcePolling, SourceImport, SourceISRC, SourceAlbums, SourceAuth:
+	case SourcePolling, SourceImport, SourceISRC, SourceCatalog, SourceAlbums, SourceAuth:
 		return source
 	default:
 		return SourceOther
