@@ -222,6 +222,48 @@ func TestQueueDoesNotReplayWriteAndStillHonorsRetryAfter(t *testing.T) {
 	})
 }
 
+func TestCanceledWriteReportsWhetherItDispatched(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		started := make(chan struct{})
+		q := testQueue(t, &requestMemory{}, func(req *http.Request) (*http.Response, error) {
+			if strings.HasSuffix(req.URL.Path, "/queued") {
+				t.Error("canceled queued write was dispatched")
+				return nil, errors.New("unexpected write")
+			}
+			close(started)
+			<-req.Context().Done()
+			return nil, req.Context().Err()
+		}, 0)
+		submit := func(path string) (context.CancelFunc, <-chan queueResult) {
+			ctx, cancel := context.WithCancel(t.Context())
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiBase+path, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan queueResult, 1)
+			go func() { done <- q.submit(req, RequestOptions{NoRetry429: true}, false) }()
+			return cancel, done
+		}
+		cancelInFlight, inFlight := submit("/in-flight")
+		defer cancelInFlight()
+		<-started
+		cancelQueued, queued := submit("/queued")
+		defer cancelQueued()
+		synctest.Wait()
+		cancelQueued()
+		if got := <-queued; got.dispatched || !errors.Is(got.err, context.Canceled) {
+			t.Fatalf("queued write returned %+v", got)
+		}
+		cancelInFlight()
+		if got := <-inFlight; !got.dispatched || !errors.Is(got.err, context.Canceled) {
+			t.Fatalf("dispatched write returned %+v", got)
+		}
+		if err := q.Drain(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 func TestQueueBudgetIncludesEveryAttemptAndOnlyPausesBackground(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		hour := time.Now().UTC().Truncate(time.Hour)
