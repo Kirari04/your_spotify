@@ -11,15 +11,17 @@ This project is a fork and Go/Vue rewrite of [Yooooomi’s original YourSpotify]
 ## Quick start
 
 1. Use a Spotify Premium account to create a Web API app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). Register `http://127.0.0.1:8080/oauth/spotify/callback` as its redirect URI.
-2. With Docker Compose installed, save this as `compose.yml`.
+2. With Docker Compose installed, save this as `compose.yml` and replace the placeholders with your app’s Client ID and Client Secret.
 
    ```yaml
    services:
      app:
        image: ghcr.io/kirari04/your_spotify:latest
-       env_file: .env
+       environment:
+         SPOTIFY_PUBLIC: "your_client_id"
+         SPOTIFY_SECRET: "your_client_secret"
        ports:
-         - "127.0.0.1:8080:8080"
+         - "8080:8080"
        volumes:
          - yourspotify-data:/data
 
@@ -27,14 +29,7 @@ This project is a fork and Go/Vue rewrite of [Yooooomi’s original YourSpotify]
      yourspotify-data:
    ```
 
-3. Create `.env` next to `compose.yml` and fill in your app’s Client ID and Client Secret.
-
-   ```dotenv
-   SPOTIFY_PUBLIC=your_client_id
-   SPOTIFY_SECRET=your_client_secret
-   ```
-
-4. Run `docker compose up -d` in that folder, then open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in with Spotify.
+3. Run `docker compose up -d` in that folder, then open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in with Spotify.
 
 ## About 90% less RAM, one container
 
