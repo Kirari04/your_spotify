@@ -30,7 +30,7 @@ import {
 import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
 import { rememberHistory } from "../router";
 import HistoryRow from "./HistoryRow.vue";
-import { listenDate, listenedAt, selectListen, spotifyUrl } from "./listens";
+import { listenDate, listenedAt, selectListen } from "./listens";
 import {
   dateLocale,
   periodBounds,
@@ -370,7 +370,11 @@ onUnmounted(() => {
     title="History"
     :name="last?.trackName || (last ? 'Unknown track' : undefined)"
     :cover="last?.coverUrl"
-    :href="last && spotifyUrl('track', last.trackId)"
+    :to="
+      last?.trackId
+        ? { name: 'stats-item', params: { item: 'song', id: last.trackId } }
+        : undefined
+    "
     :loading="latest.isPending.value"
     :empty="
       latest.isError.value

@@ -60,7 +60,6 @@ watch(
   },
 );
 const trackUrl = computed(() => spotifyUrl("track", props.listen.trackId));
-const albumUrl = computed(() => spotifyUrl("album", props.listen.albumId));
 const timestamp = computed(() => listenDate(props.listen)?.toISOString());
 const played = computed(() =>
   listenedAt(props.listen, props.zone, props.now, props.locale),
@@ -189,13 +188,14 @@ function keydown(event: KeyboardEvent) {
         </div>
         <div role="gridcell" class="names">
           <div class="truncate track-name" :title="trackName">
-            <a
-              v-if="trackUrl"
-              :href="trackUrl"
+            <RouterLink
+              v-if="listen.trackId"
+              :to="{
+                name: 'stats-item',
+                params: { item: 'song', id: listen.trackId },
+              }"
               :tabindex="inActions ? 0 : -1"
-              target="_blank"
-              rel="noopener noreferrer"
-              >{{ trackName }}</a
+              >{{ trackName }}</RouterLink
             >
             <template v-else>{{ trackName }}</template>
           </div>
@@ -205,13 +205,14 @@ function keydown(event: KeyboardEvent) {
             :title="listen.artists.map((artist) => artist.name).join(', ')">
             <template v-for="(artist, index) in listen.artists" :key="index">
               <template v-if="index > 0">, </template>
-              <a
+              <RouterLink
                 v-if="artist.id"
-                :href="spotifyUrl('artist', artist.id)"
+                :to="{
+                  name: 'stats-item',
+                  params: { item: 'artist', id: artist.id },
+                }"
                 :tabindex="inActions ? 0 : -1"
-                target="_blank"
-                rel="noopener noreferrer"
-                >{{ artist.name }}</a
+                >{{ artist.name }}</RouterLink
               >
               <template v-else>{{ artist.name }}</template>
             </template>
@@ -224,13 +225,14 @@ function keydown(event: KeyboardEvent) {
           role="gridcell"
           class="album-cell truncate"
           :title="listen.albumName">
-          <a
-            v-if="albumUrl"
-            :href="albumUrl"
+          <RouterLink
+            v-if="listen.albumId"
+            :to="{
+              name: 'stats-item',
+              params: { item: 'album', id: listen.albumId },
+            }"
             :tabindex="inActions ? 0 : -1"
-            target="_blank"
-            rel="noopener noreferrer"
-            >{{ listen.albumName }}</a
+            >{{ listen.albumName }}</RouterLink
           >
           <template v-else>{{ listen.albumName }}</template>
         </div>

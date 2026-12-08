@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch, watchEffect } from "vue";
+import type { RouteLocationRaw } from "vue-router";
 
 import { dominantColor, tintFor, type Rgb } from "../coverColor";
 import { colorMode } from "../theme";
@@ -9,6 +10,7 @@ const props = defineProps<{
   cover?: string;
   name?: string;
   href?: string;
+  to?: RouteLocationRaw;
   empty?: string;
   loading?: boolean;
 }>();
@@ -84,8 +86,9 @@ onUnmounted(() => tintVars.forEach((name) => style.removeProperty(name)));
       </div>
       <div class="texts">
         <div class="name" :title="name">
+          <RouterLink v-if="to" :to="to">{{ name }}</RouterLink>
           <a
-            v-if="href"
+            v-else-if="href"
             :href="href"
             target="_blank"
             rel="noopener noreferrer"
