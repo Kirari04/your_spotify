@@ -4,6 +4,8 @@
 
 YourSpotify is a self-hosted dashboard that records your Spotify listening history and turns it into stats, insights, and yearly recaps.
 
+![YourSpotify dashboard in dark mode showing listening stats, top songs, and a listening activity heatmap](docs/public/screenshots/overview-dark.png)
+
 This project is a fork and Go/Vue rewrite of [Yooooomi’s original YourSpotify](https://github.com/Yooooomi/your_spotify), where upstream development has stalled. It builds on [TheTastyHanuta’s fork](https://github.com/TheTastyHanuta/your_spotify), carrying forward listening insights, yearly recaps, and track deduplication by ISRC.
 
 ## About 90% less RAM, one container
