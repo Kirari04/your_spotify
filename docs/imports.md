@@ -26,23 +26,24 @@ Spotify sends a `.zip` file. Unzip it and look for the JSON files with your play
 
 1. In YourSpotify, open the account menu at the bottom of the sidebar. On a phone, select **More** in the bottom bar. Choose **Settings**, then open the **Imports** tab.
 2. Under **Spotify export format**, select the export you downloaded.
-3. Under **Spotify JSON files**, select all of the matching files at once. You can upload up to 50 files of up to 20 MiB each in one go.
+3. Under **Spotify JSON files**, select all the JSON files in the unzipped export. YourSpotify keeps the audio history files for the selected format. You can upload up to 200 history files of up to 20 MiB each and 1 GiB total.
 4. Select **Upload files**.
 
-![The Imports tab in Settings, dark mode. Callout 1 marks the Spotify export format choice with Extended streaming history selected. Callout 2 marks the Spotify JSON files picker showing 3 files. Callout 3 marks the Upload files button.](/screenshots/guide/imports-upload.png)
+You can start an upload while another import is running. Your browser sends the export in parts and shows how many files the server has received. If a part fails, select **Resume upload** while the page is open to continue from the files already received. If you leave the page before the upload finishes, clear the unfinished upload in **Import history** before selecting the files again. An upload expires after a day without a new part.
 
-If the page warns that some filenames differ from the expected prefix, check that the selected export format matches your files.
+If you renamed the history files, select those files on their own and confirm that they match the chosen export format.
 
 ## 4. Follow the progress
 
-The import appears under **Import history** and shows how many entries it has worked through. You can leave the page or close the browser. The import continues on the server and picks up where it left off after a restart.
-
-![The Imports tab in light mode with an extended streaming history import in progress. Callout 1 marks the progress bar reading 18,450 of 52,310 entries. Callout 2 marks the Pause button.](/screenshots/guide/imports-progress.png)
+The import appears under **Import history**. Once all the files arrive, it joins the queue and shows how many entries it has worked through. You can close the browser once the upload finishes. The server continues processing and picks up where it left off after a restart.
 
 Large exports take a while because YourSpotify looks up song details with Spotify and stays within Spotify's request limits. The status explains any wait.
 
+If an Extended streaming history import exceeds the limit for comparing plays with your existing history, upload smaller groups of files by date.
+
 | Status | What it means |
 | --- | --- |
+| **Uploading files** | Your browser is still sending the export. |
 | **Queued** or **In progress** | The import is waiting its turn or running. |
 | **Waiting for Spotify** or **Waiting for the daily request budget** | Spotify asked YourSpotify to slow down, or today's request budget is used up. The import resumes on its own. |
 | **Waiting for Spotify sign-in** | Spotify no longer accepts your sign-in. Reconnect Spotify when YourSpotify asks, and the import continues. |
@@ -50,15 +51,16 @@ Large exports take a while because YourSpotify looks up song details with Spotif
 | **Paused** | You paused it. Select **Resume** to continue. |
 | **Failed** | The row explains the error. If **Retry** is available, select it to continue from the saved progress. |
 | **Upload unavailable**, **Cleared** or **Failed and cleared** | The original upload is missing or has been removed. Upload the files again to start a new import. |
+| **Upload expired** | The upload was incomplete and the server deleted the partial files after a day. Upload the files again. |
 | **Complete** | YourSpotify finished processing the files. It skips duplicates and plays shorter than 30 seconds. |
 
-Only one import runs at a time, so wait for it to finish or pause it before uploading more files.
+Each account's imports run one at a time in upload order. An import waiting for Spotify holds the imports behind it. If you pause it, the next import in your queue can start. When several accounts have imports ready, the account that started one least recently goes next.
 
 ## Manage imports
 
-- **Pause** holds an import. **Resume** or **Retry** continues it from where it stopped.
-- **Clear** is available for paused, waiting and failed imports. It stops the import and deletes its uploaded files. Plays it already added stay in your history.
+- **Pause** holds an import. **Resume** or **Retry** returns it to its place in the queue and continues it from where it stopped.
+- **Clear** is available for unfinished uploads and for paused, waiting and failed imports. It stops the import and deletes its uploaded files. Plays it already added stay in your history.
 
 YourSpotify keeps the uploaded files on the server's data volume so an unfinished import can continue or be retried without uploading again. A [full backup](./backup.md) includes them.
 
-If you use a reverse proxy, allow uploads at least as large as your files. See [Reverse proxy](./go-rewrite.md#reverse-proxy).
+If you use a reverse proxy, set the request body limit to at least 33 MiB. See [Reverse proxy](./go-rewrite.md#reverse-proxy).

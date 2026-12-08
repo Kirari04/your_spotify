@@ -266,6 +266,9 @@ func (r *run) loadOrPlan(uploads fs.FS, paths []string) (*Plan, error) {
 	total, err := scanUploads(r.ctx, uploads, paths, func(index int64, row extendedRow) error {
 		play, eligible, err := row.play(index)
 		if eligible {
+			if len(plays) >= MaxPlanningRows {
+				return ErrPlanningLimit
+			}
 			plays = append(plays, play)
 		}
 		return err
@@ -280,8 +283,8 @@ func (r *run) loadOrPlan(uploads fs.FS, paths []string) (*Plan, error) {
 	if err := r.ctx.Err(); err != nil {
 		return nil, err
 	}
-	planned := PlanExtended(total, plays, state)
-	if err := r.ctx.Err(); err != nil {
+	planned, err := PlanExtended(r.ctx, total, plays, state)
+	if err != nil {
 		return nil, err
 	}
 	saved, err := r.engine.Planner.SavePlan(r.ctx, r.job, planned)

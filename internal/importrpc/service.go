@@ -130,6 +130,8 @@ func jobMessage(row storedb.ImportJob) *yourspotifyv1.HistoryImport {
 		CreatedAt:     timestamppb.New(time.UnixMilli(row.CreatedAtMS)),
 		FailureReason: importservice.JobFailureReason(row),
 	}
+	files, expected := importservice.JobFiles(row)
+	job.Files, job.ExpectedFiles = uint32(files), uint32(expected)
 	if row.Total.Valid && row.Total.Int64 >= 0 {
 		total := uint64(row.Total.Int64)
 		job.Total = &total
@@ -140,18 +142,31 @@ func jobMessage(row storedb.ImportJob) *yourspotifyv1.HistoryImport {
 	return job
 }
 
+// Upload accepts one bounded batch. Without import, it starts an import of
+// format; files and bytes declare a whole export sent in several batches.
+// With import and offset, it appends the next batch to that unfinished import.
 func (s *Service) Upload(w http.ResponseWriter, r *http.Request, owner int64) {
-	row, err := s.imports.Upload(r.Context(), owner, historyimport.Format(r.URL.Query().Get("format")), r)
+	target, ok := uploadTarget(r)
+	if !ok {
+		http.Error(w, "invalid history import upload", http.StatusBadRequest)
+		return
+	}
+	row, err := s.imports.Upload(r.Context(), owner, target, r)
 	if err != nil {
 		switch {
+		case errors.Is(err, importservice.ErrUploadOffset) && row.ID != 0:
+			// The client continues from the received file count, if uploading.
+			writeJob(w, r, s.logger, http.StatusConflict, row)
 		case errors.Is(err, importservice.ErrUploadTooLarge):
 			http.Error(w, "upload exceeds the size or file limit", http.StatusRequestEntityTooLarge)
+		case errors.Is(err, importservice.ErrUploadSizeChanged):
+			http.Error(w, "upload size does not match the declared export size", http.StatusUnprocessableEntity)
 		case errors.Is(err, importservice.ErrInvalidFormat), errors.Is(err, importservice.ErrInvalidUpload):
 			http.Error(w, "invalid history import upload", http.StatusBadRequest)
 		case errors.Is(err, importservice.ErrNotFound):
-			http.Error(w, "account not found", http.StatusNotFound)
-		case errors.Is(err, importservice.ErrConflict):
-			http.Error(w, "another history import is active", http.StatusConflict)
+			http.Error(w, "history import not found", http.StatusNotFound)
+		case errors.Is(err, importservice.ErrUploadOpen), errors.Is(err, importservice.ErrUploadOffset):
+			http.Error(w, "another history upload is unfinished", http.StatusConflict)
 		case errors.Is(err, importservice.ErrUploadBusy):
 			http.Error(w, "other history uploads are in progress", http.StatusTooManyRequests)
 		case errors.Is(err, importservice.ErrUploadCapacity):
@@ -162,14 +177,50 @@ func (s *Service) Upload(w http.ResponseWriter, r *http.Request, owner int64) {
 		}
 		return
 	}
+	status := http.StatusOK
+	if target.ImportID == 0 {
+		status = http.StatusCreated
+	}
+	writeJob(w, r, s.logger, status, row)
+}
+
+func uploadTarget(r *http.Request) (importservice.UploadTarget, bool) {
+	query := r.URL.Query()
+	number := func(name string) (int64, bool) {
+		value := query.Get(name)
+		if value == "" {
+			return 0, true
+		}
+		n, err := strconv.ParseInt(value, 10, 64)
+		return n, err == nil && n >= 0 && strconv.FormatInt(n, 10) == value
+	}
+	files, okFiles := number("files")
+	bytes, okBytes := number("bytes")
+	offset, okOffset := number("offset")
+	target := importservice.UploadTarget{
+		Format: historyimport.Format(query.Get("format")),
+		Files:  int(min(files, importservice.MaxFiles+1)), Bytes: bytes, Offset: int(min(offset, importservice.MaxFiles+1)),
+		Key: r.Header.Get("Idempotency-Key"),
+	}
+	if raw := query.Get("import"); raw != "" {
+		id, err := parseID(raw)
+		if err != nil || !query.Has("offset") {
+			return target, false
+		}
+		target.ImportID = id
+	}
+	return target, okFiles && okBytes && okOffset
+}
+
+func writeJob(w http.ResponseWriter, r *http.Request, logger *slog.Logger, status int, row storedb.ImportJob) {
 	body, err := protojson.Marshal(jobMessage(row))
 	if err != nil {
-		s.logger.ErrorContext(r.Context(), "encode new history import", "error", err)
+		logger.ErrorContext(r.Context(), "encode history import", "error", err)
 		http.Error(w, "could not encode history import", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
+	w.WriteHeader(status)
 	_, _ = w.Write(body)
 }
 

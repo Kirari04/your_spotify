@@ -15,7 +15,7 @@ import { computed } from "vue";
 
 import type { HistoryImport } from "../gen/yourspotify/v1/imports_pb";
 import { rememberImports } from "../router";
-import { blocksUpload, formats, importFailureMessage } from "./imports";
+import { formats, importFailureMessage, isUnfinished } from "./imports";
 
 const props = defineProps<{
   job: HistoryImport;
@@ -23,7 +23,8 @@ const props = defineProps<{
   zone: string;
   busy: boolean;
   pending?: "pause" | "retry" | "clear";
-  retryBlocked: boolean;
+  // An older import of the account runs first.
+  queuedBehind: boolean;
 }>();
 const emit = defineEmits<{ pause: []; retry: []; clear: [] }>();
 const label = computed(() => {
@@ -33,8 +34,10 @@ const label = computed(() => {
 });
 const status = computed(() => {
   switch (props.job.status) {
+    case "uploading":
+      return "Uploading files";
     case "queued":
-      return "Queued";
+      return props.queuedBehind ? "Queued after an earlier import" : "Queued";
     case "progress":
       return "In progress";
     case "paused":
@@ -46,7 +49,11 @@ const status = computed(() => {
     case "failure":
       return "Failed";
     case "failure-removed":
-      return props.job.failureReason === "invalid_upload"
+      if (props.job.failureReason === "upload_incomplete")
+        return "Upload expired";
+      return ["invalid_upload", "planning_limit"].includes(
+        props.job.failureReason,
+      )
         ? "Failed and cleared"
         : "Cleared";
     case "waiting":
@@ -62,7 +69,7 @@ const status = computed(() => {
   }
 });
 const failure = computed(() => importFailureMessage(props.job.failureReason));
-const canPause = computed(() => blocksUpload(props.job));
+const canPause = computed(() => isUnfinished(props.job));
 const canRetry = computed(
   () =>
     props.job.failureReason !== "invalid_upload" &&
@@ -70,7 +77,7 @@ const canRetry = computed(
     ["paused", "failure"].includes(props.job.status),
 );
 const canClear = computed(() =>
-  ["paused", "waiting", "failure"].includes(props.job.status),
+  ["paused", "waiting", "failure", "uploading"].includes(props.job.status),
 );
 const primaryLabel = computed(() =>
   canPause.value ? "Pause" : props.job.status === "paused" ? "Resume" : "Retry",
@@ -116,7 +123,21 @@ const retryAt = computed(() =>
       </p>
     </div>
     <div class="progress">
-      <p v-if="job.total !== undefined">
+      <template v-if="job.status === 'uploading'">
+        <p>
+          <span class="num">{{ job.files.toLocaleString(locale) }}</span>
+          of
+          <span class="num">{{
+            job.expectedFiles.toLocaleString(locale)
+          }}</span>
+          files received
+        </p>
+        <progress
+          :aria-label="`Upload progress for ${label}`"
+          :max="job.expectedFiles || 1"
+          :value="job.files" />
+      </template>
+      <p v-else-if="job.total !== undefined">
         <span class="num">{{ job.position.toLocaleString(locale) }}</span>
         of
         <span class="num">{{ job.total.toLocaleString(locale) }}</span> entries
@@ -157,7 +178,7 @@ const retryAt = computed(() =>
         v-if="canPause || canRetry"
         class="button"
         type="button"
-        :disabled="busy || (canRetry && retryBlocked)"
+        :disabled="busy"
         @click="canPause ? emit('pause') : emit('retry')">
         <span class="stable-label">
           <span :aria-hidden="primaryPending">{{ primaryLabel }}</span>

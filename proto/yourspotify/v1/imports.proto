@@ -24,6 +24,10 @@ message HistoryImport {
   google.protobuf.Timestamp created_at = 8;
   // An application-defined diagnostic code without uploaded content.
   string failure_reason = 9;
+  // Export files the server has received. An "uploading" import waits for
+  // expected_files before it joins the queue.
+  uint32 files = 10;
+  uint32 expected_files = 11;
 }
 
 message ListImportsRequest {

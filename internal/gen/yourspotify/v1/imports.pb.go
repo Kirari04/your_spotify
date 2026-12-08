@@ -34,6 +34,10 @@ type HistoryImport struct {
 	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// An application-defined diagnostic code without uploaded content.
 	FailureReason string `protobuf:"bytes,9,opt,name=failure_reason,json=failureReason,proto3" json:"failure_reason,omitempty"`
+	// Export files the server has received. An "uploading" import waits for
+	// expected_files before it joins the queue.
+	Files         uint32 `protobuf:"varint,10,opt,name=files,proto3" json:"files,omitempty"`
+	ExpectedFiles uint32 `protobuf:"varint,11,opt,name=expected_files,json=expectedFiles,proto3" json:"expected_files,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -129,6 +133,20 @@ func (x *HistoryImport) GetFailureReason() string {
 		return x.FailureReason
 	}
 	return ""
+}
+
+func (x *HistoryImport) GetFiles() uint32 {
+	if x != nil {
+		return x.Files
+	}
+	return 0
+}
+
+func (x *HistoryImport) GetExpectedFiles() uint32 {
+	if x != nil {
+		return x.ExpectedFiles
+	}
+	return 0
 }
 
 type ListImportsRequest struct {
@@ -495,7 +513,7 @@ var File_yourspotify_v1_imports_proto protoreflect.FileDescriptor
 
 const file_yourspotify_v1_imports_proto_rawDesc = "" +
 	"\n" +
-	"\x1cyourspotify/v1/imports.proto\x12\x0eyourspotify.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xcc\x02\n" +
+	"\x1cyourspotify/v1/imports.proto\x12\x0eyourspotify.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x89\x03\n" +
 	"\rHistoryImport\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06format\x18\x02 \x01(\tR\x06format\x12\x16\n" +
@@ -506,7 +524,10 @@ const file_yourspotify_v1_imports_proto_rawDesc = "" +
 	"\fpause_reason\x18\a \x01(\tR\vpauseReason\x129\n" +
 	"\n" +
 	"created_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12%\n" +
-	"\x0efailure_reason\x18\t \x01(\tR\rfailureReasonB\b\n" +
+	"\x0efailure_reason\x18\t \x01(\tR\rfailureReason\x12\x14\n" +
+	"\x05files\x18\n" +
+	" \x01(\rR\x05files\x12%\n" +
+	"\x0eexpected_files\x18\v \x01(\rR\rexpectedFilesB\b\n" +
 	"\x06_total\"G\n" +
 	"\x12ListImportsRequest\x12\x14\n" +
 	"\x05limit\x18\x01 \x01(\rR\x05limit\x12\x1b\n" +

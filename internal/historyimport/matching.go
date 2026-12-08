@@ -1,6 +1,7 @@
 package historyimport
 
 import (
+	"context"
 	"slices"
 	"sort"
 	"time"
@@ -9,11 +10,12 @@ import (
 )
 
 const (
-	onTimeMS      = int64(15 * time.Minute / time.Millisecond)
-	lateMS        = int64(48 * time.Hour / time.Millisecond)
-	moveMinMS     = int64(time.Minute / time.Millisecond)
-	maxCandidates = 20
-	maxUnmatched  = 100
+	onTimeMS          = int64(15 * time.Minute / time.Millisecond)
+	lateMS            = int64(48 * time.Hour / time.Millisecond)
+	moveMinMS         = int64(time.Minute / time.Millisecond)
+	maxCandidates     = 20
+	maxPlanCandidates = 2_000_000
+	maxUnmatched      = 100
 )
 
 // ExportPlay contains the matching facts extracted from an Extended row.
@@ -147,7 +149,7 @@ func appendNearest(found []pair, play keyedTime, list []keyedTime, lo, hi int64)
 	return found
 }
 
-func pairNearest(plays []keyedTime, listens []keyedTime, lo, hi int64) []pair {
+func pairNearest(plays []keyedTime, listens []keyedTime, lo, hi int64, candidatesLeft *int) ([]pair, error) {
 	byKey := make(map[string][]keyedTime)
 	for _, listen := range listens {
 		byKey[listen.key] = append(byKey[listen.key], listen)
@@ -157,7 +159,12 @@ func pairNearest(plays []keyedTime, listens []keyedTime, lo, hi int64) []pair {
 	}
 	var candidates []pair
 	for _, play := range plays {
+		previous := len(candidates)
 		candidates = appendNearest(candidates, play, byKey[play.key], lo, hi)
+		*candidatesLeft -= len(candidates) - previous
+		if *candidatesLeft < 0 {
+			return nil, ErrPlanningLimit
+		}
 	}
 	sort.SliceStable(candidates, func(i, j int) bool { return candidates[i].distance < candidates[j].distance })
 	usedPlays, usedListens := make(map[int]bool), make(map[int]bool)
@@ -168,17 +175,18 @@ func pairNearest(plays []keyedTime, listens []keyedTime, lo, hi int64) []pair {
 			usedPlays[p.play], usedListens[p.listen] = true, true
 		}
 	}
-	return pairs
+	return pairs, nil
 }
 
 type matchState struct {
-	plays       []ExportPlay
-	listens     []StoredListen
-	playKeys    []string
-	listenKeys  []string
-	usedPlays   []bool
-	usedListens []bool
-	pairs       []pair
+	plays          []ExportPlay
+	listens        []StoredListen
+	playKeys       []string
+	listenKeys     []string
+	usedPlays      []bool
+	usedListens    []bool
+	pairs          []pair
+	candidatesLeft int
 }
 
 func (m *matchState) add(p pair) {
@@ -186,11 +194,14 @@ func (m *matchState) add(p pair) {
 	m.usedPlays[p.play], m.usedListens[p.listen] = true, true
 }
 
-func (m *matchState) matchNearest(long, late bool, lo, hi int64) {
+func (m *matchState) matchNearest(ctx context.Context, long, late bool, lo, hi int64) error {
 	if len(m.listens) == 0 {
-		return
+		return nil
 	}
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		var plays, listens []keyedTime
 		for i, play := range m.plays {
 			if m.usedPlays[i] || (play.MSPlayed >= MinPlayMS) != long || (late && !lateReason(play.ReasonEnd)) {
@@ -202,16 +213,16 @@ func (m *matchState) matchNearest(long, late bool, lo, hi int64) {
 			}
 		}
 		if len(plays) == 0 {
-			return
+			return nil
 		}
 		for i, listen := range m.listens {
 			if !m.usedListens[i] {
 				listens = append(listens, keyedTime{i, m.listenKeys[i], listen.PlayedAtMS})
 			}
 		}
-		pairs := pairNearest(plays, listens, lo, hi)
-		if len(pairs) == 0 {
-			return
+		pairs, err := pairNearest(plays, listens, lo, hi, &m.candidatesLeft)
+		if err != nil || len(pairs) == 0 {
+			return err
 		}
 		// Matches free up further candidates for a play with more than 20
 		// listens of the same recording in its window.
@@ -329,7 +340,13 @@ func nearListen(times []int64, at int64) bool {
 // PlanExtended pairs an Extended export with a snapshot of stored listens.
 // Pass plays in upload order. Keep the resulting plan across restarts since
 // recomputing after inserts or moves could change the one-to-one pairing.
-func PlanExtended(total int64, plays []ExportPlay, state PlanningState) Plan {
+func PlanExtended(ctx context.Context, total int64, plays []ExportPlay, state PlanningState) (Plan, error) {
+	if err := ctx.Err(); err != nil {
+		return Plan{}, err
+	}
+	if len(plays) > MaxPlanningRows || len(state.Listens) > MaxPlanningRows {
+		return Plan{}, ErrPlanningLimit
+	}
 	keys := make([]string, len(plays))
 	recordings := make(map[string]string)
 	keyFor := func(id string) string {
@@ -344,9 +361,10 @@ func PlanExtended(total int64, plays []ExportPlay, state PlanningState) Plan {
 		keys[i] = keyFor(play.TrackID)
 	}
 	m := matchState{
-		listens:     state.Listens,
-		listenKeys:  make([]string, len(state.Listens)),
-		usedListens: make([]bool, len(state.Listens)),
+		listens:        state.Listens,
+		listenKeys:     make([]string, len(state.Listens)),
+		usedListens:    make([]bool, len(state.Listens)),
+		candidatesLeft: maxPlanCandidates,
 	}
 	repeated := repeatedPlays(plays, keys)
 	for i, play := range plays {
@@ -359,15 +377,24 @@ func PlanExtended(total int64, plays []ExportPlay, state PlanningState) Plan {
 	for i, l := range m.listens {
 		m.listenKeys[i] = keyFor(l.TrackID)
 	}
-	m.matchNearest(true, false, -onTimeMS, onTimeMS)
-	m.matchNearest(false, false, -onTimeMS, onTimeMS)
-	m.matchNearest(true, true, 0, lateMS)
-	m.matchNearest(false, true, 0, lateMS)
+	for _, step := range []struct {
+		long, late bool
+		lo, hi     int64
+	}{
+		{true, false, -onTimeMS, onTimeMS},
+		{false, false, -onTimeMS, onTimeMS},
+		{true, true, 0, lateMS},
+		{false, true, 0, lateMS},
+	} {
+		if err := m.matchNearest(ctx, step.long, step.late, step.lo, step.hi); err != nil {
+			return Plan{}, err
+		}
+	}
 	m.matchNextRemotePlay()
 
 	plan := Plan{TotalRows: total, Matched: len(m.pairs), Moves: m.moves(state.NewestPolled)}
 	if len(m.plays) == 0 {
-		return plan
+		return plan, ctx.Err()
 	}
 	first, last := m.plays[0].StoppedMS, m.plays[0].ReportedMS
 	for i, play := range m.plays {
@@ -385,5 +412,5 @@ func PlanExtended(total int64, plays []ExportPlay, state PlanningState) Plan {
 	sort.SliceStable(unmatched, func(i, j int) bool { return unmatched[i].PlayedAtMS < unmatched[j].PlayedAtMS })
 	plan.UnmatchedCount = len(unmatched)
 	plan.OldestUnmatched = slices.Clone(unmatched[:min(len(unmatched), maxUnmatched)])
-	return plan
+	return plan, ctx.Err()
 }

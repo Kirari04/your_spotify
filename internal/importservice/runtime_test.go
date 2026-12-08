@@ -53,7 +53,7 @@ func TestUploadReservationsProtectInFlightAndRetainedFiles(t *testing.T) {
 	}
 	done := make(chan uploaded, 1)
 	go func() {
-		row, err := s.Upload(ctx, alice.ID, historyimport.Privacy, req)
+		row, err := s.Upload(ctx, alice.ID, UploadTarget{Format: historyimport.Privacy}, req)
 		done <- uploaded{row: row, err: err}
 	}()
 	select {
@@ -69,7 +69,7 @@ func TestUploadReservationsProtectInFlightAndRetainedFiles(t *testing.T) {
 	}
 	tryBob := func(want error) {
 		t.Helper()
-		_, err := s.Upload(ctx, bob.ID, historyimport.Privacy, uploadRequest(t, "imports", "[]"))
+		_, err := s.Upload(ctx, bob.ID, UploadTarget{Format: historyimport.Privacy}, uploadRequest(t, "imports", "[]"))
 		if !errors.Is(err, want) {
 			t.Fatalf("second upload returned %v, want %v", err, want)
 		}

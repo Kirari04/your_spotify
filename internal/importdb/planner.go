@@ -48,6 +48,9 @@ func (s *Store) ReadPlanningState(ctx context.Context, job historyimport.Job, qu
 			if err != nil {
 				return err
 			}
+			if len(state.Listens)+len(listens) > historyimport.MaxPlanningRows {
+				return historyimport.ErrPlanningLimit
+			}
 			for _, listen := range listens {
 				state.Listens = append(state.Listens, historyimport.StoredListen{
 					ID: strconv.FormatInt(listen.ID, 10), TrackID: listen.SpotifyID, PlayedAtMS: listen.PlayedAtMS,

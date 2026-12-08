@@ -17,14 +17,20 @@ import type {
 import { dateLocale, timeZoneOrLocal } from "../history/period";
 import ImportRow from "./ImportRow.vue";
 import {
-  blocksUpload,
+  continueUpload,
+  eligibleFiles,
   formats,
   importClient,
   importPollInterval,
-  uploadImport,
+  isUnfinished,
+  maxFiles,
+  newUploadSession,
+  queuedBehind,
   UploadError,
   validateFiles,
   type Format,
+  type UploadProgress,
+  type UploadSession,
 } from "./imports";
 
 const props = defineProps<{ user: SessionUser }>();
@@ -65,7 +71,7 @@ const {
 const jobs = computed(
   () => data.value?.pages.flatMap((page) => page.imports) ?? [],
 );
-const unfinished = computed(() => jobs.value.find(blocksUpload));
+const unfinished = computed(() => jobs.value.some(isUnfinished));
 watch(jobs, (current, previous) => {
   const pending = new Set(
     previous.filter((job) => job.status !== "success").map((job) => job.id),
@@ -76,28 +82,43 @@ watch(jobs, (current, previous) => {
 });
 
 const format = ref<Format>("privacy");
-const files = ref<File[]>([]);
+const selected = ref<File[]>([]);
+const includeRenamed = ref(false);
+const picked = computed(() =>
+  eligibleFiles(format.value, selected.value, includeRenamed.value),
+);
+const files = computed(() => picked.value.files);
+const skipped = computed(() => picked.value.skipped);
 const picker = ref<HTMLInputElement>();
 const historyHeading = ref<HTMLElement>();
 const validation = computed(() => validateFiles(files.value));
-const unfamiliarNames = computed(() =>
-  files.value.some(
-    (file) => !file.name.startsWith(formats[format.value].prefix),
-  ),
+// Kept after a failed batch so the upload can resume at the received files.
+const session = ref<UploadSession>();
+const progress = ref<UploadProgress>();
+const totalBytes = computed(() =>
+  files.value.reduce((total, file) => total + file.size, 0),
 );
+const megabytes = (bytes: number) =>
+  (bytes / 1024 / 1024).toLocaleString(locale.value, {
+    maximumFractionDigits: 1,
+  });
 const uploadError = ref("");
 const actionError = ref("");
 const uploadMessage = ref("");
 const actionMessage = ref("");
 
 function chooseFiles(event: Event) {
-  files.value = Array.from((event.target as HTMLInputElement).files ?? []);
+  selected.value = Array.from((event.target as HTMLInputElement).files ?? []);
+  includeRenamed.value = false;
+  session.value = undefined;
   uploadError.value = "";
   uploadMessage.value = "";
 }
 
 function resetFiles() {
-  files.value = [];
+  selected.value = [];
+  includeRenamed.value = false;
+  session.value = undefined;
   if (picker.value) picker.value.value = "";
   uploadError.value = "";
   uploadMessage.value = "";
@@ -133,28 +154,48 @@ async function updateJob(queryKey: ImportKey, job: HistoryImport) {
 
 const upload = useMutation({
   mutationFn: ({
-    format: selectedFormat,
-    files: selectedFiles,
+    session: current,
+    queryKey,
   }: {
-    format: Format;
-    files: File[];
+    session: UploadSession;
     queryKey: ImportKey;
-  }) => uploadImport(selectedFormat, selectedFiles),
-  onMutate: () => {
+  }) =>
+    continueUpload(current, (job, sent) => {
+      progress.value = sent;
+      void updateJob(queryKey, job);
+    }),
+  onMutate: ({ session: current }) => {
     uploadError.value = "";
     uploadMessage.value = "";
+    progress.value = {
+      files: current.sent,
+      bytes: current.files
+        .slice(0, current.sent)
+        .reduce((total, file) => total + file.size, 0),
+    };
   },
   onSuccess: async (job, { queryKey }) => {
+    const waits = queuedBehind(job, jobs.value);
     resetFiles();
-    uploadMessage.value = "Upload received.";
+    uploadMessage.value = waits
+      ? "Upload received. It will start after your earlier imports."
+      : "Upload received. The import is queued.";
     await updateJob(queryKey, job);
   },
-  onError: (error, { queryKey }) => {
+  onError: (error, { session: current, queryKey }) => {
     expireSessionOn(error);
-    uploadError.value =
-      error instanceof UploadError
-        ? error.message
-        : "Could not confirm the upload. Check import history before trying again.";
+    const resumable = Boolean(current.importId);
+    if (error instanceof UploadError) {
+      uploadError.value = resumable
+        ? `${error.message} ${current.sent} of ${current.files.length} files were received.`
+        : error.message;
+    } else {
+      uploadError.value =
+        "Could not confirm the upload. Check import history before trying again.";
+    }
+    // Otherwise the received file count lets the upload resume safely.
+    if (error instanceof UploadError && error.restart)
+      session.value = undefined;
     void queryClient.invalidateQueries({ queryKey, exact: true });
   },
 });
@@ -207,21 +248,18 @@ const manage = useMutation({
     await queryClient.invalidateQueries({ queryKey, exact: true });
   },
 });
-const busy = computed(() => upload.isPending.value || manage.isPending.value);
+// Row actions stay available while files upload.
+const busy = computed(() => manage.isPending.value);
 const pendingAction = computed(() =>
   manage.isPending.value ? manage.variables.value : undefined,
 );
-const uploadDisabled = computed(
-  () => busy.value || !data.value || Boolean(unfinished.value),
-);
+const uploadDisabled = computed(() => upload.isPending.value || !data.value);
+const resumable = computed(() => Boolean(session.value?.importId));
 
 function submit() {
   if (uploadDisabled.value || !files.value.length || validation.value) return;
-  upload.mutate({
-    format: format.value,
-    files: files.value,
-    queryKey: key.value,
-  });
+  session.value ??= newUploadSession(format.value, files.value);
+  upload.mutate({ session: session.value, queryKey: key.value });
 }
 
 function act(action: Action, id: string) {
@@ -235,9 +273,8 @@ function act(action: Action, id: string) {
       class="settings-panel settings-wide"
       aria-labelledby="upload-heading">
       <h2 id="upload-heading">Import data</h2>
-      <p v-if="unfinished" class="notice">
-        An import is active. Pause it or wait for it to finish before uploading
-        more files.
+      <p v-if="unfinished" class="settings-note queue-note">
+        New uploads join the queue and start after your current imports.
       </p>
       <form @submit.prevent="submit">
         <fieldset :disabled="uploadDisabled">
@@ -263,9 +300,8 @@ function act(action: Action, id: string) {
               target="_blank"
               rel="noopener noreferrer"
               >Spotify account privacy</a
-            >. Unzip your export and choose the JSON files beginning with
-            <code>{{ formats[format].prefix }}</code
-            >.
+            >. Unzip your export and choose its JSON files. Files beginning with
+            <code>{{ formats[format].prefix }}</code> are imported.
           </p>
           <label for="import-files" class="picker-label"
             >Spotify JSON files</label
@@ -280,7 +316,17 @@ function act(action: Action, id: string) {
             :aria-describedby="`file-guide file-limits${validation ? ' file-error' : ''}`"
             :aria-invalid="Boolean(validation)"
             @change="chooseFiles" />
-          <p id="file-limits" class="limits">Up to 50 files, 20 MB each.</p>
+          <p id="file-limits" class="limits">
+            Up to {{ maxFiles }} files, 20 MB each and 1 GiB total. Large
+            exports upload in parts.
+          </p>
+          <label v-if="picked.canIncludeRenamed" class="renamed-option">
+            <input
+              v-model="includeRenamed"
+              type="checkbox"
+              :disabled="resumable" />
+            These are renamed {{ formats[format].label.toLowerCase() }} files
+          </label>
           <p
             v-if="validation"
             id="file-error"
@@ -288,12 +334,11 @@ function act(action: Action, id: string) {
             role="alert">
             {{ validation }}
           </p>
-          <template v-else-if="files.length">
-            <p v-if="unfamiliarNames" class="notice">
-              Some filenames differ from the expected prefix. Check that the
-              selected export format matches your files.
+          <template v-else>
+            <p v-if="selected.length && !files.length" class="settings-note">
+              No files match the selected export format.
             </p>
-            <details class="files">
+            <details v-if="files.length" class="files">
               <summary>
                 {{ files.length }}
                 {{ files.length === 1 ? "file" : "files" }} selected
@@ -304,23 +349,48 @@ function act(action: Action, id: string) {
                 </li>
               </ul>
             </details>
+            <details v-if="skipped.length" class="files">
+              <summary>
+                {{ skipped.length }}
+                {{ skipped.length === 1 ? "file" : "files" }} will be skipped
+              </summary>
+              <ul>
+                <li v-for="(file, index) in skipped" :key="index">
+                  {{ file.name }}
+                </li>
+              </ul>
+            </details>
           </template>
           <button
             type="submit"
             class="button primary"
             :disabled="!files.length || Boolean(validation)">
             <span class="stable-label">
-              <span :aria-hidden="upload.isPending.value">Upload files</span>
+              <span :aria-hidden="upload.isPending.value">{{
+                resumable ? "Resume upload" : "Upload files"
+              }}</span>
               <span :aria-hidden="!upload.isPending.value">Uploading…</span>
             </span>
           </button>
         </fieldset>
       </form>
+      <progress
+        v-if="upload.isPending.value && progress"
+        class="upload-progress"
+        aria-label="Upload progress"
+        :max="totalBytes || 1"
+        :value="progress.bytes" />
       <p v-if="uploadError" class="settings-error" role="alert">
         {{ uploadError }}
       </p>
       <p class="settings-status feedback" role="status">
-        {{ upload.isPending.value ? "Uploading files…" : uploadMessage }}
+        <template v-if="upload.isPending.value && progress">
+          Uploading files… {{ progress.files }} of {{ files.length }} sent ({{
+            megabytes(progress.bytes)
+          }}
+          of {{ megabytes(totalBytes) }} MB)
+        </template>
+        <template v-else>{{ uploadMessage }}</template>
       </p>
     </section>
 
@@ -375,7 +445,7 @@ function act(action: Action, id: string) {
           :pending="
             pendingAction?.id === job.id ? pendingAction.action : undefined
           "
-          :retry-blocked="Boolean(unfinished && unfinished.id !== job.id)"
+          :queued-behind="queuedBehind(job, jobs)"
           @pause="act('pause', job.id)"
           @retry="act('retry', job.id)"
           @clear="act('clear', job.id)" />
@@ -458,12 +528,22 @@ legend {
 .limits {
   margin: 5px 0 12px;
 }
-.notice {
-  margin-block: 8px;
-  overflow-wrap: anywhere;
+.renamed-option {
+  display: block;
+  margin-bottom: 12px;
 }
 .files {
   margin-bottom: 12px;
+}
+.queue-note {
+  margin-block: 0 12px;
+}
+.upload-progress {
+  display: block;
+  width: min(100%, 430px);
+  height: 8px;
+  margin-top: 12px;
+  accent-color: var(--up);
 }
 .files ul {
   max-height: 160px;
