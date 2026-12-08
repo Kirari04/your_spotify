@@ -28,6 +28,8 @@ watch(
   (mode) => {
     document.body.classList.toggle("dark-vars", mode === "dark");
     document.body.classList.toggle("light-vars", mode === "light");
+    // The page background before the app loads; see index.html.
+    document.documentElement.dataset.theme = mode;
   },
   { immediate: true },
 );

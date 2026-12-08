@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BrandMark from "./BrandMark.vue";
 import LoadingSpinner from "./LoadingSpinner.vue";
 
 defineProps<{ message: string; failed?: boolean }>();
@@ -7,7 +8,7 @@ defineEmits<{ retry: [] }>();
 
 <template>
   <main class="centered auth-screen">
-    <h1 class="wordmark">Your Spotify</h1>
+    <h1 class="wordmark"><BrandMark />Your Spotify</h1>
     <div class="startup-feedback">
       <template v-if="failed">
         <p role="alert">{{ message }}</p>
@@ -31,5 +32,14 @@ defineEmits<{ retry: [] }>();
 }
 .startup-feedback p {
   margin: 0;
+}
+/* A quick start never flashes the spinner. */
+.loading-message {
+  animation: startup-reveal var(--motion-standard) 200ms ease-out both;
+}
+@keyframes startup-reveal {
+  from {
+    opacity: 0;
+  }
 }
 </style>

@@ -290,8 +290,8 @@ function compare() {
 </template>
 
 <style scoped>
-.affinity-hero :deep(.title-row:has(+ .empty)) {
-  margin-bottom: 8px;
+.affinity-hero :deep(.hero-body:has(> .empty)) {
+  padding-top: 0;
 }
 
 .affinity-hero :deep(.empty) {

@@ -8,6 +8,28 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Your Spotify</title>
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/logo.svg" />
+    <style>
+      html {
+        background: #faf9f7;
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        html {
+          background: #0b0b0d;
+          color-scheme: dark;
+        }
+      }
+      html[data-theme="light"] {
+        background: #faf9f7;
+        color-scheme: light;
+      }
+      html[data-theme="dark"] {
+        background: #0b0b0d;
+        color-scheme: dark;
+      }
+    </style>
+    <script src="/theme-boot.js"></script>
   </head>
   <body>
     <div id="app"></div>

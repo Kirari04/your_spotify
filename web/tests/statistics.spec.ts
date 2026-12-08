@@ -456,7 +456,11 @@ test("collaborator selection opens URL-addressable average rankings", async ({
   await page.goto("/collaborative/affinity");
   const friend = page.getByRole("checkbox", { name: "Fixture Friend" });
   await friend.check();
-  await page.getByRole("button", { name: "Year", exact: true }).click();
+  // Phones choose the period unit from one compact menu.
+  await expect(
+    page.getByRole("button", { name: "Year", exact: true }),
+  ).toBeHidden();
+  await page.getByRole("combobox", { name: "Period" }).selectOption("year");
   await expect(friend).toBeChecked();
 
   await page.getByLabel("Compare by").selectOption("albums");
@@ -611,6 +615,7 @@ test("shared overview, chart tabs and related items keep the share scope", async
   ]);
   await page.goto("/share/fixture-share?period=all");
   await expect(page.getByText("Read-only", { exact: true })).toBeVisible();
+  await expect(page.locator(".share-header .brand-mark")).toBeVisible();
   await expect(page.getByRole("button", { name: "Account" })).toHaveCount(0);
   await expect(
     page.getByRole("group", { name: "Listening timeline" }).locator("svg"),
@@ -911,4 +916,150 @@ test("shared listening patterns stay in the shared viewer scope", async ({
   await expect(
     page.getByRole("dialog", { name: "Refresh your Spotify authorization" }),
   ).toHaveCount(0);
+});
+
+test("the top loading bar shows only for slow foreground work", async ({
+  page,
+}) => {
+  let hold: Promise<void> | undefined;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await installStatisticsFixture(page, {
+    waitForTop: ({ period }) =>
+      period?.start.startsWith("2025-12-31") ? hold : undefined,
+  });
+  await page.goto("/top/songs?period=all");
+  const songs = page.getByRole("region", { name: "Songs", exact: true });
+  await expect(songs).toContainText("Fixture Song");
+  await page.evaluate(() => {
+    const seen = { count: 0 };
+    Object.assign(window, { progressSeen: seen });
+    new MutationObserver(() => {
+      if (document.querySelector(".top-progress")) seen.count++;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  const progressSeen = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { progressSeen: { count: number } }).progressSeen
+          .count,
+    );
+
+  // A cached chart opens without the bar, even though it refetches.
+  const charts = page.getByRole("navigation", { name: "Charts" });
+  await charts.getByRole("link", { name: "Artists" }).click();
+  await expect(
+    page.getByRole("region", { name: "Artists", exact: true }),
+  ).toContainText("Fixture Artist");
+  await charts.getByRole("link", { name: "Songs" }).click();
+  await expect(songs).toContainText("Fixture Song");
+  await page.waitForTimeout(400);
+  expect(await progressSeen()).toBe(0);
+
+  let release!: () => void;
+  hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    await page.getByRole("button", { name: "Year", exact: true }).click();
+    await expect(page.locator(".top-progress")).toBeAttached();
+    await expect(page.locator(".top-progress")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    // The same view keeps its ranking, dimmed, until the year arrives.
+    await expect(songs.locator('[aria-busy="true"]')).toHaveCount(1);
+    await expect(songs).toContainText("Fixture Song");
+  } finally {
+    release();
+  }
+  await expect(songs.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(page.locator(".top-progress")).toHaveCount(0);
+});
+
+for (const [layout, width] of [
+  ["desktop", 1440],
+  ["phone", 390],
+] as const) {
+  test(`period controls stay reachable while scrolling on ${layout}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await installStatisticsFixture(page, { rankedCount: 120 });
+    await page.goto("/top/songs?period=month&at=2026-10-01");
+    const range = page.getByRole("button", { name: /^Choose dates: / });
+    await expect(range).toBeVisible();
+    const segments = page.getByRole("group", { name: "Period" });
+    const unit = page.getByRole("combobox", { name: "Period" });
+    if (layout === "phone") {
+      await expect(segments).toBeHidden();
+      await expect(unit).toHaveValue("month");
+    } else {
+      await expect(segments).toBeVisible();
+      await expect(unit).toBeHidden();
+    }
+    await expect(
+      page.getByRole("region", { name: "Songs", exact: true }),
+    ).toContainText("Fixture Song");
+    await page.mouse.wheel(0, 1500);
+    await expect(page.locator(".page-bar")).toHaveClass(/stuck/);
+    const box = (await range.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThan(72);
+    const title = (await page
+      .getByRole("heading", { name: "Top songs" })
+      .boundingBox())!;
+    // Phones keep only the controls; the title scrolls away.
+    if (layout === "phone") expect(title.y + title.height).toBeLessThan(8);
+    else expect(title.y).toBeGreaterThanOrEqual(0);
+    await range.click();
+    await expect(
+      page.getByRole("dialog", { name: "Choose dates" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    if (layout === "phone") {
+      await unit.selectOption("year");
+      await expect(page).toHaveURL(/period=year/);
+    }
+  });
+}
+
+test("the cover tint holds while the next page loads and clears without a cover", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const waitForArtists = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await installStatisticsFixture(page, {
+    waitForTop: ({ kind, limit }) =>
+      kind === "CATALOG_KIND_ARTIST" && limit === 50
+        ? waitForArtists
+        : undefined,
+  });
+  const tint = () =>
+    page.evaluate(() =>
+      document.documentElement.style.getPropertyValue("--tint"),
+    );
+  await page.goto("/overview?period=all");
+  await expect.poll(tint).toMatch(/^oklch\(0\.72 0\.(?!000)/);
+  const cover = await tint();
+  try {
+    await page.getByRole("link", { name: "Artists", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Top artists" }),
+    ).toBeVisible();
+    await page.waitForTimeout(100);
+    expect(await tint()).toBe(cover);
+  } finally {
+    release();
+  }
+  await expect(
+    page.getByRole("region", { name: "Artists", exact: true }),
+  ).toContainText("Fixture Artist");
+  await expect.poll(tint).toBe(cover);
+  await page.getByRole("link", { name: "Affinity" }).click();
+  await expect(page.getByRole("heading", { name: "Affinity" })).toBeVisible();
+  await expect.poll(tint).toBe("oklch(0.72 0.000 0.0)");
 });

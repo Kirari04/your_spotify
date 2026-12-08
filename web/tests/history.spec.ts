@@ -222,6 +222,7 @@ for (const colorScheme of ["dark", "light"] as const) {
     try {
       await page.goto("/history");
       await expect(page.getByText("Loading your session…")).toBeVisible();
+      await expect(page.locator(".wordmark .brand-mark")).toBeVisible();
       releaseSession();
       await expect(grid).toHaveAttribute("aria-busy", "true");
       const skeleton = grid.locator(".skeleton").first();
@@ -338,17 +339,40 @@ test("phone navigation supports theme, removed listens and logout", async ({
 }) => {
   const { updated } = await installFixture(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/history?period=all");
+  await page.goto("/history");
   await expect(
     page.getByRole("columnheader", { name: "Duration" }),
   ).toHaveCount(0);
   const menu = page.getByRole("button", { name: "More", exact: true });
+  const sheet = page.getByRole("dialog", { name: "More" });
   await menu.click();
-  await page.getByRole("menuitemradio", { name: "Light mode" }).click();
+  await expect(
+    sheet.getByRole("navigation", { name: "More pages" }).getByRole("heading"),
+  ).toHaveText(["Listening", "Insights", "Collaborative"]);
+  await expect(sheet.getByRole("link", { name: "History" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  // The last action clears the phone bar and the home indicator.
+  const logout = sheet.getByRole("button", { name: "Log out" });
+  await logout.scrollIntoViewIfNeeded();
+  expect((await logout.boundingBox())!.y + 48).toBeLessThanOrEqual(844);
+  await sheet.getByRole("radio", { name: "Light mode" }).click();
   await expect(page.locator("body")).toHaveClass("light-vars");
+  await expect(
+    sheet.getByRole("radio", { name: "Light mode" }),
+  ).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(menu).toBeFocused();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBe(390);
+
+  await menu.click();
+  await sheet.getByRole("link", { name: "History", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(menu).toBeFocused();
 
   const first = page.locator("[data-listen-id='42']");
   await first.click({ button: "right" });
@@ -358,7 +382,8 @@ test("phone navigation supports theme, removed listens and logout", async ({
   await expect(first).toHaveCount(0);
 
   await menu.click();
-  await page.getByRole("menuitem", { name: "Removed listens" }).click();
+  await sheet.getByRole("link", { name: "Removed listens" }).click();
+  await expect(sheet).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "Removed listens" }),
   ).toBeVisible();
@@ -372,7 +397,7 @@ test("phone navigation supports theme, removed listens and logout", async ({
   await expect(first).toBeVisible();
 
   await menu.click();
-  await page.getByRole("menuitem", { name: "Log out" }).click();
+  await sheet.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(
     page.getByRole("link", { name: "Log in with Spotify" }),
@@ -390,6 +415,11 @@ test("redirects unauthenticated visitors on a direct History URL", async ({
   await expect(
     page.getByRole("heading", { name: "Your Spotify" }),
   ).toBeVisible();
+  await expect(page.locator(".wordmark .brand-mark")).toBeVisible();
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
+    "href",
+    "/logo.svg",
+  );
   await page.route("**/oauth/spotify", (route) => {
     authenticate();
     return route.fulfill({ status: 303, headers: { location: "/" } });
@@ -508,13 +538,25 @@ for (const [layout, width] of [
   ["phone", 390],
 ] as const) {
   for (const colorScheme of ["dark", "light"] as const) {
-    test(`applies computed hero and row styles on ${layout} in ${colorScheme} mode`, async ({
+    test(`applies brand, hero and row styles on ${layout} in ${colorScheme} mode`, async ({
       page,
     }) => {
       await installFixture(page);
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/history");
+
+      const brand = page
+        .getByRole("link", {
+          name: layout === "phone" ? "Overview" : "Your Spotify",
+          exact: true,
+        })
+        .locator(".brand-mark");
+      await expect(brand).toBeVisible();
+      await expect(brand).toHaveCSS(
+        "--logo-main",
+        colorScheme === "dark" ? "#b7a7ff" : "#513cb3",
+      );
 
       const hero = page.locator(".page-hero");
       const expected =

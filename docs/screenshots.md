@@ -1,6 +1,14 @@
 <script setup>
 import ScreenshotGallery from './.vitepress/theme/components/ScreenshotGallery.vue'
 
+const navigation = [
+  {
+    file: 'ui-navigation-preview.png',
+    caption: 'Desktop charts, loading feedback, and the mobile More menu',
+    alt: 'Listening Clock in the desktop sidebar, a loading bar above sticky date controls, and the grouped mobile More menu',
+  },
+]
+
 const desktop = [
   {
     file: 'overview-dark.png',
@@ -65,7 +73,11 @@ const mobile = [
 
 # Screenshots
 
-The screenshots show a made-up listening history built from real songs and artists. Select an image to open the gallery.
+The screenshots show demo listening histories. Select an image to open the gallery.
+
+<ScreenshotGallery :screenshots="navigation" :width="1520" :height="929" lead />
+
+## Listening stats
 
 <ScreenshotGallery :screenshots="desktop" :width="1440" :height="1100" lead />
 

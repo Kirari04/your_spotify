@@ -3,11 +3,13 @@ import { groupIconMdPlugin, groupIconVitePlugin } from 'vitepress-plugin-group-i
 import { tabsMarkdownPlugin } from 'vitepress-plugin-tabs'
 
 const repository = 'https://github.com/Kirari04/your_spotify'
+const base = '/your_spotify/'
 
 export default defineConfig({
   title: 'YourSpotify',
   description: 'Documentation for the self-hosted Spotify listening dashboard.',
-  base: '/your_spotify/',
+  base,
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}logo.svg` }]],
   markdown: {
     config(md) {
       md.use(tabsMarkdownPlugin)
@@ -25,6 +27,7 @@ export default defineConfig({
     ],
   },
   themeConfig: {
+    logo: '/logo.svg',
     nav: [
       { text: 'Install', link: '/installation' },
       { text: 'Dashboard', link: '/dashboard' },

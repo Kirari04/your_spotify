@@ -2,7 +2,7 @@ import { sampleCover, shadeOf } from "../coverColor";
 import { fitLines } from "./fitLines";
 
 // Draws the recap as a 1080×1920 image, the size of a phone story, lit by the
-// page's cover colour like the hero. The pictures are the only other colour.
+// page's cover colour like the hero, with the brand mark in the footer.
 export interface RecapImageData {
   // Like "2026 so far"
   title: string;
@@ -102,7 +102,8 @@ export async function renderRecapImage(data: RecapImageData): Promise<Blob> {
   const artists = data.artists.slice(0, 5);
   const songs = data.songs.slice(0, 5);
   const facts = data.facts.slice(0, 6);
-  const [artistImage, songImage, ...factImages] = await Promise.all([
+  const [logoImage, artistImage, songImage, ...factImages] = await Promise.all([
+    loadImage("/logo.svg"),
     loadImage(artists[0]?.image),
     loadImage(songs[0]?.image),
     ...facts.map((fact) => loadImage(fact.image)),
@@ -145,7 +146,11 @@ export async function renderRecapImage(data: RecapImageData): Promise<Blob> {
 
   text(data.title, MARGIN, 112, 40);
   const footerY = HEIGHT - 110;
-  text("Your Spotify", MARGIN, footerY, 40);
+  const logoSize = 42;
+  if (logoImage) {
+    ctx.drawImage(logoImage, MARGIN, footerY, logoSize, logoSize);
+  }
+  text("Your Spotify", MARGIN + (logoImage ? logoSize + 12 : 0), footerY, 40);
 
   // The facts sit on the footer, two per row, each row as tall as its
   // taller cell; measured first so the lists know how far they can go
