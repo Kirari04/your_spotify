@@ -1,6 +1,7 @@
 package mongomigrate
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
@@ -89,9 +90,13 @@ func TestMongo44(t *testing.T) {
 
 func dockerOutput(t *testing.T, ctx context.Context, args ...string) string {
 	t.Helper()
-	output, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
+	command := exec.CommandContext(ctx, "docker", args...)
+	var diagnostics bytes.Buffer
+	command.Stderr = &diagnostics
+	// A cold runner prints pull progress to stderr before the container ID.
+	output, err := command.Output()
 	if err != nil {
-		t.Fatalf("docker %s: %v\n%s", args[0], err, output)
+		t.Fatalf("docker %s: %v\n%s%s", args[0], err, output, diagnostics.String())
 	}
 	return strings.TrimSpace(string(output))
 }
