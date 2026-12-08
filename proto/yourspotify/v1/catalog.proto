@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package yourspotify.v1;
+
+option go_package = "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1";
+
+service CatalogService {
+  rpc SearchCatalog(SearchCatalogRequest) returns (SearchCatalogResponse);
+  rpc ListBlacklistedArtists(ListBlacklistedArtistsRequest) returns (ListBlacklistedArtistsResponse);
+  rpc SetArtistBlacklist(SetArtistBlacklistRequest) returns (SetArtistBlacklistResponse);
+}
+
+message SearchCatalogRequest {
+  // A literal, case-insensitive substring, 3 to 64 code points after trimming.
+  string query = 1;
+  bool artists_only = 2;
+}
+
+message SearchCatalogResponse {
+  // At most 20 results per kind, from the owner's visible listening history.
+  repeated CatalogEntry tracks = 1;
+  repeated CatalogEntry artists = 2;
+  repeated CatalogEntry albums = 3;
+}
+
+message CatalogEntry {
+  string id = 1;
+  string name = 2;
+  string subtitle = 3;
+  string image_url = 4;
+}
+
+message ListBlacklistedArtistsRequest {}
+
+message ListBlacklistedArtistsResponse {
+  repeated CatalogEntry artists = 1;
+}
+
+message SetArtistBlacklistRequest {
+  string artist_id = 1;
+  bool blacklisted = 2;
+}
+
+message SetArtistBlacklistResponse {}

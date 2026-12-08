@@ -22,11 +22,19 @@ type AlbumArtist struct {
 	ArtistID int64
 }
 
+type AlbumsNameSearch struct {
+	Name string
+}
+
 type Artist struct {
 	ID           int64
 	SpotifyID    string
 	Name         string
 	MetadataJSON string
+}
+
+type ArtistsNameSearch struct {
+	Name string
 }
 
 type HistoryImportCatalog struct {
@@ -194,6 +202,10 @@ type TrackArtist struct {
 	TrackID  int64
 	Position int64
 	ArtistID int64
+}
+
+type TracksNameSearch struct {
+	Name string
 }
 
 type User struct {
