@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/Kirari04/your_spotify/internal/historyimport"
 	"github.com/Kirari04/your_spotify/internal/storage"
@@ -16,11 +17,18 @@ import (
 )
 
 type Store struct {
-	db *storage.Store
+	db        *storage.Store
+	processed atomic.Uint64
 }
 
 func New(db *storage.Store) *Store {
 	return &Store{db: db}
+}
+
+// ProcessedRows reports input rows advanced by committed batches since this
+// store started. It includes rows handled without recording a listen.
+func (s *Store) ProcessedRows() uint64 {
+	return s.processed.Load()
 }
 
 var (

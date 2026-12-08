@@ -58,7 +58,7 @@ func (s *Store) Commit(ctx context.Context, job historyimport.Job, batch history
 	if err != nil {
 		return err
 	}
-	return s.db.Write(ctx, func(tx *storage.Tx) error {
+	err = s.db.Write(ctx, func(tx *storage.Tx) error {
 		row, err := historyJob(ctx, tx.Queries, job)
 		if err != nil {
 			return err
@@ -95,6 +95,10 @@ func (s *Store) Commit(ctx context.Context, job historyimport.Job, batch history
 		}
 		return nil
 	})
+	if err == nil {
+		s.processed.Add(uint64(batch.After.NextRow - batch.Before.NextRow))
+	}
+	return err
 }
 
 func validateBatch(format historyimport.Format, batch historyimport.Batch) error {
