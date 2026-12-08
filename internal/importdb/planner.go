@@ -258,6 +258,13 @@ func (s *Store) SavePlan(ctx context.Context, job historyimport.Job, plan histor
 		int64(len(plan.Moves)) > plan.TotalRows || len(plan.OldestUnmatched) > 100 {
 		return historyimport.Plan{}, fmt.Errorf("%w: invalid Extended plan", historyimport.ErrInvalidImport)
 	}
+	header := planHeader{
+		TotalRows: plan.TotalRows, Matched: plan.Matched, UnmatchedCount: plan.UnmatchedCount,
+		OldestUnmatched: plan.OldestUnmatched, Plays: len(plan.Plays), Moves: len(plan.Moves),
+	}
+	if job.Claim != "" {
+		return s.saveManagedPlan(ctx, job, plan, header)
+	}
 	var existing bool
 	err := s.db.Write(ctx, func(tx *storage.Tx) error {
 		row, err := historyJob(ctx, tx.Queries, job)
@@ -272,50 +279,90 @@ func (s *Store) SavePlan(ctx context.Context, job historyimport.Job, plan histor
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		header := planHeader{
-			TotalRows: plan.TotalRows, Matched: plan.Matched, UnmatchedCount: plan.UnmatchedCount,
-			OldestUnmatched: plan.OldestUnmatched, Plays: len(plan.Plays), Moves: len(plan.Moves),
-		}
-		part := int64(0)
-		if err := putPart(ctx, tx, row.ID, &part, header); err != nil {
-			return err
-		}
-		for plays := range slices.Chunk(plan.Plays, pageSize) {
-			if err := putPart(ctx, tx, row.ID, &part, plays); err != nil {
+		return writePlanParts(plan, header, func(part int64, value any) error {
+			data, err := json.Marshal(value)
+			if err != nil {
 				return err
 			}
-		}
-		for moves := range slices.Chunk(plan.Moves, pageSize) {
-			if err := putPart(ctx, tx, row.ID, &part, moves); err != nil {
-				return err
-			}
-		}
-		return nil
+			return tx.PutHistoryImportPlanPart(ctx, storedb.PutHistoryImportPlanPartParams{
+				JobID: row.ID, Part: part, Payload: string(data),
+			})
+		})
 	})
 	if err != nil {
 		return historyimport.Plan{}, err
 	}
 	if existing {
-		winner, err := s.LoadPlan(ctx, job)
-		if err != nil {
-			return historyimport.Plan{}, err
-		}
-		if winner == nil {
-			return historyimport.Plan{}, fmt.Errorf("%w: retained Extended plan disappeared", historyimport.ErrInvalidImport)
-		}
-		return *winner, nil
+		return s.savedPlan(ctx, job)
 	}
 	return plan, nil
 }
 
-func putPart(ctx context.Context, tx *storage.Tx, jobID int64, part *int64, value any) error {
-	data, err := json.Marshal(value)
-	if err != nil {
-		return err
+var errPlanPublished = errors.New("history import plan already published")
+
+// Each claimed job has one plan writer. Publish the header last so a canceled
+// or interrupted write never exposes partial results. A new claim overwrites
+// unpublished parts in order, and every write is fenced against the old claim.
+func (s *Store) saveManagedPlan(ctx context.Context, job historyimport.Job, plan historyimport.Plan, header planHeader) (historyimport.Plan, error) {
+	writePart := func(part int64, value any) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		data, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+		return s.db.Write(ctx, func(tx *storage.Tx) error {
+			row, err := historyJob(ctx, tx.Queries, job)
+			if err != nil {
+				return err
+			}
+			_, err = tx.GetHistoryImportPlanPart(ctx, storedb.GetHistoryImportPlanPartParams{JobID: row.ID})
+			if err == nil {
+				return errPlanPublished
+			}
+			if !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			return tx.PutUnpublishedHistoryImportPlanPart(ctx, storedb.PutUnpublishedHistoryImportPlanPartParams{
+				JobID: row.ID, Part: part, Payload: string(data),
+			})
+		})
 	}
-	err = tx.PutHistoryImportPlanPart(ctx, storedb.PutHistoryImportPlanPartParams{
-		JobID: jobID, Part: *part, Payload: string(data),
-	})
-	(*part)++
-	return err
+	err := writePlanParts(plan, header, writePart)
+	if errors.Is(err, errPlanPublished) {
+		return s.savedPlan(ctx, job)
+	}
+	if err != nil {
+		return historyimport.Plan{}, err
+	}
+	return plan, nil
+}
+
+func writePlanParts(plan historyimport.Plan, header planHeader, write func(int64, any) error) error {
+	part := int64(1)
+	for plays := range slices.Chunk(plan.Plays, pageSize) {
+		if err := write(part, plays); err != nil {
+			return err
+		}
+		part++
+	}
+	for moves := range slices.Chunk(plan.Moves, pageSize) {
+		if err := write(part, moves); err != nil {
+			return err
+		}
+		part++
+	}
+	return write(0, header)
+}
+
+func (s *Store) savedPlan(ctx context.Context, job historyimport.Job) (historyimport.Plan, error) {
+	plan, err := s.LoadPlan(ctx, job)
+	if err != nil {
+		return historyimport.Plan{}, err
+	}
+	if plan == nil {
+		return historyimport.Plan{}, fmt.Errorf("%w: retained Extended plan disappeared", historyimport.ErrInvalidImport)
+	}
+	return *plan, nil
 }

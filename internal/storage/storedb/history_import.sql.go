@@ -644,3 +644,19 @@ func (q *Queries) PutHistoryImportStagedCatalog(ctx context.Context, arg PutHist
 	_, err := q.db.ExecContext(ctx, putHistoryImportStagedCatalog, arg.JobID, arg.TrackID, arg.Payload)
 	return err
 }
+
+const putUnpublishedHistoryImportPlanPart = `-- name: PutUnpublishedHistoryImportPlanPart :exec
+INSERT INTO history_import_plan_parts (job_id, part, payload) VALUES (?, ?, ?)
+ON CONFLICT(job_id, part) DO UPDATE SET payload = excluded.payload
+`
+
+type PutUnpublishedHistoryImportPlanPartParams struct {
+	JobID   int64
+	Part    int64
+	Payload string
+}
+
+func (q *Queries) PutUnpublishedHistoryImportPlanPart(ctx context.Context, arg PutUnpublishedHistoryImportPlanPartParams) error {
+	_, err := q.db.ExecContext(ctx, putUnpublishedHistoryImportPlanPart, arg.JobID, arg.Part, arg.Payload)
+	return err
+}

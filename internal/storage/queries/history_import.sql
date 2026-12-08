@@ -118,3 +118,7 @@ DELETE FROM history_import_resolutions WHERE job_id = ?;
 
 -- name: DeleteHistoryImportCatalog :exec
 DELETE FROM history_import_catalog WHERE job_id = ?;
+
+-- name: PutUnpublishedHistoryImportPlanPart :exec
+INSERT INTO history_import_plan_parts (job_id, part, payload) VALUES (?, ?, ?)
+ON CONFLICT(job_id, part) DO UPDATE SET payload = excluded.payload;
