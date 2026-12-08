@@ -3,53 +3,127 @@ name: CI and publish
 on:
   pull_request:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
+    branches: [main]
   push:
     branches: [main]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  verify:
+  backend:
+    name: Go and API contracts
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      - run: corepack pnpm install --frozen-lockfile
+      - name: Lint GitHub Actions
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      - name: Validate release version
+        run: bash scripts/release-version.sh
       - name: Verify generated code
         run: |
           corepack pnpm dlx @bufbuild/buf@1.76.0 lint
           corepack pnpm dlx @bufbuild/buf@1.76.0 generate
           go generate ./internal/storage
-          git diff --exit-code
+          changes=$(git status --porcelain --untracked-files=all)
+          if [[ -n "$changes" ]]; then
+            printf 'Generated code differs from the checkout:\n%s\n' "$changes"
+            git diff
+            exit 1
+          fi
       - run: go vet ./...
       - run: go test -race -short ./...
       - run: go test -run '^TestStatsQueryPlans$' ./internal/storage/storedb
       - run: MONGOMIGRATE_TEST_MONGO44=1 go test -count=1 -run TestMongo44 ./internal/mongomigrate
+
+  frontend:
+    name: Vue, legacy parity, and Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm --dir apps/web lint
+      - run: corepack pnpm --dir apps/web typecheck
       - run: corepack pnpm --dir apps/web test
       - name: Check legacy parity fixtures
         env:
           LC_ALL: en_US.UTF-8
         run: |
           corepack pnpm --dir apps/server test
+          corepack pnpm --dir apps/client test
           corepack pnpm --dir apps/server exec vitest run --root ../.. \
             --config apps/server/vitest.config.mts --globals \
             internal/stats/testdata/legacy-parity.test.mjs \
             internal/listeningstory/testdata/legacy-parity.test.mjs
       - run: corepack pnpm --dir apps/web exec playwright install --with-deps chromium
-      - run: corepack pnpm --dir apps/web test:e2e
+      - name: Run Chromium tests
+        id: playwright
+        run: corepack pnpm --dir apps/web test:e2e --workers=2 --trace retain-on-failure
+      - name: Upload failed browser traces
+        if: failure() && steps.playwright.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-failures
+          path: apps/web/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  container:
+    name: Production image and migration smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate production Compose and smoke scripts
+        run: |
+          docker compose -f docker-compose-prod.yml config --quiet
+          bash -n scripts/smoke-rewrite.sh
+          bash -n scripts/smoke-rewrite-mongo.sh
       - name: Build and verify the single-container image
         run: |
           docker build --file Dockerfile.rewrite --tag yourspotify-rewrite:ci .
           bash scripts/smoke-rewrite.sh yourspotify-rewrite:ci
           bash scripts/smoke-rewrite-mongo.sh yourspotify-rewrite:ci
+
+  verify:
+    needs: [backend, frontend, container]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require each check to succeed
+        env:
+          BACKEND_RESULT: ${{ needs.backend.result }}
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+          CONTAINER_RESULT: ${{ needs.container.result }}
+        run: |
+          printf 'Go and API contracts: %s\nVue, legacy parity, and Chromium: %s\nProduction image and migration: %s\n' \
+            "$BACKEND_RESULT" "$FRONTEND_RESULT" "$CONTAINER_RESULT"
+          [[ "$BACKEND_RESULT" == success && "$FRONTEND_RESULT" == success && "$CONTAINER_RESULT" == success ]]
 
   publish:
     if: github.event_name == 'push'
@@ -69,11 +143,7 @@ jobs:
         id: names
         shell: bash
         run: |
-          version=$(node -p "require('./package.json').version")
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Expected a stable version in package.json" >&2
-            exit 1
-          fi
+          version=$(bash scripts/release-version.sh)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1

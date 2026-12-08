@@ -26,7 +26,9 @@ corepack pnpm --dir apps/web test:e2e
 
 Generate SQLite query bindings with `go generate ./internal/storage`. Generate the Go and TypeScript RPC bindings with `corepack pnpm dlx @bufbuild/buf@1.76.0 generate`. Commit the generated changes with the SQL or Protobuf edits.
 
-CI also runs the legacy statistics fixtures, MongoDB 4.4 integration, and fresh, migrated, and restored container smoke tests.
+PRs targeting `main` run Go and generated-code checks, Vue and legacy parity tests, Chromium, and container smoke tests in separate jobs. The container job checks the production Compose configuration and tests fresh, migrated, and restored databases. Failed Chromium runs retain their traces for seven days.
+
+The `verify` job passes when all three jobs pass. Require the GitHub Actions `verify` status check in the `main` branch ruleset to enforce it before merge. The same check runs for the merge queue if enabled. A push to `main` publishes only after verification passes.
 
 ## Branches and pull requests
 
