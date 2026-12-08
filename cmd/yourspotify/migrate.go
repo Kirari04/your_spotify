@@ -74,7 +74,7 @@ func migrateMongoCommand(dataDirectory *string) *cobra.Command {
 			}
 			report, err := mongomigrate.Run(ctx, mongomigrate.NewMongoSource(client.Database(database)), sink, mongomigrate.Options{BatchRows: batchSize})
 			if errors.Is(err, migrationdb.ErrComplete) {
-				cmd.Println("SQLite already contains a validated MongoDB migration.")
+				fmt.Fprintln(cmd.OutOrStdout(), "SQLite already contains a validated MongoDB migration.")
 				return nil
 			}
 			if err != nil {

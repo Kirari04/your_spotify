@@ -39,3 +39,4 @@ jobs:
         run: |
           docker build --file Dockerfile.rewrite --tag yourspotify-rewrite:ci .
           bash scripts/smoke-rewrite.sh yourspotify-rewrite:ci
+          bash scripts/smoke-rewrite-mongo.sh yourspotify-rewrite:ci
