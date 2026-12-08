@@ -1,0 +1,208 @@
+package spotify
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"slices"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+type recentFunc func(context.Context, string) (RecentPage, error)
+
+func (fn recentFunc) RecentlyPlayed(ctx context.Context, userID string) (RecentPage, error) {
+	return fn(ctx, userID)
+}
+
+type storedPlay struct {
+	listen            Listen
+	removed           bool
+	artistBlacklisted bool
+}
+
+type pollMemory struct {
+	accounts []PollAccount
+	tracks   []Track
+	plays    []storedPlay
+	failAt   int
+}
+
+func (m *pollMemory) ListPollAccounts(context.Context) ([]PollAccount, error) {
+	return m.accounts, nil
+}
+
+func (m *pollMemory) WithIngestion(_ context.Context, fn func(IngestionTx) error) error {
+	tx := *m
+	tx.tracks = slices.Clone(m.tracks)
+	tx.plays = slices.Clone(m.plays)
+	if err := fn(&tx); err != nil {
+		return err
+	}
+	m.tracks, m.plays = tx.tracks, tx.plays
+	return nil
+}
+
+func (m *pollMemory) UpsertTrack(_ context.Context, track Track) (string, error) {
+	m.tracks = append(m.tracks, track)
+	if track.ID == "edition" {
+		return "canonical", nil
+	}
+	return "", nil
+}
+
+func (m *pollMemory) HasListen(_ context.Context, userID string, trackIDs []string, after, before time.Time) (bool, error) {
+	for _, stored := range m.plays {
+		l := stored.listen
+		if l.UserID == userID && slices.Contains(trackIDs, l.TrackID) && l.PlayedAt.After(after) && l.PlayedAt.Before(before) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *pollMemory) InsertListen(_ context.Context, listen Listen) error {
+	if m.failAt > 0 && len(m.plays)+1 == m.failAt {
+		return errors.New("injected insert failure")
+	}
+	m.plays = append(m.plays, storedPlay{listen: listen})
+	return nil
+}
+
+func TestPollerUsesOriginalCreditsAndMatchesRemovedOrBlacklistedPlays(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &requestMemory{}
+		q := testQueue(t, store, func(req *http.Request) (*http.Response, error) {
+			if req.URL.String() != apiBase+"/me/player/recently-played?limit=50" {
+				t.Errorf("unexpected recently played URL: %s", req.URL)
+			}
+			const track = `{
+				"id":"edition","name":"Track","duration_ms":12345,
+				"artists":[{"id":"primary","name":"Primary"},{"id":"guest","name":"Guest"}],
+				"album":{"id":"original-album","name":"Edition","images":[{"url":"https://example.test/cover.png"}]},
+				"external_ids":{"isrc":"gb-a1b-19-12345"}
+			}`
+			return jsonResponse(200, `{"items":[
+				{"played_at":"2000-01-01T04:30:00Z","track":{"is_local":true}},
+				{"played_at":"1999-12-31T23:59:30Z","track":`+track+`},
+				{"played_at":"2000-01-01T01:40:00.123+02:00","track":`+track+`},
+				{"played_at":"1999-12-31T23:40:10.123Z","track":`+track+`},
+				{"played_at":"1999-12-31T23:20:00Z","track":`+track+`}
+			]}`), nil
+		}, 0)
+		credentials := &credentialMemory{credentials: Credentials{AccessToken: "live", ExpiresAt: time.Now().Add(time.Hour)}}
+		client := testClient(q, credentials)
+		poll := &pollMemory{accounts: []PollAccount{{UserID: "user"}}, plays: []storedPlay{
+			{listen: Listen{UserID: "user", TrackID: "edition", PlayedAt: parseTime(t, "1999-12-31T23:59:29Z")}, removed: true},
+			{listen: Listen{UserID: "user", TrackID: "canonical", PlayedAt: parseTime(t, "1999-12-31T23:20:29Z")}, artistBlacklisted: true},
+			{listen: Listen{UserID: "user", TrackID: "canonical", PlayedAt: parseTime(t, "1999-12-31T23:39:30.123Z")}},
+			{listen: Listen{UserID: "another-user", TrackID: "canonical", PlayedAt: parseTime(t, "1999-12-31T23:40:00.123Z")}},
+		}}
+		poller := NewPoller(client, poll, false, slog.New(slog.DiscardHandler))
+		if err := poller.pollOnce(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if len(poll.tracks) != 1 || poll.tracks[0].ISRC != "GBA1B1912345" || len(poll.tracks[0].Album.Images) != 1 {
+			t.Fatalf("embedded catalog = %+v", poll.tracks)
+		}
+		if len(poll.plays) != 6 {
+			t.Fatalf("got %d plays, want 4 stored and 2 new", len(poll.plays))
+		}
+		for i, value := range []string{"1999-12-31T23:40:00.123Z", "1999-12-31T23:40:10.123Z"} {
+			l := poll.plays[4+i].listen
+			if l.UserID != "user" || l.TrackID != "canonical" || l.AlbumID != "original-album" ||
+				l.PrimaryArtistID != "primary" || !slices.Equal(l.ArtistIDs, []string{"primary", "guest"}) ||
+				l.DurationMS != 12345 || l.PlayedAt.Format(time.RFC3339Nano) != value || l.PlayedAt.Location() != time.UTC {
+				t.Fatalf("play = %+v, want canonical identity and original playback facts", l)
+			}
+		}
+		if err := poller.pollOnce(t.Context()); err != nil || len(poll.plays) != 6 || len(store.events) != 2 {
+			t.Fatalf("overlapping poll: %d plays, %d fetches, error %v", len(poll.plays), len(store.events), err)
+		}
+	})
+}
+
+func TestPollerRollsBackOnInsertFailure(t *testing.T) {
+	memory := &pollMemory{failAt: 2}
+	poller := NewPoller(nil, memory, false, slog.New(slog.DiscardHandler))
+	track := Track{ID: "track", Album: Album{ID: "album"}, Artists: []ArtistCredit{{ID: "artist"}}}
+	plays := []PlayedTrack{{Track: track, PlayedAt: time.Now()}, {Track: track, PlayedAt: time.Now().Add(-time.Minute)}}
+	if err := poller.ingest(t.Context(), "user", plays); err == nil || len(memory.tracks) != 0 || len(memory.plays) != 0 {
+		t.Fatalf("failed ingest returned %v after storing %d tracks and %d listens", err, len(memory.tracks), len(memory.plays))
+	}
+	memory.failAt = 0
+	if err := poller.ingest(t.Context(), "user", plays); err != nil || len(memory.plays) != 2 {
+		t.Fatalf("retry stored %d listens and returned %v", len(memory.plays), err)
+	}
+}
+
+func TestPollerActiveAndIdleCadenceAndDisable(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		start := time.Now()
+		times := make(map[string][]time.Duration)
+		client := recentFunc(func(_ context.Context, userID string) (RecentPage, error) {
+			times[userID] = append(times[userID], time.Since(start))
+			if time.Since(start) >= 10*time.Minute {
+				cancel()
+			}
+			if userID == "active" {
+				return RecentPage{LatestPlayedAt: time.Now()}, nil
+			}
+			return RecentPage{}, nil
+		})
+		memory := &pollMemory{accounts: []PollAccount{
+			{UserID: "idle"}, {UserID: "active"}, {UserID: "reauth", ReauthRequired: true},
+		}}
+		logger := slog.New(slog.DiscardHandler)
+		if err := NewPoller(client, memory, true, logger).Run(ctx); err != nil || len(times) != 0 {
+			t.Fatalf("disabled poller: %v, attempts %v", err, times)
+		}
+		if err := NewPoller(client, memory, false, logger).Run(ctx); !errors.Is(err, context.Canceled) {
+			t.Fatalf("poller stop: %v", err)
+		}
+		wantActive := []time.Duration{0, 2 * time.Minute, 4 * time.Minute, 6 * time.Minute, 8 * time.Minute}
+		wantIdle := []time.Duration{0, 10 * time.Minute}
+		if !slices.Equal(times["active"], wantActive) || !slices.Equal(times["idle"], wantIdle) || len(times["reauth"]) != 0 {
+			t.Fatalf("poll attempts = %v", times)
+		}
+	})
+}
+
+func TestPollerRetriesTransientErrorsOnly(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hits := 0
+		logger := slog.New(slog.DiscardHandler)
+		client := recentFunc(func(context.Context, string) (RecentPage, error) {
+			hits++
+			switch hits {
+			case 1:
+				return RecentPage{}, io.ErrUnexpectedEOF
+			case 2:
+				return RecentPage{}, &HTTPError{StatusCode: 503}
+			default:
+				return RecentPage{}, &RateLimitedError{Until: time.Now().Add(time.Hour), Kind: OutcomeBan}
+			}
+		})
+		poller := NewPoller(client, &pollMemory{}, false, logger)
+		start := time.Now()
+		_, err := poller.fetch(t.Context(), "user")
+		var limited *RateLimitedError
+		if !errors.As(err, &limited) || hits != 3 || time.Since(start) != time.Minute {
+			t.Fatalf("retry returned %v after %d attempts over %v", err, hits, time.Since(start))
+		}
+	})
+}
+
+func parseTime(t *testing.T, value string) time.Time {
+	t.Helper()
+	parsed, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return parsed
+}
