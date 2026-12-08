@@ -296,7 +296,9 @@ test("habits shows calendars, weekly comparison and session drill-downs", async 
     .press("Enter");
   await expect(page.getByText("This preview shows 1 play.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Fixture Song" })).toBeVisible();
-  expect(calls.findLast(({ method }) => method === "GetHabits")).toMatchObject({
+  expect(
+    calls.filter(({ method }) => method === "GetHabits").at(-1),
+  ).toMatchObject({
     limit: 50,
     step: "INSIGHT_STEP_DAY",
     period: { start: "2025-03-07T21:59:59.999Z", end: "2025-03-08T22:00:00Z" },
