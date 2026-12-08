@@ -10,6 +10,7 @@ service StatisticsService {
   rpc GetOverview(GetOverviewRequest) returns (GetOverviewResponse);
   rpc GetTop(GetTopRequest) returns (GetTopResponse);
   rpc GetItem(GetItemRequest) returns (GetItemResponse);
+  rpc ListCollaborators(ListCollaboratorsRequest) returns (ListCollaboratorsResponse);
   rpc GetCollaborativeTop(GetCollaborativeTopRequest) returns (GetCollaborativeTopResponse);
 }
 
@@ -105,6 +106,17 @@ message GetItemResponse {
   google.protobuf.Timestamp last_played_at = 3;
   repeated ListeningDay days = 4;
   repeated RankedItem related_tracks = 5;
+}
+
+message ListCollaboratorsRequest {}
+
+message Collaborator {
+  string id = 1;
+  string display_name = 2;
+}
+
+message ListCollaboratorsResponse {
+  repeated Collaborator collaborators = 1;
 }
 
 message GetCollaborativeTopRequest {

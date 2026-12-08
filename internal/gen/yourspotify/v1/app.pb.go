@@ -7,6 +7,7 @@
 package yourspotifyv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -742,7 +743,7 @@ var File_yourspotify_v1_app_proto protoreflect.FileDescriptor
 
 const file_yourspotify_v1_app_proto_rawDesc = "" +
 	"\n" +
-	"\x18yourspotify/v1/app.proto\x12\x0eyourspotify.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x13\n" +
+	"\x18yourspotify/v1/app.proto\x12\x0eyourspotify.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x13\n" +
 	"\x11GetSessionRequest\"E\n" +
 	"\x12GetSessionResponse\x12/\n" +
 	"\x04user\x18\x01 \x01(\v2\x1b.yourspotify.v1.SessionUserR\x04user\"\xd9\x02\n" +
@@ -758,9 +759,9 @@ const file_yourspotify_v1_app_proto_rawDesc = "" +
 	"\x15spotify_blocked_until\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x13spotifyBlockedUntilB\x11\n" +
 	"\x0f_week_starts_on\"\x0f\n" +
 	"\rLogoutRequest\"\x10\n" +
-	"\x0eLogoutResponse\"\xd3\x01\n" +
-	"\x12ListHistoryRequest\x12\x1b\n" +
-	"\tpage_size\x18\x01 \x01(\rR\bpageSize\x12\x1d\n" +
+	"\x0eLogoutResponse\"\xdc\x01\n" +
+	"\x12ListHistoryRequest\x12$\n" +
+	"\tpage_size\x18\x01 \x01(\rB\a\xbaH\x04*\x02\x18dR\bpageSize\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\x02 \x01(\tR\tpageToken\x120\n" +
 	"\x05start\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05start\x12,\n" +
@@ -786,14 +787,14 @@ const file_yourspotify_v1_app_proto_rawDesc = "" +
 	" \x01(\bR\aremoved\"2\n" +
 	"\fArtistCredit\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"5\n" +
-	"\x14RemoveListensRequest\x12\x1d\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"B\n" +
+	"\x14RemoveListensRequest\x12*\n" +
 	"\n" +
-	"listen_ids\x18\x01 \x03(\tR\tlistenIds\"\x17\n" +
-	"\x15RemoveListensResponse\"6\n" +
-	"\x15RestoreListensRequest\x12\x1d\n" +
+	"listen_ids\x18\x01 \x03(\tB\v\xbaH\b\x92\x01\x05\b\x01\x10\xc8\x01R\tlistenIds\"\x17\n" +
+	"\x15RemoveListensResponse\"C\n" +
+	"\x15RestoreListensRequest\x12*\n" +
 	"\n" +
-	"listen_ids\x18\x01 \x03(\tR\tlistenIds\"\x18\n" +
+	"listen_ids\x18\x01 \x03(\tB\v\xbaH\b\x92\x01\x05\b\x01\x10\xc8\x01R\tlistenIds\"\x18\n" +
 	"\x16RestoreListensResponse2\xae\x01\n" +
 	"\x0eSessionService\x12S\n" +
 	"\n" +

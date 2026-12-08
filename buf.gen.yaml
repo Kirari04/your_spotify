@@ -10,3 +10,5 @@ plugins:
   - local: [corepack, pnpm, dlx, '@bufbuild/protoc-gen-es@2.17.0']
     out: apps/web/src/gen
     opt: target=ts
+    exclude_types:
+      - buf.validate

@@ -17,6 +17,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"connectrpc.com/validate"
 	"github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1"
 	"github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1/yourspotifyv1connect"
 	"github.com/Kirari04/your_spotify/internal/session"
@@ -57,6 +58,8 @@ type Config struct {
 	Metrics     http.Handler
 	MetricsUser string
 	MetricsPass string
+	// RegisterRPC mounts additional services with the same session check.
+	RegisterRPC func(*connect.Server, func(context.Context) (int64, error))
 	Logger      *slog.Logger
 }
 
@@ -85,9 +88,12 @@ func New(config Config) (http.Handler, error) {
 	}
 
 	a := &api{repo: config.Repository, sessions: config.Sessions, logger: config.Logger}
-	rpc := connect.NewServer()
+	rpc := connect.NewServer(validate.NewServerInterceptor())
 	yourspotifyv1connect.RegisterSessionServiceHandler(rpc, a)
 	yourspotifyv1connect.RegisterHistoryServiceHandler(rpc, a)
+	if config.RegisterRPC != nil {
+		config.RegisterRPC(rpc, a.requireUser)
+	}
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpc, connecthttp.WithReadMaxBytes(1<<20))
 

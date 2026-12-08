@@ -894,6 +894,138 @@ func (x *GetItemResponse) GetRelatedTracks() []*RankedItem {
 	return nil
 }
 
+type ListCollaboratorsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCollaboratorsRequest) Reset() {
+	*x = ListCollaboratorsRequest{}
+	mi := &file_yourspotify_v1_statistics_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCollaboratorsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCollaboratorsRequest) ProtoMessage() {}
+
+func (x *ListCollaboratorsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_statistics_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCollaboratorsRequest.ProtoReflect.Descriptor instead.
+func (*ListCollaboratorsRequest) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_statistics_proto_rawDescGZIP(), []int{12}
+}
+
+type Collaborator struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	DisplayName   string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Collaborator) Reset() {
+	*x = Collaborator{}
+	mi := &file_yourspotify_v1_statistics_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Collaborator) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Collaborator) ProtoMessage() {}
+
+func (x *Collaborator) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_statistics_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Collaborator.ProtoReflect.Descriptor instead.
+func (*Collaborator) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_statistics_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *Collaborator) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Collaborator) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+type ListCollaboratorsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Collaborators []*Collaborator        `protobuf:"bytes,1,rep,name=collaborators,proto3" json:"collaborators,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCollaboratorsResponse) Reset() {
+	*x = ListCollaboratorsResponse{}
+	mi := &file_yourspotify_v1_statistics_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCollaboratorsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCollaboratorsResponse) ProtoMessage() {}
+
+func (x *ListCollaboratorsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_statistics_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCollaboratorsResponse.ProtoReflect.Descriptor instead.
+func (*ListCollaboratorsResponse) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_statistics_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ListCollaboratorsResponse) GetCollaborators() []*Collaborator {
+	if x != nil {
+		return x.Collaborators
+	}
+	return nil
+}
+
 type GetCollaborativeTopRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Period        *ListeningPeriod       `protobuf:"bytes,1,opt,name=period,proto3" json:"period,omitempty"`
@@ -907,7 +1039,7 @@ type GetCollaborativeTopRequest struct {
 
 func (x *GetCollaborativeTopRequest) Reset() {
 	*x = GetCollaborativeTopRequest{}
-	mi := &file_yourspotify_v1_statistics_proto_msgTypes[12]
+	mi := &file_yourspotify_v1_statistics_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -919,7 +1051,7 @@ func (x *GetCollaborativeTopRequest) String() string {
 func (*GetCollaborativeTopRequest) ProtoMessage() {}
 
 func (x *GetCollaborativeTopRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_statistics_proto_msgTypes[12]
+	mi := &file_yourspotify_v1_statistics_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -932,7 +1064,7 @@ func (x *GetCollaborativeTopRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCollaborativeTopRequest.ProtoReflect.Descriptor instead.
 func (*GetCollaborativeTopRequest) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_statistics_proto_rawDescGZIP(), []int{12}
+	return file_yourspotify_v1_statistics_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GetCollaborativeTopRequest) GetPeriod() *ListeningPeriod {
@@ -979,7 +1111,7 @@ type GetCollaborativeTopResponse struct {
 
 func (x *GetCollaborativeTopResponse) Reset() {
 	*x = GetCollaborativeTopResponse{}
-	mi := &file_yourspotify_v1_statistics_proto_msgTypes[13]
+	mi := &file_yourspotify_v1_statistics_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -991,7 +1123,7 @@ func (x *GetCollaborativeTopResponse) String() string {
 func (*GetCollaborativeTopResponse) ProtoMessage() {}
 
 func (x *GetCollaborativeTopResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_statistics_proto_msgTypes[13]
+	mi := &file_yourspotify_v1_statistics_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1004,7 +1136,7 @@ func (x *GetCollaborativeTopResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCollaborativeTopResponse.ProtoReflect.Descriptor instead.
 func (*GetCollaborativeTopResponse) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_statistics_proto_rawDescGZIP(), []int{13}
+	return file_yourspotify_v1_statistics_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetCollaborativeTopResponse) GetItems() []*RankedItem {
@@ -1075,7 +1207,13 @@ const file_yourspotify_v1_statistics_proto_rawDesc = "" +
 	"\x0ffirst_played_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\rfirstPlayedAt\x12@\n" +
 	"\x0elast_played_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\flastPlayedAt\x120\n" +
 	"\x04days\x18\x04 \x03(\v2\x1c.yourspotify.v1.ListeningDayR\x04days\x12A\n" +
-	"\x0erelated_tracks\x18\x05 \x03(\v2\x1a.yourspotify.v1.RankedItemR\rrelatedTracks\"\xd8\x01\n" +
+	"\x0erelated_tracks\x18\x05 \x03(\v2\x1a.yourspotify.v1.RankedItemR\rrelatedTracks\"\x1a\n" +
+	"\x18ListCollaboratorsRequest\"A\n" +
+	"\fCollaborator\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\"_\n" +
+	"\x19ListCollaboratorsResponse\x12B\n" +
+	"\rcollaborators\x18\x01 \x03(\v2\x1c.yourspotify.v1.CollaboratorR\rcollaborators\"\xd8\x01\n" +
 	"\x1aGetCollaborativeTopRequest\x127\n" +
 	"\x06period\x18\x01 \x01(\v2\x1f.yourspotify.v1.ListeningPeriodR\x06period\x12/\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1b.yourspotify.v1.CatalogKindR\x04kind\x12\x19\n" +
@@ -1093,11 +1231,12 @@ const file_yourspotify_v1_statistics_proto_rawDesc = "" +
 	"\rRankingMetric\x12\x1e\n" +
 	"\x1aRANKING_METRIC_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16RANKING_METRIC_LISTENS\x10\x01\x12\x1b\n" +
-	"\x17RANKING_METRIC_DURATION\x10\x022\xf0\x02\n" +
+	"\x17RANKING_METRIC_DURATION\x10\x022\xda\x03\n" +
 	"\x11StatisticsService\x12V\n" +
 	"\vGetOverview\x12\".yourspotify.v1.GetOverviewRequest\x1a#.yourspotify.v1.GetOverviewResponse\x12G\n" +
 	"\x06GetTop\x12\x1d.yourspotify.v1.GetTopRequest\x1a\x1e.yourspotify.v1.GetTopResponse\x12J\n" +
-	"\aGetItem\x12\x1e.yourspotify.v1.GetItemRequest\x1a\x1f.yourspotify.v1.GetItemResponse\x12n\n" +
+	"\aGetItem\x12\x1e.yourspotify.v1.GetItemRequest\x1a\x1f.yourspotify.v1.GetItemResponse\x12h\n" +
+	"\x11ListCollaborators\x12(.yourspotify.v1.ListCollaboratorsRequest\x1a).yourspotify.v1.ListCollaboratorsResponse\x12n\n" +
 	"\x13GetCollaborativeTop\x12*.yourspotify.v1.GetCollaborativeTopRequest\x1a+.yourspotify.v1.GetCollaborativeTopResponseBLZJgithub.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1b\x06proto3"
 
 var (
@@ -1113,7 +1252,7 @@ func file_yourspotify_v1_statistics_proto_rawDescGZIP() []byte {
 }
 
 var file_yourspotify_v1_statistics_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_yourspotify_v1_statistics_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_yourspotify_v1_statistics_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_yourspotify_v1_statistics_proto_goTypes = []any{
 	(CatalogKind)(0),                    // 0: yourspotify.v1.CatalogKind
 	(RankingMetric)(0),                  // 1: yourspotify.v1.RankingMetric
@@ -1129,17 +1268,20 @@ var file_yourspotify_v1_statistics_proto_goTypes = []any{
 	(*GetTopResponse)(nil),              // 11: yourspotify.v1.GetTopResponse
 	(*GetItemRequest)(nil),              // 12: yourspotify.v1.GetItemRequest
 	(*GetItemResponse)(nil),             // 13: yourspotify.v1.GetItemResponse
-	(*GetCollaborativeTopRequest)(nil),  // 14: yourspotify.v1.GetCollaborativeTopRequest
-	(*GetCollaborativeTopResponse)(nil), // 15: yourspotify.v1.GetCollaborativeTopResponse
-	(*timestamppb.Timestamp)(nil),       // 16: google.protobuf.Timestamp
+	(*ListCollaboratorsRequest)(nil),    // 14: yourspotify.v1.ListCollaboratorsRequest
+	(*Collaborator)(nil),                // 15: yourspotify.v1.Collaborator
+	(*ListCollaboratorsResponse)(nil),   // 16: yourspotify.v1.ListCollaboratorsResponse
+	(*GetCollaborativeTopRequest)(nil),  // 17: yourspotify.v1.GetCollaborativeTopRequest
+	(*GetCollaborativeTopResponse)(nil), // 18: yourspotify.v1.GetCollaborativeTopResponse
+	(*timestamppb.Timestamp)(nil),       // 19: google.protobuf.Timestamp
 }
 var file_yourspotify_v1_statistics_proto_depIdxs = []int32{
-	16, // 0: yourspotify.v1.ListeningPeriod.start:type_name -> google.protobuf.Timestamp
-	16, // 1: yourspotify.v1.ListeningPeriod.end:type_name -> google.protobuf.Timestamp
+	19, // 0: yourspotify.v1.ListeningPeriod.start:type_name -> google.protobuf.Timestamp
+	19, // 1: yourspotify.v1.ListeningPeriod.end:type_name -> google.protobuf.Timestamp
 	3,  // 2: yourspotify.v1.ListeningDay.total:type_name -> yourspotify.v1.ListeningTotal
 	3,  // 3: yourspotify.v1.ListeningHour.total:type_name -> yourspotify.v1.ListeningTotal
-	16, // 4: yourspotify.v1.ListeningSession.start:type_name -> google.protobuf.Timestamp
-	16, // 5: yourspotify.v1.ListeningSession.end:type_name -> google.protobuf.Timestamp
+	19, // 4: yourspotify.v1.ListeningSession.start:type_name -> google.protobuf.Timestamp
+	19, // 5: yourspotify.v1.ListeningSession.end:type_name -> google.protobuf.Timestamp
 	3,  // 6: yourspotify.v1.ListeningSession.total:type_name -> yourspotify.v1.ListeningTotal
 	3,  // 7: yourspotify.v1.RankedItem.total:type_name -> yourspotify.v1.ListeningTotal
 	2,  // 8: yourspotify.v1.GetOverviewRequest.period:type_name -> yourspotify.v1.ListeningPeriod
@@ -1154,26 +1296,29 @@ var file_yourspotify_v1_statistics_proto_depIdxs = []int32{
 	2,  // 17: yourspotify.v1.GetItemRequest.period:type_name -> yourspotify.v1.ListeningPeriod
 	0,  // 18: yourspotify.v1.GetItemRequest.kind:type_name -> yourspotify.v1.CatalogKind
 	7,  // 19: yourspotify.v1.GetItemResponse.item:type_name -> yourspotify.v1.RankedItem
-	16, // 20: yourspotify.v1.GetItemResponse.first_played_at:type_name -> google.protobuf.Timestamp
-	16, // 21: yourspotify.v1.GetItemResponse.last_played_at:type_name -> google.protobuf.Timestamp
+	19, // 20: yourspotify.v1.GetItemResponse.first_played_at:type_name -> google.protobuf.Timestamp
+	19, // 21: yourspotify.v1.GetItemResponse.last_played_at:type_name -> google.protobuf.Timestamp
 	4,  // 22: yourspotify.v1.GetItemResponse.days:type_name -> yourspotify.v1.ListeningDay
 	7,  // 23: yourspotify.v1.GetItemResponse.related_tracks:type_name -> yourspotify.v1.RankedItem
-	2,  // 24: yourspotify.v1.GetCollaborativeTopRequest.period:type_name -> yourspotify.v1.ListeningPeriod
-	0,  // 25: yourspotify.v1.GetCollaborativeTopRequest.kind:type_name -> yourspotify.v1.CatalogKind
-	7,  // 26: yourspotify.v1.GetCollaborativeTopResponse.items:type_name -> yourspotify.v1.RankedItem
-	8,  // 27: yourspotify.v1.StatisticsService.GetOverview:input_type -> yourspotify.v1.GetOverviewRequest
-	10, // 28: yourspotify.v1.StatisticsService.GetTop:input_type -> yourspotify.v1.GetTopRequest
-	12, // 29: yourspotify.v1.StatisticsService.GetItem:input_type -> yourspotify.v1.GetItemRequest
-	14, // 30: yourspotify.v1.StatisticsService.GetCollaborativeTop:input_type -> yourspotify.v1.GetCollaborativeTopRequest
-	9,  // 31: yourspotify.v1.StatisticsService.GetOverview:output_type -> yourspotify.v1.GetOverviewResponse
-	11, // 32: yourspotify.v1.StatisticsService.GetTop:output_type -> yourspotify.v1.GetTopResponse
-	13, // 33: yourspotify.v1.StatisticsService.GetItem:output_type -> yourspotify.v1.GetItemResponse
-	15, // 34: yourspotify.v1.StatisticsService.GetCollaborativeTop:output_type -> yourspotify.v1.GetCollaborativeTopResponse
-	31, // [31:35] is the sub-list for method output_type
-	27, // [27:31] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+	15, // 24: yourspotify.v1.ListCollaboratorsResponse.collaborators:type_name -> yourspotify.v1.Collaborator
+	2,  // 25: yourspotify.v1.GetCollaborativeTopRequest.period:type_name -> yourspotify.v1.ListeningPeriod
+	0,  // 26: yourspotify.v1.GetCollaborativeTopRequest.kind:type_name -> yourspotify.v1.CatalogKind
+	7,  // 27: yourspotify.v1.GetCollaborativeTopResponse.items:type_name -> yourspotify.v1.RankedItem
+	8,  // 28: yourspotify.v1.StatisticsService.GetOverview:input_type -> yourspotify.v1.GetOverviewRequest
+	10, // 29: yourspotify.v1.StatisticsService.GetTop:input_type -> yourspotify.v1.GetTopRequest
+	12, // 30: yourspotify.v1.StatisticsService.GetItem:input_type -> yourspotify.v1.GetItemRequest
+	14, // 31: yourspotify.v1.StatisticsService.ListCollaborators:input_type -> yourspotify.v1.ListCollaboratorsRequest
+	17, // 32: yourspotify.v1.StatisticsService.GetCollaborativeTop:input_type -> yourspotify.v1.GetCollaborativeTopRequest
+	9,  // 33: yourspotify.v1.StatisticsService.GetOverview:output_type -> yourspotify.v1.GetOverviewResponse
+	11, // 34: yourspotify.v1.StatisticsService.GetTop:output_type -> yourspotify.v1.GetTopResponse
+	13, // 35: yourspotify.v1.StatisticsService.GetItem:output_type -> yourspotify.v1.GetItemResponse
+	16, // 36: yourspotify.v1.StatisticsService.ListCollaborators:output_type -> yourspotify.v1.ListCollaboratorsResponse
+	18, // 37: yourspotify.v1.StatisticsService.GetCollaborativeTop:output_type -> yourspotify.v1.GetCollaborativeTopResponse
+	33, // [33:38] is the sub-list for method output_type
+	28, // [28:33] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_yourspotify_v1_statistics_proto_init() }
@@ -1187,7 +1332,7 @@ func file_yourspotify_v1_statistics_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_yourspotify_v1_statistics_proto_rawDesc), len(file_yourspotify_v1_statistics_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   14,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

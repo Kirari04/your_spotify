@@ -31,6 +31,9 @@ const (
 	StatisticsServiceGetTopProcedure = "/yourspotify.v1.StatisticsService/GetTop"
 	// StatisticsServiceGetItemProcedure is the procedure name of the StatisticsService's GetItem RPC.
 	StatisticsServiceGetItemProcedure = "/yourspotify.v1.StatisticsService/GetItem"
+	// StatisticsServiceListCollaboratorsProcedure is the procedure name of the StatisticsService's
+	// ListCollaborators RPC.
+	StatisticsServiceListCollaboratorsProcedure = "/yourspotify.v1.StatisticsService/ListCollaborators"
 	// StatisticsServiceGetCollaborativeTopProcedure is the procedure name of the StatisticsService's
 	// GetCollaborativeTop RPC.
 	StatisticsServiceGetCollaborativeTopProcedure = "/yourspotify.v1.StatisticsService/GetCollaborativeTop"
@@ -58,6 +61,13 @@ var (
 			Procedure:  StatisticsServiceGetItemProcedure,
 		}
 	})
+	statisticsServiceListCollaboratorsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_yourspotify_v1_statistics_proto.Services().ByName("StatisticsService").Methods().ByName("ListCollaborators"),
+			Procedure:  StatisticsServiceListCollaboratorsProcedure,
+		}
+	})
 	statisticsServiceGetCollaborativeTopSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -72,6 +82,7 @@ type StatisticsServiceClient interface {
 	GetOverview(context.Context, *v1.GetOverviewRequest) (*v1.GetOverviewResponse, error)
 	GetTop(context.Context, *v1.GetTopRequest) (*v1.GetTopResponse, error)
 	GetItem(context.Context, *v1.GetItemRequest) (*v1.GetItemResponse, error)
+	ListCollaborators(context.Context, *v1.ListCollaboratorsRequest) (*v1.ListCollaboratorsResponse, error)
 	GetCollaborativeTop(context.Context, *v1.GetCollaborativeTopRequest) (*v1.GetCollaborativeTopResponse, error)
 }
 
@@ -86,6 +97,7 @@ type StatisticsServiceHandler interface {
 	GetOverview(context.Context, *v1.GetOverviewRequest) (*v1.GetOverviewResponse, error)
 	GetTop(context.Context, *v1.GetTopRequest) (*v1.GetTopResponse, error)
 	GetItem(context.Context, *v1.GetItemRequest) (*v1.GetItemResponse, error)
+	ListCollaborators(context.Context, *v1.ListCollaboratorsRequest) (*v1.ListCollaboratorsResponse, error)
 	GetCollaborativeTop(context.Context, *v1.GetCollaborativeTopRequest) (*v1.GetCollaborativeTopResponse, error)
 }
 
@@ -97,6 +109,7 @@ func RegisterStatisticsServiceHandler(server *connect.Server, svc StatisticsServ
 		connect.Method{Spec: statisticsServiceGetOverviewSpec(), Handler: adapter.getOverview},
 		connect.Method{Spec: statisticsServiceGetTopSpec(), Handler: adapter.getTop},
 		connect.Method{Spec: statisticsServiceGetItemSpec(), Handler: adapter.getItem},
+		connect.Method{Spec: statisticsServiceListCollaboratorsSpec(), Handler: adapter.listCollaborators},
 		connect.Method{Spec: statisticsServiceGetCollaborativeTopSpec(), Handler: adapter.getCollaborativeTop},
 	)
 }
@@ -114,6 +127,10 @@ func (UnimplementedStatisticsServiceHandler) GetTop(context.Context, *v1.GetTopR
 
 func (UnimplementedStatisticsServiceHandler) GetItem(context.Context, *v1.GetItemRequest) (*v1.GetItemResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.StatisticsService.GetItem is not implemented")
+}
+
+func (UnimplementedStatisticsServiceHandler) ListCollaborators(context.Context, *v1.ListCollaboratorsRequest) (*v1.ListCollaboratorsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.StatisticsService.ListCollaborators is not implemented")
 }
 
 func (UnimplementedStatisticsServiceHandler) GetCollaborativeTop(context.Context, *v1.GetCollaborativeTopRequest) (*v1.GetCollaborativeTopResponse, error) {
@@ -143,6 +160,14 @@ func (c *statisticsServiceClient) GetTop(ctx context.Context, req *v1.GetTopRequ
 func (c *statisticsServiceClient) GetItem(ctx context.Context, req *v1.GetItemRequest) (*v1.GetItemResponse, error) {
 	var res v1.GetItemResponse
 	if err := c.client.CallUnary(ctx, statisticsServiceGetItemSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *statisticsServiceClient) ListCollaborators(ctx context.Context, req *v1.ListCollaboratorsRequest) (*v1.ListCollaboratorsResponse, error) {
+	var res v1.ListCollaboratorsResponse
+	if err := c.client.CallUnary(ctx, statisticsServiceListCollaboratorsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -188,6 +213,18 @@ func (h statisticsServiceHandler) getItem(ctx context.Context, _ connect.Spec, s
 		return err
 	}
 	res, err := h.svc.GetItem(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h statisticsServiceHandler) listCollaborators(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListCollaboratorsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListCollaborators(ctx, &req)
 	if err != nil {
 		return err
 	}
