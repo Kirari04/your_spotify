@@ -45,6 +45,8 @@ A separate SQLite stress test started with 653,440 listens. Four readers overlap
 
 These are Go-to-database timings on an amd64 VM. Measure full-app latency and total runtime memory on the homelab.
 
+The one-container smoke test migrated synthetic upstream and Hanuta databases from MongoDB 4.4. Both fixtures retained repeated plays, enforced legacy visibility in the running dashboard, and produced an online SQLite backup. The authenticated application test also signs in through a fake Spotify transport, records a poller play, uploads a history export, and checks both plays in the statistics API.
+
 ### When to revisit the layout
 
 - If charts miss the latency target or pin the main WAL during imports, benchmark precomputed summaries in the main database and in a separate, rebuildable `stats.sqlite`. Invalidate affected summaries after removals, restores, blacklist or timezone changes, and ISRC updates.
