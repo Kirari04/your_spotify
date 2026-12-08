@@ -14,6 +14,8 @@ async function installCatalogFixture(page: Page) {
         return route.fulfill({
           json: { user: { id: "fixture", displayName: "Fixture Listener" } },
         });
+      case "SearchCatalog":
+        return route.fulfill({ json: { artists: [artist] } });
       case "ListBlacklistedArtists":
         return route.fulfill({
           json: { artists: blacklisted ? [artist] : [] },
@@ -32,6 +34,28 @@ async function installCatalogFixture(page: Page) {
   });
   return calls;
 }
+
+test("shell search opens from the keyboard and navigates to a result", async ({
+  page,
+}) => {
+  await installCatalogFixture(page);
+  await page.goto("/history");
+  const search = page.getByRole("button", { name: "Search", exact: true });
+  await search.focus();
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "Search catalog" });
+  const input = dialog.getByRole("textbox", {
+    name: "Search tracks, artists, and albums",
+  });
+  await expect(input).toBeFocused();
+  await input.fill("Fixture Artist");
+  await expect(
+    dialog.getByText("Fixture Artist", { exact: true }),
+  ).toBeVisible();
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/artist\/artist-fixture$/);
+  await expect(dialog).toHaveCount(0);
+});
 
 test("artist detail refreshes stats after confirmed blacklist edit", async ({
   page,

@@ -99,6 +99,8 @@ async function fakeAccount(page: Page, admin = false) {
       }
       case "ListHistory":
         return route.fulfill({ json: { listens: [] } });
+      case "ListBlacklistedArtists":
+        return route.fulfill({ json: { artists: [] } });
       default:
         return route.fulfill({ status: 404 });
     }
