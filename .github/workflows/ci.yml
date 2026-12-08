@@ -35,7 +35,14 @@ jobs:
       - run: corepack pnpm --dir apps/web lint
       - run: corepack pnpm --dir apps/web test
       - name: Check legacy parity fixtures
-        run: corepack pnpm --dir apps/server test
+        env:
+          LC_ALL: en_US.UTF-8
+        run: |
+          corepack pnpm --dir apps/server test
+          corepack pnpm --dir apps/server exec vitest run --root ../.. \
+            --config apps/server/vitest.config.mts --globals \
+            internal/stats/testdata/legacy-parity.test.mjs \
+            internal/listeningstory/testdata/legacy-parity.test.mjs
       - run: corepack pnpm --dir apps/web exec playwright install --with-deps chromium
       - run: corepack pnpm --dir apps/web test:e2e
       - name: Build and verify the single-container image

@@ -48,7 +48,7 @@ for (const name of Object.keys(schemas)) {
 JS
 
 check_overview() {
-  local address overview
+  local address overview calendar
   address="http://$(docker port "$app" 8080/tcp)"
   for _ in {1..30}; do
     if curl --fail --silent "$address/healthz" >/dev/null; then
@@ -60,6 +60,12 @@ check_overview() {
     fi
     sleep 1
   done
+  curl --fail --silent --show-error "$address/share/fixture-share" >/dev/null
+  calendar=$(curl --fail --silent --show-error \
+    --header 'Content-Type: application/json' --header 'Connect-Protocol-Version: 1' \
+    --header 'X-YourSpotify-Share-Token: fixture-share' \
+    --data '{}' "$address/api/yourspotify.v1.StatisticsService/GetShareInfo")
+  python3 -c 'import json, sys; data = json.load(sys.stdin); assert data["weekStartsOn"] == 1' <<< "$calendar"
   overview=$(curl --fail --silent --show-error \
     --header 'Content-Type: application/json' --header 'Connect-Protocol-Version: 1' \
     --header 'X-YourSpotify-Share-Token: fixture-share' \
