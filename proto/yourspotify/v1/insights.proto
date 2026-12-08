@@ -1,0 +1,318 @@
+syntax = "proto3";
+
+package yourspotify.v1;
+
+import "google/protobuf/timestamp.proto";
+import "yourspotify/v1/statistics.proto";
+
+option go_package = "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1";
+
+// Insights use the authenticated owner's visible listening history.
+service InsightsService {
+  rpc GetStory(GetStoryRequest) returns (GetStoryResponse);
+  rpc GetOnThisDay(GetOnThisDayRequest) returns (GetOnThisDayResponse);
+  rpc GetHabits(GetHabitsRequest) returns (GetHabitsResponse);
+  rpc GetTaste(GetTasteRequest) returns (GetTasteResponse);
+  rpc GetDiscoveries(GetDiscoveriesRequest) returns (GetDiscoveriesResponse);
+  rpc GetRecap(GetRecapRequest) returns (GetRecapResponse);
+}
+
+enum ListeningPhaseKind {
+  LISTENING_PHASE_KIND_UNSPECIFIED = 0;
+  LISTENING_PHASE_KIND_HOOK = 1;
+  LISTENING_PHASE_KIND_COMEBACK = 2;
+  LISTENING_PHASE_KIND_AGAIN = 3;
+}
+
+enum DayPart {
+  DAY_PART_UNSPECIFIED = 0;
+  DAY_PART_MORNING = 1;
+  DAY_PART_AFTERNOON = 2;
+  DAY_PART_EVENING = 3;
+  DAY_PART_NIGHT = 4;
+}
+
+enum InsightStep {
+  INSIGHT_STEP_UNSPECIFIED = 0;
+  INSIGHT_STEP_MONTH = 1;
+  INSIGHT_STEP_YEAR = 2;
+}
+
+message ListeningPhase {
+  RankedItem item = 1;
+  ListeningPhaseKind kind = 2;
+  string start_date = 3; // Local YYYY-MM-DD.
+  uint32 weeks = 4;
+  uint64 listens = 5;
+  bool ongoing = 6;
+  uint32 break_days = 7;
+  repeated uint64 weekly_listens = 8;
+  uint32 known_days = 9;
+  optional bool kept_a_year_later = 10;
+}
+
+message HookYear {
+  int32 year = 1;
+  repeated ListeningPhase hooks = 2;
+}
+
+message HookStep {
+  string date = 1; // First local date of the month or year.
+  uint64 new_finds = 2;
+  uint64 clicked_late = 3;
+  uint64 came_back = 4;
+}
+
+message HookSummary {
+  uint64 hooks = 1;
+  uint64 comebacks = 2;
+  uint64 clicked_late = 3;
+  optional double average_weeks = 4;
+  uint64 kept_a_year_later = 5;
+  uint64 counted_a_year_later = 6;
+  repeated HookStep steps = 7;
+}
+
+message ForgottenFavorite {
+  RankedItem item = 1;
+  google.protobuf.Timestamp last_played_at = 2;
+  string peak_month = 3; // Local YYYY-MM.
+  uint64 peak_listens = 4;
+}
+
+message LoyalFavorite {
+  RankedItem item = 1;
+  uint32 active_months = 2;
+  string first_month = 3; // Local YYYY-MM.
+  repeated ListeningDay years = 4; // Each date is January 1.
+}
+
+message ListeningEra {
+  string first_month = 1;
+  string last_month = 2;
+  uint64 listens = 3;
+  uint64 total_listens = 4;
+}
+
+message ArtistEra {
+  ListeningEra era = 1;
+  RankedItem artist = 2;
+  RankedItem top_track = 3;
+}
+
+message GenreEra {
+  ListeningEra era = 1;
+  string genre = 2;
+  repeated RankedItem artists = 3;
+}
+
+message GetStoryRequest {
+  uint32 forgotten_days = 1; // Defaults to 91.
+  uint32 limit = 2; // Per ranked list. Defaults to 10, maximum 100.
+}
+
+message GetStoryResponse {
+  string first_month = 1;
+  string last_month = 2;
+  repeated ArtistEra artist_eras = 3;
+  repeated GenreEra genre_eras = 4;
+  repeated ForgottenFavorite forgotten_tracks = 5;
+  repeated ForgottenFavorite forgotten_artists = 6;
+  repeated LoyalFavorite loyal_tracks = 7;
+  repeated LoyalFavorite loyal_artists = 8;
+  repeated HookYear hook_years = 9;
+  repeated ListeningPhase hooks = 10;
+  string timezone = 11;
+}
+
+message ListeningAnniversary {
+  string date = 1;
+  uint64 listens = 2;
+  RankedItem favorite_track = 3;
+}
+
+message GetOnThisDayRequest {}
+
+message GetOnThisDayResponse {
+  string date = 1;
+  repeated ListeningAnniversary anniversaries = 2;
+  string timezone = 3;
+}
+
+message SessionPlay {
+  google.protobuf.Timestamp played_at = 1;
+  RankedItem track = 2;
+  uint64 duration_ms = 3;
+}
+
+message HabitSession {
+  ListeningSession summary = 1;
+  uint64 elapsed_ms = 2;
+  repeated SessionPlay plays = 3;
+  bool plays_truncated = 4;
+}
+
+message DayPartRanking {
+  DayPart part = 1;
+  ListeningTotal total = 2;
+  repeated RankedItem artists = 3;
+  repeated RankedItem tracks = 4;
+}
+
+message VarietyStep {
+  string date = 1;
+  uint64 distinct_tracks = 2;
+  uint64 distinct_artists = 3;
+}
+
+message GetHabitsRequest {
+  ListeningPeriod period = 1;
+  uint32 limit = 2; // Per ranked list. Defaults to 10, maximum 100.
+  InsightStep step = 3; // Defaults to month.
+}
+
+message GetHabitsResponse {
+  GetOverviewResponse overview = 1;
+  GetOverviewResponse usual = 2; // History preceding the selected period.
+  repeated HabitSession sessions = 3;
+  repeated DayPartRanking day_parts = 4;
+  repeated VarietyStep variety = 5;
+  HookSummary hooks = 6;
+  uint32 week_starts_on = 7; // ISO weekday from Monday (1) through Sunday (7).
+}
+
+message ReleaseYearListening {
+  int32 year = 1;
+  ListeningTotal total = 2;
+  RankedItem top_track = 3;
+}
+
+message GenreListening {
+  string genre = 1;
+  ListeningTotal total = 2;
+}
+
+message ReleaseTypeListening {
+  string release_type = 1;
+  uint64 listens = 2;
+}
+
+message TasteStep {
+  string date = 1;
+  repeated ReleaseYearListening release_years = 2;
+  optional int32 musical_age = 3;
+  repeated RankedItem artists = 4;
+}
+
+message TasteSummary {
+  repeated ReleaseYearListening release_years = 1;
+  repeated GenreListening genres = 2;
+  repeated ReleaseTypeListening release_types = 3;
+  uint64 explicit_listens = 4;
+  uint64 clean_listens = 5;
+  uint64 fresh_listens = 6;
+  uint64 nostalgic_listens = 7;
+  repeated uint64 length_bucket_listens = 8; // <2, 2–3, 3–4, 4–5, >=5 minutes.
+  optional int32 median_release_year = 9;
+  optional int32 musical_age = 10;
+  repeated TasteStep steps = 11;
+}
+
+message GetTasteRequest {
+  ListeningPeriod period = 1;
+  uint32 limit = 2; // Ranked genres/artists. Defaults to 10, maximum 100.
+  InsightStep step = 3; // Defaults to year.
+}
+
+message GetTasteResponse {
+  TasteSummary taste = 1;
+  string timezone = 2;
+}
+
+message DiscoveryItem {
+  RankedItem item = 1;
+  google.protobuf.Timestamp first_played_at = 2;
+  uint32 active_months = 3;
+  google.protobuf.Timestamp last_played_before_period = 4;
+  uint64 later_listens = 5;
+}
+
+message DiscoveryStep {
+  string date = 1;
+  uint64 listens = 2;
+  uint64 new_track_listens = 3;
+}
+
+message DiscoverySummary {
+  uint64 listens = 1;
+  uint64 new_tracks = 2;
+  uint64 new_artists = 3;
+  uint64 new_tracks_by_known_artists = 4;
+  uint64 new_track_listens = 5;
+  repeated DiscoveryItem new_artist_tracks = 6;
+  repeated DiscoveryItem known_artist_tracks = 7;
+  repeated DiscoveryItem new_artists_ranked = 8;
+  repeated DiscoveryItem artist_comebacks = 9;
+  repeated DiscoveryItem kept_tracks = 10;
+  repeated DiscoveryItem kept_artists = 11;
+  uint64 stuck_artists = 12;
+  uint64 faded_artists = 13;
+  uint64 early_artists = 14;
+  repeated DiscoveryItem sticking_artists = 15;
+  repeated DiscoveryStep steps = 16;
+}
+
+message GetDiscoveriesRequest {
+  ListeningPeriod period = 1;
+  uint32 limit = 2; // Per ranked list. Defaults to 10, maximum 100.
+  InsightStep step = 3; // Defaults to month.
+}
+
+message GetDiscoveriesResponse {
+  DiscoverySummary discoveries = 1;
+  repeated ListeningPhase track_phases = 2;
+  repeated ListeningPhase artist_phases = 3;
+  HookSummary hooks = 4;
+  string timezone = 5;
+}
+
+message RecapRank {
+  RankedItem item = 1;
+  uint32 rank = 2; // Zero for a dropped item.
+  uint32 previous_rank = 3; // Zero if outside the comparison top 500.
+}
+
+message RecapRhythm {
+  DayPart part = 1;
+  uint32 share_percent = 2;
+  uint32 previous_share_percent = 3;
+  bool compared = 4;
+}
+
+message GetRecapRequest {
+  int32 year = 1; // Zero selects the default year for the owner.
+}
+
+message GetRecapResponse {
+  int32 year = 1;
+  int32 first_year = 2;
+  int32 current_year = 3;
+  bool so_far = 4;
+  ListeningPeriod period = 5;
+  ListeningPeriod previous_period = 6;
+  GetOverviewResponse current = 7;
+  GetOverviewResponse previous = 8;
+  optional int64 duration_change_percent = 9;
+  optional uint32 golden_hour = 10;
+  RecapRhythm rhythm = 11;
+  repeated RecapRank tracks = 12;
+  repeated RecapRank artists = 13;
+  repeated RecapRank dropped_tracks = 14;
+  repeated RecapRank dropped_artists = 15;
+  repeated RankedItem albums = 16;
+  repeated ListeningDay months = 17;
+  DiscoverySummary discoveries = 18;
+  repeated ListeningPhase track_phases = 19;
+  repeated ListeningPhase artist_phases = 20;
+  TasteSummary taste = 21;
+}
