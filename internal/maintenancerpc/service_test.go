@@ -3,6 +3,8 @@ package maintenancerpc
 import (
 	"context"
 	"database/sql"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
@@ -12,6 +14,7 @@ import (
 	"github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1"
 	"github.com/Kirari04/your_spotify/internal/storage"
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
+	"github.com/Kirari04/your_spotify/internal/updatecheck"
 )
 
 func TestMaintenanceRequiresCurrentSessionAdmin(t *testing.T) {
@@ -23,7 +26,7 @@ func TestMaintenanceRequiresCurrentSessionAdmin(t *testing.T) {
 		return err
 	}))
 	signedIn := false
-	svc := New(db, enrichment.New(db, nil, nil, nil, nil), func(context.Context) (int64, error) {
+	svc := New(db, enrichment.New(db, nil, nil, nil, nil), nil, func(context.Context) (int64, error) {
 		if !signedIn {
 			return 0, connect.NewError(connect.CodeUnauthenticated, "sign in to continue")
 		}
@@ -49,7 +52,8 @@ func TestMaintenanceRequiresCurrentSessionAdmin(t *testing.T) {
 		_, plan := svc.PreviewISRCMerge(ctx, &yourspotifyv1.PreviewISRCMergeRequest{})
 		_, usage := svc.GetSpotifyUsage(ctx, nil)
 		_, instance := svc.GetInstanceStatus(ctx, nil)
-		check(want, status, start, pause, plan, apply(true), usage, instance)
+		_, update := svc.GetUpdateStatus(ctx, nil)
+		check(want, status, start, pause, plan, apply(true), usage, instance, update)
 	}
 	checkBoundary(connect.CodeUnauthenticated)
 	signedIn = true
@@ -169,7 +173,7 @@ func TestInstanceStatusCountsEveryAccount(t *testing.T) {
 			ArtistID: artist.ID, SpotifyID: "fixture-artist", GenresJSON: `["rock"]`,
 		})
 	}))
-	svc := New(db, enrichment.New(db, nil, nil, nil, nil), func(context.Context) (int64, error) { return admin, nil }, nil)
+	svc := New(db, enrichment.New(db, nil, nil, nil, nil), nil, func(context.Context) (int64, error) { return admin, nil }, nil)
 	res, err := svc.GetInstanceStatus(ctx, nil)
 	must(t, err)
 	if res.Listens != 3 || res.Artists != 1 || res.MusicbrainzChecked != 1 || res.MusicbrainzEnabled || res.DatabaseBytes == 0 {
@@ -179,10 +183,47 @@ func TestInstanceStatusCountsEveryAccount(t *testing.T) {
 		res.Imports[1].Status != "success" || res.Imports[1].Count != 1 {
 		t.Fatalf("import counts: %v", res.Imports)
 	}
-	enabled := New(db, enrichment.New(db, nil, enrichment.NewMusicBrainzClient(nil, "fixture"), nil, nil),
+	enabled := New(db, enrichment.New(db, nil, enrichment.NewMusicBrainzClient(nil, "fixture"), nil, nil), nil,
 		func(context.Context) (int64, error) { return admin, nil }, nil)
 	if res, err := enabled.GetInstanceStatus(ctx, nil); err != nil || !res.MusicbrainzEnabled {
 		t.Fatalf("MusicBrainz enabled: %v, %v", res, err)
+	}
+}
+
+func TestUpdateStatusReportsLatestRelease(t *testing.T) {
+	db := testStore(t)
+	ctx := t.Context()
+	var admin int64
+	must(t, db.Write(ctx, func(tx *storage.Tx) error {
+		user, err := tx.CreateUser(ctx, storedb.CreateUserParams{SpotifyID: "fixture-admin", Admin: true})
+		admin = user.ID
+		return err
+	}))
+	requireAdmin := func(context.Context) (int64, error) { return admin, nil }
+	jobs := enrichment.New(db, nil, nil, nil, nil)
+	off, err := New(db, jobs, nil, requireAdmin, nil).GetUpdateStatus(ctx, nil)
+	must(t, err)
+	if off.Enabled || off.LatestVersion != "" {
+		t.Fatalf("update checks turned off: %v", off)
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"tag_name":"2.2.0","html_url":"https://github.com/Kirari04/your_spotify/releases/tag/2.2.0","published_at":"2026-12-01T10:00:00Z"}`))
+	}))
+	defer server.Close()
+	checker := updatecheck.New(server.Client(), server.URL, nil)
+	svc := New(db, jobs, checker, requireAdmin, nil)
+	pending, err := svc.GetUpdateStatus(ctx, nil)
+	must(t, err)
+	if !pending.Enabled || pending.LatestVersion != "" || pending.CheckedAt != nil {
+		t.Fatalf("before the first check: %v", pending)
+	}
+	must(t, checker.Check(ctx))
+	res, err := svc.GetUpdateStatus(ctx, nil)
+	must(t, err)
+	if res.LatestVersion != "2.2.0" || res.ReleaseUrl == "" || res.CheckedAt == nil || res.FailedAt != nil ||
+		!res.PublishedAt.AsTime().Equal(time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)) {
+		t.Fatalf("after a check: %v", res)
 	}
 }
 

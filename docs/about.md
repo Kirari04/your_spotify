@@ -26,6 +26,7 @@ RAM and CPU are 26-minute averages from one installation on December 8, 2026. Th
 - A [Spotify player](./dashboard.md#spotify-player) that shows what is playing on your active device, with playback controls and actions to play songs or add them to the queue.
 - Track deduplication by ISRC, with an admin preview for merging older history across releases.
 - An [admin panel](./dashboard.md#admin-panel) with instance health at a glance, account and role management, Spotify request use and limits, background work, and instance-wide switches. Settings holds only each person's own account and preferences.
+- A popup for administrators when a newer release is available, with the update steps and release notes.
 - Multi-artist credits and artist pages, plus the album version you actually played in track and history views.
 - Listen removal with Undo and a list in Settings to restore removed plays.
 - MusicBrainz genre lookup in the background, alongside previously saved Spotify genres.

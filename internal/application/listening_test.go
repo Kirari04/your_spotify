@@ -81,7 +81,7 @@ func TestSpotifyLoginPollAndImportFeedStatistics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	configureRPC(&serverConfig, db, time.UTC, client, imports, nil)
+	configureRPC(&serverConfig, db, time.UTC, client, imports, nil, nil)
 	handler, err := httpserver.New(serverConfig)
 	if err != nil {
 		t.Fatal(err)

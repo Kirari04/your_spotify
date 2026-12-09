@@ -15,6 +15,7 @@ import (
 	"github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1/yourspotifyv1connect"
 	"github.com/Kirari04/your_spotify/internal/storage"
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
+	"github.com/Kirari04/your_spotify/internal/updatecheck"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -23,17 +24,18 @@ const readTimeout = 10 * time.Second
 type Service struct {
 	db          *storage.Store
 	jobs        *enrichment.Service
+	updates     *updatecheck.Checker // Nil when update checks are turned off.
 	requireUser func(context.Context) (int64, error)
 	logger      *slog.Logger
 }
 
 var _ yourspotifyv1connect.MaintenanceServiceHandler = (*Service)(nil)
 
-func New(db *storage.Store, jobs *enrichment.Service, requireUser func(context.Context) (int64, error), logger *slog.Logger) *Service {
+func New(db *storage.Store, jobs *enrichment.Service, updates *updatecheck.Checker, requireUser func(context.Context) (int64, error), logger *slog.Logger) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Service{db: db, jobs: jobs, requireUser: requireUser, logger: logger}
+	return &Service{db: db, jobs: jobs, updates: updates, requireUser: requireUser, logger: logger}
 }
 
 func (s *Service) requireAdmin(ctx context.Context) (storedb.User, error) {

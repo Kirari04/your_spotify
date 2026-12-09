@@ -14,9 +14,11 @@ import {
   useISRCStatus,
   useInstanceStatus,
   useSpotifyUsage,
+  useUpdateStatus,
   utcDate,
 } from "./maintenance";
 import { formatBytes, importQueue, lookupLabel, usedPercent } from "./sections";
+import { updateNote } from "./update";
 
 import "../statistics/styles.css";
 
@@ -25,6 +27,10 @@ const instance = useInstanceStatus();
 const usage = useSpotifyUsage();
 const isrc = useISRCStatus();
 const settings = useAdminSettings();
+const { state: update } = useUpdateStatus();
+const available = computed(() =>
+  update.value?.kind === "available" ? update.value : undefined,
+);
 
 const accounts = computed(() => users.data.value?.users);
 const admins = computed(
@@ -55,7 +61,11 @@ const stats = computed(() => {
       value: status ? formatBytes(status.databaseBytes) : "–",
       note: status ? "SQLite file and log" : undefined,
     },
-    { label: "Version", value: appVersion || "–" },
+    {
+      label: "Version",
+      value: appVersion || "–",
+      note: updateNote(update.value),
+    },
   ];
 });
 
@@ -112,6 +122,20 @@ const onOff = (value?: boolean) => (value ? "On" : "Off");
     <button type="button" class="button" @click="instance.refetch()">
       Try again
     </button>
+  </p>
+
+  <p v-if="available" class="overview-update" role="status">
+    <span
+      >Version {{ available.version }} is available. This instance runs
+      {{ appVersion }}.</span
+    >
+    <a
+      class="button"
+      :href="available.url"
+      target="_blank"
+      rel="noopener noreferrer"
+      >See what's new</a
+    >
   </p>
 
   <div class="settings-panels">
@@ -277,6 +301,18 @@ const onOff = (value?: boolean) => (value ? "On" : "Off");
   padding: 12px 28px;
   border-bottom: 1px solid var(--line);
 }
+.overview-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 12px 28px;
+  border-bottom: 1px solid var(--line);
+  background: var(--notice-bg);
+  color: var(--notice-text);
+}
 .overview-meter {
   display: flex;
   flex-wrap: wrap;
@@ -307,7 +343,8 @@ const onOff = (value?: boolean) => (value ? "On" : "Off");
   height: 14px;
 }
 @media (max-width: 900px) {
-  .overview-error {
+  .overview-error,
+  .overview-update {
     padding-inline: 16px;
   }
 }
