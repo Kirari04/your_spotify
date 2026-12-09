@@ -48,7 +48,7 @@ queryClient.getQueryCache().subscribe(({ query }) => {
   }
 });
 
-export function useInsights(defaultPeriod = "year") {
+export function useInsights(defaultPeriod = "30d") {
   const context = useStatistics(defaultPeriod, RankingMetric.LISTENS, true);
   const { data: preferences } = useAccountPreferences();
   const rankingMetric = computed(() =>

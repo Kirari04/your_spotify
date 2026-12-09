@@ -42,6 +42,9 @@ const (
 	// MaintenanceServiceGetSpotifyUsageProcedure is the procedure name of the MaintenanceService's
 	// GetSpotifyUsage RPC.
 	MaintenanceServiceGetSpotifyUsageProcedure = "/yourspotify.v1.MaintenanceService/GetSpotifyUsage"
+	// MaintenanceServiceGetInstanceStatusProcedure is the procedure name of the MaintenanceService's
+	// GetInstanceStatus RPC.
+	MaintenanceServiceGetInstanceStatusProcedure = "/yourspotify.v1.MaintenanceService/GetInstanceStatus"
 )
 
 var (
@@ -87,6 +90,13 @@ var (
 			Procedure:  MaintenanceServiceGetSpotifyUsageProcedure,
 		}
 	})
+	maintenanceServiceGetInstanceStatusSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_yourspotify_v1_maintenance_proto.Services().ByName("MaintenanceService").Methods().ByName("GetInstanceStatus"),
+			Procedure:  MaintenanceServiceGetInstanceStatusProcedure,
+		}
+	})
 )
 
 // MaintenanceServiceClient is a client for the yourspotify.v1.MaintenanceService service.
@@ -97,6 +107,7 @@ type MaintenanceServiceClient interface {
 	PreviewISRCMerge(context.Context, *v1.PreviewISRCMergeRequest) (*v1.PreviewISRCMergeResponse, error)
 	ApplyISRCMerge(context.Context, *v1.ApplyISRCMergeRequest) (*v1.ApplyISRCMergeResponse, error)
 	GetSpotifyUsage(context.Context, *v1.GetSpotifyUsageRequest) (*v1.GetSpotifyUsageResponse, error)
+	GetInstanceStatus(context.Context, *v1.GetInstanceStatusRequest) (*v1.GetInstanceStatusResponse, error)
 }
 
 // NewMaintenanceServiceClient constructs a client for the yourspotify.v1.MaintenanceService
@@ -113,6 +124,7 @@ type MaintenanceServiceHandler interface {
 	PreviewISRCMerge(context.Context, *v1.PreviewISRCMergeRequest) (*v1.PreviewISRCMergeResponse, error)
 	ApplyISRCMerge(context.Context, *v1.ApplyISRCMergeRequest) (*v1.ApplyISRCMergeResponse, error)
 	GetSpotifyUsage(context.Context, *v1.GetSpotifyUsageRequest) (*v1.GetSpotifyUsageResponse, error)
+	GetInstanceStatus(context.Context, *v1.GetInstanceStatusRequest) (*v1.GetInstanceStatusResponse, error)
 }
 
 // RegisterMaintenanceServiceHandler registers svc as the yourspotify.v1.MaintenanceService
@@ -126,6 +138,7 @@ func RegisterMaintenanceServiceHandler(server *connect.Server, svc MaintenanceSe
 		connect.Method{Spec: maintenanceServicePreviewISRCMergeSpec(), Handler: adapter.previewISRCMerge},
 		connect.Method{Spec: maintenanceServiceApplyISRCMergeSpec(), Handler: adapter.applyISRCMerge},
 		connect.Method{Spec: maintenanceServiceGetSpotifyUsageSpec(), Handler: adapter.getSpotifyUsage},
+		connect.Method{Spec: maintenanceServiceGetInstanceStatusSpec(), Handler: adapter.getInstanceStatus},
 	)
 }
 
@@ -154,6 +167,10 @@ func (UnimplementedMaintenanceServiceHandler) ApplyISRCMerge(context.Context, *v
 
 func (UnimplementedMaintenanceServiceHandler) GetSpotifyUsage(context.Context, *v1.GetSpotifyUsageRequest) (*v1.GetSpotifyUsageResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.MaintenanceService.GetSpotifyUsage is not implemented")
+}
+
+func (UnimplementedMaintenanceServiceHandler) GetInstanceStatus(context.Context, *v1.GetInstanceStatusRequest) (*v1.GetInstanceStatusResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.MaintenanceService.GetInstanceStatus is not implemented")
 }
 
 type maintenanceServiceClient struct {
@@ -203,6 +220,14 @@ func (c *maintenanceServiceClient) ApplyISRCMerge(ctx context.Context, req *v1.A
 func (c *maintenanceServiceClient) GetSpotifyUsage(ctx context.Context, req *v1.GetSpotifyUsageRequest) (*v1.GetSpotifyUsageResponse, error) {
 	var res v1.GetSpotifyUsageResponse
 	if err := c.client.CallUnary(ctx, maintenanceServiceGetSpotifyUsageSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *maintenanceServiceClient) GetInstanceStatus(ctx context.Context, req *v1.GetInstanceStatusRequest) (*v1.GetInstanceStatusResponse, error) {
+	var res v1.GetInstanceStatusResponse
+	if err := c.client.CallUnary(ctx, maintenanceServiceGetInstanceStatusSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -276,6 +301,18 @@ func (h maintenanceServiceHandler) getSpotifyUsage(ctx context.Context, _ connec
 		return err
 	}
 	res, err := h.svc.GetSpotifyUsage(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h maintenanceServiceHandler) getInstanceStatus(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetInstanceStatusRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetInstanceStatus(ctx, &req)
 	if err != nil {
 		return err
 	}

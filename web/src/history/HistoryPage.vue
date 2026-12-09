@@ -31,11 +31,14 @@ import {
 import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
 import { rememberReturn } from "../router";
 import { useAccountPreferences } from "../settings/account";
+import { useEmptyPeriod } from "../statistics/emptyPeriod";
+import QueryState from "../statistics/QueryState.vue";
 import HistoryRow from "./HistoryRow.vue";
 import { listenDate, listenedAt, selectListen } from "./listens";
 import {
   dateLocale,
   periodBounds,
+  periodQuery,
   readPeriod,
   timeZoneOrLocal,
   weekStart,
@@ -102,18 +105,16 @@ const end = computed(() => bounds.value?.end.getTime());
 
 function changePeriod(value: Period) {
   const filter = removed.value ? { removed: "1" } : {};
-  if (value.kind === "all") {
-    void router.replace({ query: { ...filter, period: "all" } });
-  } else if (value.kind === "custom") {
-    void router.replace({
-      query: { ...filter, period: "custom", from: value.from, to: value.to },
-    });
-  } else {
-    void router.replace({
-      query: { ...filter, period: value.unit, at: value.anchor },
-    });
-  }
+  void router.replace({ query: { ...filter, ...periodQuery(value) } });
 }
+const emptyState = useEmptyPeriod({
+  period,
+  now,
+  zone,
+  weekStartsOn,
+  locale,
+  changePeriod,
+});
 
 async function getHistory(
   request: MessageInitShape<typeof ListHistoryRequestSchema>,
@@ -592,15 +593,23 @@ onUnmounted(() => {
       <span>Could not load the listens.</span>
       <button type="button" class="button" @click="refetch()">Try again</button>
     </div>
+    <QueryState
+      v-else-if="
+        !listens.length &&
+        !removed &&
+        followPeriod &&
+        period.kind !== 'all' &&
+        (last || latest.isError.value)
+      "
+      subject="listens"
+      empty
+      :empty-state="emptyState"
+      :heading-level="3" />
     <p
       v-else-if="!listens.length && (removed || last || latest.isError.value)"
       class="empty-state">
       {{
-        removed
-          ? "No removed listens in this period."
-          : followPeriod && period.kind !== "all"
-            ? "No listens in this period."
-            : "Nothing played yet."
+        removed ? "No removed listens in this period." : "Nothing played yet."
       }}
     </p>
     <div v-if="hasNextPage || isFetchNextPageError" ref="pager" class="pager">

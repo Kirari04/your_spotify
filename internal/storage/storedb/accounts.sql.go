@@ -48,7 +48,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (spotify_id, display_name, admin, spotify_reauth_required, share_token, first_listened_at_ms, last_import)
 VALUES (?, ?, ?, ?, ?, ?, ?)
-RETURNING id, spotify_id, display_name, admin, spotify_reauth_required, share_token, first_listened_at_ms, last_import
+RETURNING id, spotify_id, display_name, admin, spotify_reauth_required, share_token, first_listened_at_ms, last_import, spotify_image_url, spotify_profile_checked_at_ms
 `
 
 type CreateUserParams struct {
@@ -81,6 +81,8 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.ShareToken,
 		&i.FirstListenedAtMS,
 		&i.LastImport,
+		&i.SpotifyImageURL,
+		&i.SpotifyProfileCheckedAtMS,
 	)
 	return i, err
 }
@@ -107,7 +109,7 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) error {
 }
 
 const getSessionUser = `-- name: GetSessionUser :one
-SELECT users.id, users.spotify_id, users.display_name, users.admin, users.spotify_reauth_required, users.share_token, users.first_listened_at_ms, users.last_import FROM sessions
+SELECT users.id, users.spotify_id, users.display_name, users.admin, users.spotify_reauth_required, users.share_token, users.first_listened_at_ms, users.last_import, users.spotify_image_url, users.spotify_profile_checked_at_ms FROM sessions
 JOIN users ON users.id = sessions.user_id
 WHERE sessions.token_hash = ? AND sessions.expires_at_ms > ?2
 `
@@ -129,6 +131,8 @@ func (q *Queries) GetSessionUser(ctx context.Context, arg GetSessionUserParams) 
 		&i.ShareToken,
 		&i.FirstListenedAtMS,
 		&i.LastImport,
+		&i.SpotifyImageURL,
+		&i.SpotifyProfileCheckedAtMS,
 	)
 	return i, err
 }
@@ -164,7 +168,7 @@ func (q *Queries) GetSpotifyCredentials(ctx context.Context, userID int64) (Spot
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, spotify_id, display_name, admin, spotify_reauth_required, share_token, first_listened_at_ms, last_import FROM users WHERE id = ?
+SELECT id, spotify_id, display_name, admin, spotify_reauth_required, share_token, first_listened_at_ms, last_import, spotify_image_url, spotify_profile_checked_at_ms FROM users WHERE id = ?
 `
 
 func (q *Queries) GetUser(ctx context.Context, id int64) (User, error) {
@@ -179,12 +183,14 @@ func (q *Queries) GetUser(ctx context.Context, id int64) (User, error) {
 		&i.ShareToken,
 		&i.FirstListenedAtMS,
 		&i.LastImport,
+		&i.SpotifyImageURL,
+		&i.SpotifyProfileCheckedAtMS,
 	)
 	return i, err
 }
 
 const getUserByShareToken = `-- name: GetUserByShareToken :one
-SELECT id, spotify_id, display_name, admin, spotify_reauth_required, share_token, first_listened_at_ms, last_import FROM users WHERE share_token = ?
+SELECT id, spotify_id, display_name, admin, spotify_reauth_required, share_token, first_listened_at_ms, last_import, spotify_image_url, spotify_profile_checked_at_ms FROM users WHERE share_token = ?
 `
 
 func (q *Queries) GetUserByShareToken(ctx context.Context, shareToken sql.NullString) (User, error) {
@@ -199,12 +205,14 @@ func (q *Queries) GetUserByShareToken(ctx context.Context, shareToken sql.NullSt
 		&i.ShareToken,
 		&i.FirstListenedAtMS,
 		&i.LastImport,
+		&i.SpotifyImageURL,
+		&i.SpotifyProfileCheckedAtMS,
 	)
 	return i, err
 }
 
 const getUserBySpotifyID = `-- name: GetUserBySpotifyID :one
-SELECT id, spotify_id, display_name, admin, spotify_reauth_required, share_token, first_listened_at_ms, last_import FROM users WHERE spotify_id = ?
+SELECT id, spotify_id, display_name, admin, spotify_reauth_required, share_token, first_listened_at_ms, last_import, spotify_image_url, spotify_profile_checked_at_ms FROM users WHERE spotify_id = ?
 `
 
 func (q *Queries) GetUserBySpotifyID(ctx context.Context, spotifyID string) (User, error) {
@@ -219,6 +227,8 @@ func (q *Queries) GetUserBySpotifyID(ctx context.Context, spotifyID string) (Use
 		&i.ShareToken,
 		&i.FirstListenedAtMS,
 		&i.LastImport,
+		&i.SpotifyImageURL,
+		&i.SpotifyProfileCheckedAtMS,
 	)
 	return i, err
 }
@@ -245,7 +255,7 @@ func (q *Queries) GetUserSettings(ctx context.Context, userID int64) (UserSettin
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, spotify_id, display_name, admin, spotify_reauth_required, share_token, first_listened_at_ms, last_import FROM users ORDER BY id
+SELECT id, spotify_id, display_name, admin, spotify_reauth_required, share_token, first_listened_at_ms, last_import, spotify_image_url, spotify_profile_checked_at_ms FROM users ORDER BY id
 `
 
 func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
@@ -266,6 +276,8 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.ShareToken,
 			&i.FirstListenedAtMS,
 			&i.LastImport,
+			&i.SpotifyImageURL,
+			&i.SpotifyProfileCheckedAtMS,
 		); err != nil {
 			return nil, err
 		}
@@ -433,6 +445,23 @@ type SetEarlierFirstListenParams struct {
 
 func (q *Queries) SetEarlierFirstListen(ctx context.Context, arg SetEarlierFirstListenParams) error {
 	_, err := q.db.ExecContext(ctx, setEarlierFirstListen, arg.PlayedAtMS, arg.UserID)
+	return err
+}
+
+const setSpotifyProfile = `-- name: SetSpotifyProfile :exec
+UPDATE users
+SET spotify_image_url = ?1, spotify_profile_checked_at_ms = ?2
+WHERE spotify_id = ?3
+`
+
+type SetSpotifyProfileParams struct {
+	ImageURL    string
+	CheckedAtMS sql.NullInt64
+	SpotifyID   string
+}
+
+func (q *Queries) SetSpotifyProfile(ctx context.Context, arg SetSpotifyProfileParams) error {
+	_, err := q.db.ExecContext(ctx, setSpotifyProfile, arg.ImageURL, arg.CheckedAtMS, arg.SpotifyID)
 	return err
 }
 

@@ -1,10 +1,17 @@
 <script setup lang="ts">
 import type { ListeningPhase } from "../gen/yourspotify/v1/insights_pb";
+import type { PlaybackActions } from "../playback/actions";
 import { catalog, itemLocation } from "../statistics/model";
 import StoryArtwork from "./StoryArtwork.vue";
 import { phaseNote, quantity } from "./storyModel";
 
-defineProps<{ phases: ListeningPhase[]; longest: number; locale?: string }>();
+defineProps<{
+  phases: ListeningPhase[];
+  longest: number;
+  locale?: string;
+  // Song artwork plays the song for the signed-in owner.
+  playback?: PlaybackActions;
+}>();
 </script>
 
 <template>
@@ -12,8 +19,8 @@ defineProps<{ phases: ListeningPhase[]; longest: number; locale?: string }>();
     <li
       v-for="(phase, index) in phases"
       :key="`${phase.item?.id}:${phase.startDate}:${index}`"
-      class="story-row phase">
-      <StoryArtwork :item="phase.item" />
+      class="story-row phase playable-artwork-host">
+      <StoryArtwork :item="phase.item" :playback="playback" />
       <div>
         <RouterLink
           v-if="phase.item?.id"

@@ -53,6 +53,11 @@ func New(db *storage.Store, spotify ISRCClient, musicBrainz *MusicBrainzClient, 
 	}
 }
 
+// MusicBrainzEnabled reports whether the MusicBrainz genre worker runs.
+func (s *Service) MusicBrainzEnabled() bool {
+	return s.musicBrainz != nil
+}
+
 // Run has one owner per database. It returns after both workers stop on cancellation.
 func (s *Service) Run(ctx context.Context) error {
 	var group sync.WaitGroup

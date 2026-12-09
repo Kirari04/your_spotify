@@ -3,7 +3,10 @@ import { computed } from "vue";
 import { useRoute } from "vue-router";
 
 import PageHero from "../components/PageHero.vue";
+import { usePlaybackActions } from "../playback/actions";
+import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
 import PlaylistAction from "../playback/PlaylistAction.vue";
+import { useEmptyPeriod } from "../statistics/emptyPeriod";
 import {
   catalog,
   dateLabel,
@@ -33,7 +36,9 @@ import "./styles.css";
 
 const route = useRoute();
 const context = useInsights();
+const emptyState = useEmptyPeriod(context);
 const { locale, zone, query, user } = context;
+const playback = usePlaybackActions(() => user.value);
 const { data, isPending, isError, isPlaceholderData, refetch } =
   usePeriodInsight(context, "discoveries", (input, signal) =>
     insightsClient.getDiscoveries(input, { signal }),
@@ -136,8 +141,9 @@ const listLocation = (section: string, tab?: string) => ({
     <PageHero
       :title="title"
       :name="
-        !list && summary?.listens
-          ? lead?.item?.name || 'Your listening discoveries'
+        !list
+          ? (summary?.listens && lead?.item?.name) ||
+            'Your listening discoveries'
           : undefined
       "
       :cover="!list ? lead?.item?.imageUrl : undefined"
@@ -155,7 +161,10 @@ const listLocation = (section: string, tab?: string) => ({
             {{ localDate(lead.firstPlayedAt, zone, locale) }}</span
           >
         </template>
-        <template v-else>No new artist discoveries in this period.</template>
+        <template v-else-if="summary?.listens"
+          >No new artist discoveries in this period.</template
+        >
+        <template v-else>New artists and songs you found.</template>
       </template>
     </PageHero>
     <RouterLink
@@ -166,9 +175,10 @@ const listLocation = (section: string, tab?: string) => ({
     >
     <QueryState
       subject="listening discoveries"
-      :pending="isPending"
+      :pending="isPending || (isPlaceholderData && !summary?.listens)"
       :failed="isError"
       :empty="!summary?.listens"
+      :empty-state="emptyState"
       @retry="refetch">
       <template #loading>
         <div class="insight-skeleton">
@@ -241,6 +251,7 @@ const listLocation = (section: string, tab?: string) => ({
             "
             link-label="See all new artists">
             <RankRows
+              :playback="playback"
               v-if="artists.length"
               :items="artists.slice(0, limit)"
               :catalog="catalog[1]"
@@ -274,6 +285,7 @@ const listLocation = (section: string, tab?: string) => ({
                 ]" />
             </template>
             <RankRows
+              :playback="playback"
               v-if="songs.length"
               :items="songs.slice(0, limit)"
               :catalog="catalog[0]"
@@ -336,6 +348,7 @@ const listLocation = (section: string, tab?: string) => ({
             "
             link-label="See all comebacks">
             <RankRows
+              :playback="playback"
               v-if="comebacks.length"
               :items="comebacks.slice(0, limit)"
               :catalog="catalog[1]"
@@ -364,6 +377,7 @@ const listLocation = (section: string, tab?: string) => ({
                   ]"
                   :locale="locale" />
                 <RankRows
+                  :playback="playback"
                   v-if="sticking.length"
                   :items="sticking"
                   :catalog="catalog[1]"
@@ -401,6 +415,7 @@ const listLocation = (section: string, tab?: string) => ({
           <div class="insight-columns">
             <InsightSection title="Artists you kept playing">
               <RankRows
+                :playback="playback"
                 v-if="keptArtists.length"
                 :items="keptArtists"
                 :catalog="catalog[1]"
@@ -419,6 +434,7 @@ const listLocation = (section: string, tab?: string) => ({
                   label="Create playlist from songs you kept playing" />
               </template>
               <RankRows
+                :playback="playback"
                 v-if="keptSongs.length"
                 :items="keptSongs"
                 :catalog="catalog[0]"
@@ -432,5 +448,6 @@ const listLocation = (section: string, tab?: string) => ({
         </template>
       </div>
     </QueryState>
+    <PlaybackFeedback :actions="playback" />
   </div>
 </template>

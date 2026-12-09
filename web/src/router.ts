@@ -5,6 +5,7 @@ import {
   type RouteLocationNormalized,
 } from "vue-router";
 
+import { legacySettingsTarget } from "./admin/sections";
 import { insightRoutes } from "./insights/routes";
 
 const importsPath = "/settings/imports";
@@ -104,11 +105,44 @@ export const router = createRouter({
       component: () => import("./LoginPage.vue"),
       props: { registrationsClosed: true },
     },
-    { path: "/settings", redirect: "/settings/account" },
     {
-      path: "/settings/:tab(account|statistics|imports|admin|spotify-api)",
+      path: "/settings",
+      redirect: (to) => ({
+        path:
+          legacySettingsTarget(undefined, to.hash, to.query) ??
+          "/settings/account",
+        query: {},
+        hash: "",
+      }),
+    },
+    // Instance settings moved from Settings to the admin panel.
+    {
+      path: "/settings/:tab(admin|spotify-api|spotify-usage|maintenance|users)",
+      redirect: (to) => ({
+        path:
+          legacySettingsTarget(String(to.params.tab), to.hash, to.query) ??
+          "/admin",
+        query: {},
+        hash: "",
+      }),
+    },
+    {
+      path: "/settings/:tab(account|statistics|imports)",
       name: "settings",
       component: () => import("./settings/SettingsPage.vue"),
+      beforeEnter: (to) => {
+        const target = to.hash
+          ? legacySettingsTarget(String(to.params.tab), to.hash)
+          : undefined;
+        if (target?.startsWith("/admin/"))
+          return { path: target, query: {}, hash: "" };
+      },
+    },
+    { path: "/admin", redirect: "/admin/overview" },
+    {
+      path: "/admin/:section(overview|users|spotify|data|features)",
+      name: "admin",
+      component: () => import("./admin/AdminPage.vue"),
     },
     {
       path: "/:pathMatch(.*)*",

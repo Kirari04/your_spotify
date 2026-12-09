@@ -143,23 +143,23 @@ func TestOwnerPreferences(t *testing.T) {
 	ctx := t.Context()
 	wantDefaults := &v1.Preferences{
 		Theme: "follow", DateFormat: "default", WeekStartsOn: 1, Metric: "number",
-		StatsPeriod: "day", TopItems: 10, GroupHistory: true,
+		StatsPeriod: "30d", TopItems: 10, GroupHistory: true,
 	}
 	prefs := new(v1.GetPreferencesResponse)
 	rpc(t, f, userCookie, "GetPreferences", "{}", 200, prefs)
 	assertProto(t, prefs, &v1.GetPreferencesResponse{DisplayName: "Listener", Preferences: wantDefaults})
 
 	saved := new(v1.UpdatePreferencesResponse)
-	rpc(t, f, userCookie, "UpdatePreferences", `{"theme":"dark","timezone":"Europe/Helsinki","dateFormat":"es-419","weekStartsOn":0,"metric":"duration","statsPeriod":"year","topItems":50,"groupHistory":false}`, 200, saved)
+	rpc(t, f, userCookie, "UpdatePreferences", `{"theme":"dark","timezone":"Europe/Helsinki","dateFormat":"es-419","weekStartsOn":0,"metric":"duration","statsPeriod":"12m","topItems":50,"groupHistory":false}`, 200, saved)
 	want := &v1.Preferences{
 		Theme: "dark", Timezone: "Europe/Helsinki", DateFormat: "es-419", Metric: "duration",
-		StatsPeriod: "year", TopItems: 50,
+		StatsPeriod: "12m", TopItems: 50,
 	}
 	assertProto(t, saved.GetPreferences(), want)
 
 	for _, invalid := range []string{
 		`"theme":"auto"`, `"timezone":"Local"`, `"timezone":"invalid/zone"`, `"weekStartsOn":7`,
-		`"dateFormat":"en_US"`, `"metric":"count"`, `"statsPeriod":"hour"`, `"topItems":0`, `"topItems":51`,
+		`"dateFormat":"en_US"`, `"metric":"count"`, `"statsPeriod":"hour"`, `"statsPeriod":"90d"`, `"topItems":0`, `"topItems":51`,
 	} {
 		rpc(t, f, userCookie, "UpdatePreferences", "{"+invalid+`,"groupHistory":true}`, 400, nil)
 	}
@@ -178,7 +178,7 @@ func TestOwnerPreferences(t *testing.T) {
 	assertProto(t, prefs, &v1.GetPreferencesResponse{DisplayName: "Admin", Preferences: wantDefaults})
 
 	statuses := make(chan int, 2)
-	for _, body := range []string{`{"theme":"light"}`, `{"statsPeriod":"month"}`} {
+	for _, body := range []string{`{"theme":"light"}`, `{"statsPeriod":"7d"}`} {
 		go func() { statuses <- request(ctx, f, userCookie, "UpdatePreferences", body).Code }()
 	}
 	for range 2 {
@@ -187,8 +187,38 @@ func TestOwnerPreferences(t *testing.T) {
 		}
 	}
 	rpc(t, f, userCookie, "GetPreferences", "{}", 200, prefs)
-	want.Theme, want.StatsPeriod = "light", "month"
+	want.Theme, want.StatsPeriod = "light", "7d"
 	assertProto(t, prefs.GetPreferences(), want)
+}
+
+func TestLegacyStatsPeriods(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	for legacy, want := range map[string]string{"day": "30d", "week": "7d", "month": "30d", "year": "12m"} {
+		// Settings saved by earlier versions, or imported from MongoDB.
+		must(t, f.db.Write(ctx, func(tx *storage.Tx) error {
+			current, err := tx.GetUserSettings(ctx, f.user)
+			if err != nil {
+				return err
+			}
+			return tx.PutUserSettings(ctx, storedb.PutUserSettingsParams{
+				UserID: f.user, HistoryLine: current.HistoryLine, PreferredStatsPeriod: legacy,
+				NbElements: current.NbElements, MetricUsed: current.MetricUsed, DarkMode: current.DarkMode,
+				Timezone: current.Timezone, DateFormat: current.DateFormat, WeekStartsOn: current.WeekStartsOn,
+			})
+		}))
+		prefs := new(v1.GetPreferencesResponse)
+		rpc(t, f, userCookie, "GetPreferences", "{}", 200, prefs)
+		if got := prefs.GetPreferences().GetStatsPeriod(); got != want {
+			t.Fatalf("stored %q read as %q, want %q", legacy, got, want)
+		}
+		// Older clients may still send a calendar unit.
+		saved := new(v1.UpdatePreferencesResponse)
+		rpc(t, f, userCookie, "UpdatePreferences", `{"statsPeriod":"`+legacy+`"}`, 200, saved)
+		if got := saved.GetPreferences().GetStatsPeriod(); got != want {
+			t.Fatalf("saving %q returned %q, want %q", legacy, got, want)
+		}
+	}
 }
 
 func TestRenameAndShareScopes(t *testing.T) {

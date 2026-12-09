@@ -319,7 +319,7 @@ test("overview timeline has hover, keyboard dates, a table and a cover tint", as
     timeline.locator("svg").getByText("Oct 8, 2026 · 40m"),
   ).toBeVisible();
 
-  await page.getByText("Listening data table", { exact: true }).click();
+  await expect(page.getByText("Listening data table")).toHaveCount(0);
   await expect(
     page.getByRole("table", { name: "Listening over time" }).getByRole("row"),
   ).toHaveCount(4);
@@ -380,12 +380,11 @@ test("a day with hourly totals shows local time buckets", async ({ page }) => {
   const timeline = page.getByRole("group", { name: "Listening timeline" });
   await timeline.focus();
   await expect(timeline.getByRole("status")).toContainText("00:00 · 0m");
-  await page.getByText("Listening data table", { exact: true }).click();
   const hour = page.getByRole("row", { name: /21:00/ });
-  await expect(
-    hour.getByRole("cell", { name: "12", exact: true }),
-  ).toBeVisible();
-  await expect(hour.getByRole("cell", { name: "40m" })).toBeVisible();
+  await expect(hour.getByRole("cell", { name: "12", exact: true })).toHaveCount(
+    1,
+  );
+  await expect(hour.getByRole("cell", { name: "40m" })).toHaveCount(1);
 });
 
 test("mobile ranks by time, follows all three kinds and fits the viewport in light mode", async ({
@@ -453,46 +452,48 @@ test("collaborator selection opens URL-addressable average rankings", async ({
 }) => {
   await page.setViewportSize({ width: 390, height: 680 });
   const calls = await installStatisticsFixture(page);
+  const affinityCalls = () =>
+    calls.filter((call) => call.method === "GetCollaborativeTop");
   await page.goto("/collaborative/affinity");
-  const friend = page.getByRole("checkbox", { name: "Fixture Friend" });
-  await friend.check();
-  // Phones choose the period unit from one compact menu.
-  await expect(
-    page.getByRole("button", { name: "Year", exact: true }),
-  ).toBeHidden();
-  await page.getByRole("combobox", { name: "Period" }).selectOption("year");
-  await expect(friend).toBeChecked();
-
-  await page.getByLabel("Compare by").selectOption("albums");
+  // The only other listener is picked straight away.
+  const friend = page.getByRole("button", {
+    name: "Fixture Friend",
+    exact: true,
+  });
+  await expect(friend).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/ids=friend/);
+  // Phones keep the period buttons.
   await page
-    .getByRole("combobox", { name: "Mode", exact: true })
-    .selectOption({ label: "Average" });
-  await page.getByRole("button", { name: "Compare", exact: true }).click();
+    .getByRole("button", { name: "Last 12 months", exact: true })
+    .click();
+  await expect(page).toHaveURL(/period=12m/);
+  await expect(friend).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("radio", { name: "Albums" }).click();
+  await page.getByRole("radio", { name: "Blended" }).click();
   await expect(page).toHaveURL(
     /\/collaborative\/top\/albums\/average\?.*ids=friend/,
   );
   await expect(
-    page.getByRole("heading", { name: "Shared albums" }),
+    page.getByRole("heading", { name: "Blended albums" }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: /Fixture Album.*12\.5% affinity/ }),
-  ).toBeInViewport();
+  const row = page.getByRole("link", { name: /^Fixture Album/ });
+  await expect(row).toBeVisible();
   const expected = {
     method: "GetCollaborativeTop",
     kind: "CATALOG_KIND_ALBUM",
     userIds: ["self", "friend"],
   };
-  expect(calls.at(-1)).toMatchObject(expected);
+  await expect.poll(() => calls.at(-1)).toMatchObject(expected);
+  const asked = affinityCalls().length;
   await page.reload();
-  await expect(
-    page.getByRole("link", { name: /Fixture Album.*12\.5% affinity/ }),
-  ).toBeVisible();
-  expect(calls.filter((call) => call.method === expected.method)).toHaveLength(
-    2,
+  await expect(row).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Albums" })).toHaveAttribute(
+    "aria-checked",
+    "true",
   );
-  await expect(friend).toBeHidden();
-  await page.getByText("Edit comparison", { exact: true }).click();
-  await expect(friend).toBeChecked();
+  await expect(friend).toHaveAttribute("aria-pressed", "true");
+  expect(affinityCalls()).toHaveLength(asked + 1);
 });
 
 test("top shows a retryable failure and then an empty result", async ({
@@ -504,9 +505,11 @@ test("top shows a retryable failure and then an empty result", async ({
     "Could not load top artists.",
   );
   await page.getByRole("button", { name: "Try again" }).click();
+  // Rankings open on all time, which has nothing wider to offer.
   await expect(
-    page.getByText("Nothing played in this period.", { exact: true }),
+    page.getByRole("heading", { name: "Nothing played yet" }),
   ).toBeVisible();
+  await expect(page.locator(".stats-empty").getByRole("button")).toHaveCount(0);
   await expect(
     page.getByRole("group", { name: "Ranking metric" }),
   ).toBeHidden();
@@ -666,10 +669,19 @@ test("shared overview, chart tabs and related items keep the share scope", async
   );
 });
 
+// Once a source file changes while the tests run, Vite serves the modules
+// that depend on it with a `?t=` timestamp. Importing the bare path would
+// then load a second router or query client that the app does not use, so
+// import the exact URL the page loaded.
 async function navigate(page: Page, path: string) {
   await page.evaluate(async (to) => {
     const modulePath = "/src/router.ts";
-    const { router } = await import(modulePath);
+    const loaded = performance
+      .getEntriesByType("resource")
+      .map(({ name }) => name)
+      .filter((name) => new URL(name).pathname === modulePath)
+      .at(-1);
+    const { router } = await import(loaded ?? modulePath);
     await router.push(to);
   }, path);
 }
@@ -677,7 +689,12 @@ async function navigate(page: Page, path: string) {
 async function sharedCache(page: Page): Promise<string[]> {
   return page.evaluate(async () => {
     const modulePath = "/src/api.ts";
-    const { queryClient } = await import(modulePath);
+    const loaded = performance
+      .getEntriesByType("resource")
+      .map(({ name }) => name)
+      .filter((name) => new URL(name).pathname === modulePath)
+      .at(-1);
+    const { queryClient } = await import(loaded ?? modulePath);
     return queryClient
       .getQueryCache()
       .findAll({ queryKey: ["shared-statistics"] })
@@ -778,19 +795,40 @@ test("revoked shares show a focused error without expiring the signed-in session
   expect(calls.filter(({ method }) => method === "GetSession")).toHaveLength(1);
 });
 
-test("the data table remains available when the chart code fails to load", async ({
+test("a chart that fails to load shows its data and can be retried", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
   await installStatisticsFixture(page);
-  await page.route("**/ChartPlot.vue", (route) => route.abort());
+  // Vite adds `?t=` to the URL once the file changes during a run.
+  const chartCode = /\/ChartPlot\.vue(\?|$)/;
+  await page.route(chartCode, (route) => route.abort());
   await page.goto("/overview?period=all");
+  const activity = page.getByRole("region", { name: "Listening over time" });
+  await expect(activity.getByRole("alert")).toHaveText(
+    /Could not load the chart\./,
+  );
+  const data = activity.getByRole("region", { name: "Listening data" });
   await expect(
-    page.getByText("Chart unavailable.", { exact: false }),
+    data.getByRole("table", { name: "Listening over time" }),
   ).toBeVisible();
-  await page.getByText("Listening data table", { exact: true }).click();
+  await expect(data.getByRole("row", { name: /Oct 10, 2026/ })).toBeVisible();
+  await data.focus();
+  await expect(data).toBeFocused();
+  expect(
+    await page.locator("body").evaluate((body) => body.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+
+  await page.unroute(chartCode);
+  await activity.getByRole("button", { name: "Try again" }).click();
   await expect(
-    page.getByRole("table", { name: "Listening over time" }),
-  ).toContainText("Oct 10, 2026");
+    activity.getByRole("group", { name: "Listening timeline" }).locator("svg"),
+  ).toBeVisible();
+  await expect(activity.getByRole("alert")).toHaveCount(0);
+  await expect(data).toHaveCount(0);
+  await expect(
+    activity.getByRole("table", { name: "Listening over time" }),
+  ).toHaveCount(1);
 });
 
 test("album detail shows release order and opens owned playback history", async ({
@@ -924,8 +962,8 @@ test("the top loading bar shows only for slow foreground work", async ({
   let hold: Promise<void> | undefined;
   await page.setViewportSize({ width: 1440, height: 900 });
   await installStatisticsFixture(page, {
-    waitForTop: ({ period }) =>
-      period?.start.startsWith("2025-12-31") ? hold : undefined,
+    // Only the ranking for a period waits; all time has no bounds.
+    waitForTop: ({ period }) => (period ? hold : undefined),
   });
   await page.goto("/top/songs?period=all");
   const songs = page.getByRole("region", { name: "Songs", exact: true });
@@ -960,13 +998,15 @@ test("the top loading bar shows only for slow foreground work", async ({
     release = resolve;
   });
   try {
-    await page.getByRole("button", { name: "Year", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Last 12 months", exact: true })
+      .click();
     await expect(page.locator(".top-progress")).toBeAttached();
     await expect(page.locator(".top-progress")).toHaveAttribute(
       "aria-hidden",
       "true",
     );
-    // The same view keeps its ranking, dimmed, until the year arrives.
+    // The same view keeps its ranking, dimmed, until the new one arrives.
     await expect(songs.locator('[aria-busy="true"]')).toHaveCount(1);
     await expect(songs).toContainText("Fixture Song");
   } finally {
@@ -988,23 +1028,19 @@ for (const [layout, width] of [
     await page.goto("/top/songs?period=month&at=2026-10-01");
     const range = page.getByRole("button", { name: /^Choose dates: / });
     await expect(range).toBeVisible();
+    // Phones keep the period buttons too, above the dates.
     const segments = page.getByRole("group", { name: "Period" });
-    const unit = page.getByRole("combobox", { name: "Period" });
-    if (layout === "phone") {
-      await expect(segments).toBeHidden();
-      await expect(unit).toHaveValue("month");
-    } else {
-      await expect(segments).toBeVisible();
-      await expect(unit).toBeHidden();
-    }
+    await expect(segments).toBeVisible();
     await expect(
       page.getByRole("region", { name: "Songs", exact: true }),
     ).toContainText("Fixture Song");
     await page.mouse.wheel(0, 1500);
     await expect(page.locator(".page-bar")).toHaveClass(/stuck/);
-    const box = (await range.boundingBox())!;
-    expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.y + box.height).toBeLessThan(72);
+    for (const control of [segments, range]) {
+      const box = (await control.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThan(layout === "phone" ? 112 : 72);
+    }
     const title = (await page
       .getByRole("heading", { name: "Top songs" })
       .boundingBox())!;
@@ -1017,8 +1053,10 @@ for (const [layout, width] of [
     ).toBeVisible();
     await page.keyboard.press("Escape");
     if (layout === "phone") {
-      await unit.selectOption("year");
-      await expect(page).toHaveURL(/period=year/);
+      await segments
+        .getByRole("button", { name: "Last 12 months", exact: true })
+        .click();
+      await expect(page).toHaveURL(/period=12m$/);
     }
   });
 }

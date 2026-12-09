@@ -30,6 +30,8 @@ h6 {
   --overlay-shadow: 0 10px 32px rgb(0 0 0 / 25%);
 }
 
+/* The gutter stays while a dialog or menu locks scrolling, so App.vue tells
+   Reka UI not to pad the body for the scrollbar at this width */
 @media (min-width: 901px) {
   :root {
     scrollbar-gutter: stable;
@@ -296,6 +298,93 @@ a {
 button:disabled,
 [aria-disabled="true"] {
   cursor: default;
+}
+
+/* Controls on a page's tinted title bar, drawn like the period selector:
+   they take the bar's text colour so they sit on any cover tint. A
+   control group joins its buttons into one bar. */
+:root {
+  --bar-control-height: 28px;
+  --bar-control-line: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.control-group {
+  display: flex;
+  min-height: var(--bar-control-height);
+  border: 1px solid var(--bar-control-line);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+
+.control-group > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.control-group > button + button {
+  border-inline-start: 1px solid var(--bar-control-line);
+}
+
+.control-group > button:first-child {
+  border-start-start-radius: calc(var(--radius) - 1px);
+  border-end-start-radius: calc(var(--radius) - 1px);
+}
+
+.control-group > button:last-child {
+  border-start-end-radius: calc(var(--radius) - 1px);
+  border-end-end-radius: calc(var(--radius) - 1px);
+}
+
+.control-group > button:focus-visible {
+  outline-offset: -2px;
+}
+
+.control-group
+  > button:is(:hover, :active, [data-state="open"]):not(:disabled) {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.control-group > button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* A secondary button beside a control group, at the same size */
+.button.on-bar {
+  gap: 6px;
+  min-height: var(--bar-control-height);
+  padding: 0 10px;
+  border-color: var(--bar-control-line);
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.button.on-bar:active:not(:disabled, [aria-disabled="true"]) {
+  border-color: var(--bar-control-line);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+@media (hover: hover) {
+  .button.on-bar:hover:not(:disabled, [aria-disabled="true"]) {
+    border-color: var(--bar-control-line);
+    background: color-mix(in srgb, currentColor 9%, transparent);
+  }
+}
+
+@media (max-width: 900px) {
+  :root {
+    --bar-control-height: 34px;
+  }
 }
 
 .menu {

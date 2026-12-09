@@ -10,6 +10,9 @@ import {
   PlaylistCreateOutcomeSchema,
   QueueProgressSchema,
 } from "../gen/yourspotify/v1/playback_pb";
+import { isSpotifyTrack } from "./artwork";
+
+export { isSpotifyTrack };
 
 export const playbackClient = createClient(PlaybackService, transport);
 export const maxPlaybackTracks = 100;
@@ -19,18 +22,23 @@ export const playerKey = ["player"] as const;
 // Spotify applies commands eventually, so a read right away can be stale.
 export const settleDelay = 900;
 
+// Players that ask the tab that reads for every tab to read again.
+const refreshListeners = new Set<() => void>();
+
+export function onRefreshPlayer(listener: () => void) {
+  refreshListeners.add(listener);
+  return () => void refreshListeners.delete(listener);
+}
+
 // refreshPlayer reads the player again once Spotify has applied a change.
 export function refreshPlayer(delay = settleDelay) {
   window.setTimeout(() => {
     void queryClient.invalidateQueries({ queryKey: playerKey });
+    for (const listener of refreshListeners) listener();
   }, delay);
 }
 
 export type TrackAction = "play" | "queue" | "playlist";
-
-export function isSpotifyTrack(id: string) {
-  return /^[a-zA-Z0-9]{22}$/.test(id);
-}
 
 export function trackCount(count: number) {
   return `${count.toLocaleString()} ${count === 1 ? "track" : "tracks"}`;

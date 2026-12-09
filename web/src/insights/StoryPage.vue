@@ -4,6 +4,8 @@ import { useRoute, useRouter } from "vue-router";
 
 import PageHero from "../components/PageHero.vue";
 import { timeZoneOrLocal } from "../history/period";
+import { usePlaybackActions } from "../playback/actions";
+import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
 import PlaylistAction from "../playback/PlaylistAction.vue";
 import { catalog, itemLocation } from "../statistics/model";
 import QueryState from "../statistics/QueryState.vue";
@@ -29,6 +31,7 @@ const route = useRoute();
 const router = useRouter();
 const context = useStorySession();
 const { locale, day, user } = context;
+const playback = usePlaybackActions(() => user.value);
 const [songs, artists] = catalog;
 const previewLimit = 10;
 const fullLimit = 100;
@@ -276,6 +279,7 @@ function yearLink(year: number) {
             :count="skeletonCount(group.forgotten, previewLimit)"
             :round="group.catalog === artists" />
           <StoryFavorites
+            :playback="playback"
             v-else-if="group.forgotten.length"
             :items="group.forgotten.slice(0, previewLimit)"
             :catalog="group.catalog"
@@ -315,6 +319,7 @@ function yearLink(year: number) {
               >
             </h3>
             <StoryPhaseRows
+              :playback="playback"
               :phases="hooks"
               :longest="longest"
               :locale="locale" />
@@ -332,6 +337,7 @@ function yearLink(year: number) {
               :count="skeletonCount(data?.hooks ?? [], fullLimit)" />
           </template>
           <StoryPhaseRows
+            :playback="playback"
             :phases="data?.hooks ?? []"
             :longest="longest"
             :locale="locale" />
@@ -369,6 +375,7 @@ function yearLink(year: number) {
               label="Create playlist from evergreen songs" />
           </template>
           <StoryFavorites
+            :playback="playback"
             v-if="group.loyal.length"
             :items="group.loyal.slice(0, previewLimit)"
             :catalog="group.catalog"
@@ -423,6 +430,7 @@ function yearLink(year: number) {
               :round="category === artists" />
           </template>
           <StoryFavorites
+            :playback="playback"
             :items="favorites[view]"
             :catalog="category"
             :locale="locale"
@@ -432,6 +440,7 @@ function yearLink(year: number) {
         </QueryState>
       </InsightSection>
     </div>
+    <PlaybackFeedback :actions="playback" />
   </div>
 </template>
 

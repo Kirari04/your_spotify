@@ -127,6 +127,44 @@
   background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
+/* An options menu follows the row link in its own column. */
+.stats-row-with-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  align-items: center;
+}
+
+/* A play control sits in a layer over the row link, so the link holds no
+   controls. The layer repeats the row grid so the control lines up with its
+   slot. */
+.stats-row-playable {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+}
+.stats-row-playable.stats-row-with-actions {
+  grid-template-columns: minmax(0, 1fr) 40px;
+}
+.stats-row-playable > .stats-row {
+  grid-area: 1 / 1;
+  align-self: stretch;
+}
+.stats-row-playable:hover > .stats-row:not(.stats-play-layer) {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.stats-play-layer {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+.stats-play-layer,
+.stats-play-layer:hover {
+  background: none;
+}
+.stats-play {
+  pointer-events: auto;
+}
+
 .stats-row-rank,
 .stats-row-value {
   color: var(--muted);
@@ -278,6 +316,59 @@
 .stats-error {
   color: var(--muted);
   margin-block: 8px;
+}
+
+/* A page with nothing in its period keeps its layout and says so here. */
+.stats-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 56px 28px 64px;
+  text-align: center;
+}
+
+.stats-empty-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  margin-block-end: 4px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.stats-empty-title {
+  font-size: 18px;
+  font-weight: 650;
+  text-wrap: balance;
+}
+
+.stats-empty p {
+  max-inline-size: 42ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.stats-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-block-start: 12px;
+}
+
+.stats-empty-actions .button {
+  min-block-size: 36px;
+}
+
+@media (pointer: coarse) {
+  .stats-empty-actions .button {
+    min-block-size: 44px;
+  }
 }
 
 .stats-sr-only {
@@ -501,6 +592,9 @@
   }
   .stats-tabs {
     padding-inline: 16px;
+  }
+  .stats-empty {
+    padding: 40px 16px 48px;
   }
 }
 

@@ -7,10 +7,10 @@ import type {
   SpotifyUsageBucket,
   SpotifyUsageWindow,
 } from "../gen/yourspotify/v1/maintenance_pb";
-import StatStrip from "../statistics/StatStrip.vue";
+import { settingsError, useAdminSettings } from "../settings/account";
 
 import "../statistics/styles.css";
-import { settingsError, useAdminSettings } from "./account";
+import StatStrip from "../statistics/StatStrip.vue";
 import { localPause } from "./budget";
 import { useSpotifyUsage, utcDate } from "./maintenance";
 

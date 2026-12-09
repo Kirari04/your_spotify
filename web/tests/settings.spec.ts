@@ -300,17 +300,24 @@ test("guards the admin routes before making an admin request", async ({
   page,
 }) => {
   const { calls } = await fakeAccount(page);
-  for (const section of ["admin", "spotify-api"]) {
-    await page.goto(`/settings/${section}`);
-    await expect(page).toHaveURL(/\/settings\/account$/);
+  await page.goto("/settings/account");
+  await expect(page.getByRole("link", { name: "Admin" })).toHaveCount(0);
+  for (const path of ["/settings/admin", "/settings/spotify-api", "/admin"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/admin\/(overview|spotify)$/);
+    await expect(
+      page.getByRole("heading", { name: "Admins only" }),
+    ).toBeVisible();
     await expect(page.getByRole("link", { name: "Admin" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Spotify API" })).toHaveCount(
-      0,
-    );
   }
   expect(
     calls.filter(({ method }) =>
-      ["GetAdminSettings", "ListUsers"].includes(method),
+      [
+        "GetAdminSettings",
+        "ListUsers",
+        "GetInstanceStatus",
+        "GetSpotifyUsage",
+      ].includes(method),
     ),
   ).toStrictEqual([]);
 });
@@ -320,7 +327,7 @@ test("updates instance settings and confirms account actions on a phone", async 
 }) => {
   const { calls, holdNext } = await fakeAccount(page, true);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/settings/admin");
+  await page.goto("/admin/users");
   const registrations = page.getByRole("switch", {
     name: "Allow new registrations",
   });
@@ -334,11 +341,6 @@ test("updates instance settings and confirms account actions on a phone", async 
   flag.release();
   await expect(registrations).not.toBeChecked();
   await expect(registrations).toBeFocused();
-  const affinity = page.getByRole("switch", {
-    name: "Allow account comparisons",
-  });
-  await affinity.click();
-  await expect(affinity).not.toBeChecked();
 
   const row = page.getByRole("listitem").filter({ hasText: "Second Listener" });
   await row
@@ -385,7 +387,18 @@ test("updates instance settings and confirms account actions on a phone", async 
     page.getByRole("heading", { name: "Manage accounts" }),
   ).toBeFocused();
 
-  await page.getByRole("link", { name: "Spotify API" }).click();
+  await page.getByRole("link", { name: "Features", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/features$/);
+  await expect(
+    page.getByRole("switch", { name: "Allow new registrations" }),
+  ).not.toBeChecked();
+  const affinity = page.getByRole("switch", {
+    name: "Allow account comparisons",
+  });
+  await affinity.click();
+  await expect(affinity).not.toBeChecked();
+
+  await page.getByRole("link", { name: "Spotify & limits" }).click();
   const budget = page.getByRole("spinbutton", { name: "Requests per day" });
   const hourly = page.getByRole("spinbutton", {
     name: "Requests per rolling hour",
@@ -426,7 +439,12 @@ test("self-demotion removes admin navigation and cached admin access", async ({
   page,
 }) => {
   const { calls } = await fakeAccount(page, true);
-  await page.goto("/settings/admin");
+  await page.goto("/admin/users");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Admin" }),
+  ).toBeVisible();
   const other = page
     .getByRole("listitem")
     .filter({ hasText: "Second Listener" });
@@ -447,12 +465,15 @@ test("self-demotion removes admin navigation and cached admin access", async ({
     .getByRole("dialog")
     .getByRole("button", { name: "Remove admin" })
     .click();
-  await expect(page).toHaveURL(/\/settings\/account$/);
+  await expect(
+    page.getByRole("heading", { name: "Admins only" }),
+  ).toBeVisible();
   await expect(page.getByRole("link", { name: "Admin" })).toHaveCount(0);
-  await page.goBack();
   await expect(
     page.getByRole("heading", { name: "Manage accounts" }),
   ).toHaveCount(0);
+  await page.getByRole("link", { name: "Open your settings" }).click();
+  await expect(page).toHaveURL(/\/settings\/account$/);
   expect(calls.filter(({ method }) => method === "ListUsers")).toHaveLength(1);
 });
 
@@ -461,28 +482,20 @@ test("statistics display preferences can be changed and survive reload", async (
 }) => {
   const { calls } = await fakeAccount(page);
   await page.goto("/settings/statistics");
-  await page.getByLabel("Default statistics period").selectOption("month");
-  await expect(page.getByLabel("Default statistics period")).toHaveValue(
-    "month",
-  );
+  await page.getByLabel("Default statistics period").selectOption("7d");
+  await expect(page.getByLabel("Default statistics period")).toHaveValue("7d");
   await page.getByLabel("Items in summary rankings").selectOption("12");
   await expect(page.getByLabel("Items in summary rankings")).toHaveValue("12");
   const grouped = page.getByRole("switch", { name: "Group history by day" });
   await grouped.click();
   await expect(grouped).toHaveAttribute("aria-checked", "true");
   await page.reload();
-  await expect(page.getByLabel("Default statistics period")).toHaveValue(
-    "month",
-  );
+  await expect(page.getByLabel("Default statistics period")).toHaveValue("7d");
   await expect(page.getByLabel("Items in summary rankings")).toHaveValue("12");
   await expect(grouped).toHaveAttribute("aria-checked", "true");
   expect(
     calls
       .filter(({ method }) => method === "UpdatePreferences")
       .map(({ input }) => input),
-  ).toEqual([
-    { statsPeriod: "month" },
-    { topItems: 12 },
-    { groupHistory: true },
-  ]);
+  ).toEqual([{ statsPeriod: "7d" }, { topItems: 12 }, { groupHistory: true }]);
 });

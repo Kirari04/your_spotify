@@ -1317,6 +1317,184 @@ func (x *SpotifyRateLimit) GetBody() string {
 	return ""
 }
 
+type GetInstanceStatusRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetInstanceStatusRequest) Reset() {
+	*x = GetInstanceStatusRequest{}
+	mi := &file_yourspotify_v1_maintenance_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetInstanceStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetInstanceStatusRequest) ProtoMessage() {}
+
+func (x *GetInstanceStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_maintenance_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetInstanceStatusRequest.ProtoReflect.Descriptor instead.
+func (*GetInstanceStatusRequest) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_maintenance_proto_rawDescGZIP(), []int{20}
+}
+
+// Instance-wide counts for the admin overview.
+type GetInstanceStatusResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Stored listens across every account, including removed ones.
+	Listens uint64 `protobuf:"varint,1,opt,name=listens,proto3" json:"listens,omitempty"`
+	// History import jobs across every account, by status.
+	Imports []*ImportStatusCount `protobuf:"bytes,2,rep,name=imports,proto3" json:"imports,omitempty"`
+	// False when the instance runs with MusicBrainz lookups turned off.
+	MusicbrainzEnabled bool   `protobuf:"varint,3,opt,name=musicbrainz_enabled,json=musicbrainzEnabled,proto3" json:"musicbrainz_enabled,omitempty"`
+	Artists            uint64 `protobuf:"varint,4,opt,name=artists,proto3" json:"artists,omitempty"`
+	// Artists MusicBrainz has been asked about, with or without genres found.
+	MusicbrainzChecked uint64 `protobuf:"varint,5,opt,name=musicbrainz_checked,json=musicbrainzChecked,proto3" json:"musicbrainz_checked,omitempty"`
+	// The SQLite database file and its write-ahead log on disk.
+	DatabaseBytes uint64 `protobuf:"varint,6,opt,name=database_bytes,json=databaseBytes,proto3" json:"database_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetInstanceStatusResponse) Reset() {
+	*x = GetInstanceStatusResponse{}
+	mi := &file_yourspotify_v1_maintenance_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetInstanceStatusResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetInstanceStatusResponse) ProtoMessage() {}
+
+func (x *GetInstanceStatusResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_maintenance_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetInstanceStatusResponse.ProtoReflect.Descriptor instead.
+func (*GetInstanceStatusResponse) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_maintenance_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *GetInstanceStatusResponse) GetListens() uint64 {
+	if x != nil {
+		return x.Listens
+	}
+	return 0
+}
+
+func (x *GetInstanceStatusResponse) GetImports() []*ImportStatusCount {
+	if x != nil {
+		return x.Imports
+	}
+	return nil
+}
+
+func (x *GetInstanceStatusResponse) GetMusicbrainzEnabled() bool {
+	if x != nil {
+		return x.MusicbrainzEnabled
+	}
+	return false
+}
+
+func (x *GetInstanceStatusResponse) GetArtists() uint64 {
+	if x != nil {
+		return x.Artists
+	}
+	return 0
+}
+
+func (x *GetInstanceStatusResponse) GetMusicbrainzChecked() uint64 {
+	if x != nil {
+		return x.MusicbrainzChecked
+	}
+	return 0
+}
+
+func (x *GetInstanceStatusResponse) GetDatabaseBytes() uint64 {
+	if x != nil {
+		return x.DatabaseBytes
+	}
+	return 0
+}
+
+type ImportStatusCount struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	Count         uint64                 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ImportStatusCount) Reset() {
+	*x = ImportStatusCount{}
+	mi := &file_yourspotify_v1_maintenance_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ImportStatusCount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ImportStatusCount) ProtoMessage() {}
+
+func (x *ImportStatusCount) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_maintenance_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ImportStatusCount.ProtoReflect.Descriptor instead.
+func (*ImportStatusCount) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_maintenance_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *ImportStatusCount) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ImportStatusCount) GetCount() uint64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
 var File_yourspotify_v1_maintenance_proto protoreflect.FileDescriptor
 
 const file_yourspotify_v1_maintenance_proto_rawDesc = "" +
@@ -1424,14 +1602,26 @@ const file_yourspotify_v1_maintenance_proto_rawDesc = "" +
 	"\vretry_after\x18\n" +
 	" \x01(\tR\n" +
 	"retryAfter\x12\x12\n" +
-	"\x04body\x18\v \x01(\tR\x04body2\xe6\x04\n" +
+	"\x04body\x18\v \x01(\tR\x04body\"\x1a\n" +
+	"\x18GetInstanceStatusRequest\"\x95\x02\n" +
+	"\x19GetInstanceStatusResponse\x12\x18\n" +
+	"\alistens\x18\x01 \x01(\x04R\alistens\x12;\n" +
+	"\aimports\x18\x02 \x03(\v2!.yourspotify.v1.ImportStatusCountR\aimports\x12/\n" +
+	"\x13musicbrainz_enabled\x18\x03 \x01(\bR\x12musicbrainzEnabled\x12\x18\n" +
+	"\aartists\x18\x04 \x01(\x04R\aartists\x12/\n" +
+	"\x13musicbrainz_checked\x18\x05 \x01(\x04R\x12musicbrainzChecked\x12%\n" +
+	"\x0edatabase_bytes\x18\x06 \x01(\x04R\rdatabaseBytes\"A\n" +
+	"\x11ImportStatusCount\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x04R\x05count2\xd0\x05\n" +
 	"\x12MaintenanceService\x12\\\n" +
 	"\rGetISRCStatus\x12$.yourspotify.v1.GetISRCStatusRequest\x1a%.yourspotify.v1.GetISRCStatusResponse\x12b\n" +
 	"\x0fStartISRCLookup\x12&.yourspotify.v1.StartISRCLookupRequest\x1a'.yourspotify.v1.StartISRCLookupResponse\x12b\n" +
 	"\x0fPauseISRCLookup\x12&.yourspotify.v1.PauseISRCLookupRequest\x1a'.yourspotify.v1.PauseISRCLookupResponse\x12e\n" +
 	"\x10PreviewISRCMerge\x12'.yourspotify.v1.PreviewISRCMergeRequest\x1a(.yourspotify.v1.PreviewISRCMergeResponse\x12_\n" +
 	"\x0eApplyISRCMerge\x12%.yourspotify.v1.ApplyISRCMergeRequest\x1a&.yourspotify.v1.ApplyISRCMergeResponse\x12b\n" +
-	"\x0fGetSpotifyUsage\x12&.yourspotify.v1.GetSpotifyUsageRequest\x1a'.yourspotify.v1.GetSpotifyUsageResponseBLZJgithub.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1b\x06proto3"
+	"\x0fGetSpotifyUsage\x12&.yourspotify.v1.GetSpotifyUsageRequest\x1a'.yourspotify.v1.GetSpotifyUsageResponse\x12h\n" +
+	"\x11GetInstanceStatus\x12(.yourspotify.v1.GetInstanceStatusRequest\x1a).yourspotify.v1.GetInstanceStatusResponseBLZJgithub.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1b\x06proto3"
 
 var (
 	file_yourspotify_v1_maintenance_proto_rawDescOnce sync.Once
@@ -1445,33 +1635,36 @@ func file_yourspotify_v1_maintenance_proto_rawDescGZIP() []byte {
 	return file_yourspotify_v1_maintenance_proto_rawDescData
 }
 
-var file_yourspotify_v1_maintenance_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_yourspotify_v1_maintenance_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_yourspotify_v1_maintenance_proto_goTypes = []any{
-	(*GetISRCStatusRequest)(nil),     // 0: yourspotify.v1.GetISRCStatusRequest
-	(*GetISRCStatusResponse)(nil),    // 1: yourspotify.v1.GetISRCStatusResponse
-	(*StartISRCLookupRequest)(nil),   // 2: yourspotify.v1.StartISRCLookupRequest
-	(*StartISRCLookupResponse)(nil),  // 3: yourspotify.v1.StartISRCLookupResponse
-	(*PauseISRCLookupRequest)(nil),   // 4: yourspotify.v1.PauseISRCLookupRequest
-	(*PauseISRCLookupResponse)(nil),  // 5: yourspotify.v1.PauseISRCLookupResponse
-	(*PreviewISRCMergeRequest)(nil),  // 6: yourspotify.v1.PreviewISRCMergeRequest
-	(*PreviewISRCMergeResponse)(nil), // 7: yourspotify.v1.PreviewISRCMergeResponse
-	(*ISRCMergeGroup)(nil),           // 8: yourspotify.v1.ISRCMergeGroup
-	(*ISRCTrackSummary)(nil),         // 9: yourspotify.v1.ISRCTrackSummary
-	(*ApplyISRCMergeRequest)(nil),    // 10: yourspotify.v1.ApplyISRCMergeRequest
-	(*ApplyISRCMergeResponse)(nil),   // 11: yourspotify.v1.ApplyISRCMergeResponse
-	(*GetSpotifyUsageRequest)(nil),   // 12: yourspotify.v1.GetSpotifyUsageRequest
-	(*GetSpotifyUsageResponse)(nil),  // 13: yourspotify.v1.GetSpotifyUsageResponse
-	(*SpotifyUsageWindow)(nil),       // 14: yourspotify.v1.SpotifyUsageWindow
-	(*SpotifyUsageBucket)(nil),       // 15: yourspotify.v1.SpotifyUsageBucket
-	(*SpotifySourceUsage)(nil),       // 16: yourspotify.v1.SpotifySourceUsage
-	(*SpotifyUsageBudget)(nil),       // 17: yourspotify.v1.SpotifyUsageBudget
-	(*SpotifyUsageBlock)(nil),        // 18: yourspotify.v1.SpotifyUsageBlock
-	(*SpotifyRateLimit)(nil),         // 19: yourspotify.v1.SpotifyRateLimit
-	(*timestamppb.Timestamp)(nil),    // 20: google.protobuf.Timestamp
+	(*GetISRCStatusRequest)(nil),      // 0: yourspotify.v1.GetISRCStatusRequest
+	(*GetISRCStatusResponse)(nil),     // 1: yourspotify.v1.GetISRCStatusResponse
+	(*StartISRCLookupRequest)(nil),    // 2: yourspotify.v1.StartISRCLookupRequest
+	(*StartISRCLookupResponse)(nil),   // 3: yourspotify.v1.StartISRCLookupResponse
+	(*PauseISRCLookupRequest)(nil),    // 4: yourspotify.v1.PauseISRCLookupRequest
+	(*PauseISRCLookupResponse)(nil),   // 5: yourspotify.v1.PauseISRCLookupResponse
+	(*PreviewISRCMergeRequest)(nil),   // 6: yourspotify.v1.PreviewISRCMergeRequest
+	(*PreviewISRCMergeResponse)(nil),  // 7: yourspotify.v1.PreviewISRCMergeResponse
+	(*ISRCMergeGroup)(nil),            // 8: yourspotify.v1.ISRCMergeGroup
+	(*ISRCTrackSummary)(nil),          // 9: yourspotify.v1.ISRCTrackSummary
+	(*ApplyISRCMergeRequest)(nil),     // 10: yourspotify.v1.ApplyISRCMergeRequest
+	(*ApplyISRCMergeResponse)(nil),    // 11: yourspotify.v1.ApplyISRCMergeResponse
+	(*GetSpotifyUsageRequest)(nil),    // 12: yourspotify.v1.GetSpotifyUsageRequest
+	(*GetSpotifyUsageResponse)(nil),   // 13: yourspotify.v1.GetSpotifyUsageResponse
+	(*SpotifyUsageWindow)(nil),        // 14: yourspotify.v1.SpotifyUsageWindow
+	(*SpotifyUsageBucket)(nil),        // 15: yourspotify.v1.SpotifyUsageBucket
+	(*SpotifySourceUsage)(nil),        // 16: yourspotify.v1.SpotifySourceUsage
+	(*SpotifyUsageBudget)(nil),        // 17: yourspotify.v1.SpotifyUsageBudget
+	(*SpotifyUsageBlock)(nil),         // 18: yourspotify.v1.SpotifyUsageBlock
+	(*SpotifyRateLimit)(nil),          // 19: yourspotify.v1.SpotifyRateLimit
+	(*GetInstanceStatusRequest)(nil),  // 20: yourspotify.v1.GetInstanceStatusRequest
+	(*GetInstanceStatusResponse)(nil), // 21: yourspotify.v1.GetInstanceStatusResponse
+	(*ImportStatusCount)(nil),         // 22: yourspotify.v1.ImportStatusCount
+	(*timestamppb.Timestamp)(nil),     // 23: google.protobuf.Timestamp
 }
 var file_yourspotify_v1_maintenance_proto_depIdxs = []int32{
-	20, // 0: yourspotify.v1.GetISRCStatusResponse.retry_at:type_name -> google.protobuf.Timestamp
-	20, // 1: yourspotify.v1.GetISRCStatusResponse.apply_completed_at:type_name -> google.protobuf.Timestamp
+	23, // 0: yourspotify.v1.GetISRCStatusResponse.retry_at:type_name -> google.protobuf.Timestamp
+	23, // 1: yourspotify.v1.GetISRCStatusResponse.apply_completed_at:type_name -> google.protobuf.Timestamp
 	8,  // 2: yourspotify.v1.PreviewISRCMergeResponse.groups:type_name -> yourspotify.v1.ISRCMergeGroup
 	9,  // 3: yourspotify.v1.ISRCMergeGroup.primary:type_name -> yourspotify.v1.ISRCTrackSummary
 	9,  // 4: yourspotify.v1.ISRCMergeGroup.secondaries:type_name -> yourspotify.v1.ISRCTrackSummary
@@ -1485,29 +1678,32 @@ var file_yourspotify_v1_maintenance_proto_depIdxs = []int32{
 	17, // 12: yourspotify.v1.GetSpotifyUsageResponse.budget:type_name -> yourspotify.v1.SpotifyUsageBudget
 	18, // 13: yourspotify.v1.GetSpotifyUsageResponse.block:type_name -> yourspotify.v1.SpotifyUsageBlock
 	19, // 14: yourspotify.v1.GetSpotifyUsageResponse.limits:type_name -> yourspotify.v1.SpotifyRateLimit
-	20, // 15: yourspotify.v1.SpotifyUsageBucket.start:type_name -> google.protobuf.Timestamp
-	20, // 16: yourspotify.v1.SpotifyUsageBudget.resumes_at:type_name -> google.protobuf.Timestamp
-	20, // 17: yourspotify.v1.SpotifyUsageBlock.until:type_name -> google.protobuf.Timestamp
-	20, // 18: yourspotify.v1.SpotifyRateLimit.started_at:type_name -> google.protobuf.Timestamp
-	20, // 19: yourspotify.v1.SpotifyRateLimit.last_at:type_name -> google.protobuf.Timestamp
-	20, // 20: yourspotify.v1.SpotifyRateLimit.until:type_name -> google.protobuf.Timestamp
-	0,  // 21: yourspotify.v1.MaintenanceService.GetISRCStatus:input_type -> yourspotify.v1.GetISRCStatusRequest
-	2,  // 22: yourspotify.v1.MaintenanceService.StartISRCLookup:input_type -> yourspotify.v1.StartISRCLookupRequest
-	4,  // 23: yourspotify.v1.MaintenanceService.PauseISRCLookup:input_type -> yourspotify.v1.PauseISRCLookupRequest
-	6,  // 24: yourspotify.v1.MaintenanceService.PreviewISRCMerge:input_type -> yourspotify.v1.PreviewISRCMergeRequest
-	10, // 25: yourspotify.v1.MaintenanceService.ApplyISRCMerge:input_type -> yourspotify.v1.ApplyISRCMergeRequest
-	12, // 26: yourspotify.v1.MaintenanceService.GetSpotifyUsage:input_type -> yourspotify.v1.GetSpotifyUsageRequest
-	1,  // 27: yourspotify.v1.MaintenanceService.GetISRCStatus:output_type -> yourspotify.v1.GetISRCStatusResponse
-	3,  // 28: yourspotify.v1.MaintenanceService.StartISRCLookup:output_type -> yourspotify.v1.StartISRCLookupResponse
-	5,  // 29: yourspotify.v1.MaintenanceService.PauseISRCLookup:output_type -> yourspotify.v1.PauseISRCLookupResponse
-	7,  // 30: yourspotify.v1.MaintenanceService.PreviewISRCMerge:output_type -> yourspotify.v1.PreviewISRCMergeResponse
-	11, // 31: yourspotify.v1.MaintenanceService.ApplyISRCMerge:output_type -> yourspotify.v1.ApplyISRCMergeResponse
-	13, // 32: yourspotify.v1.MaintenanceService.GetSpotifyUsage:output_type -> yourspotify.v1.GetSpotifyUsageResponse
-	27, // [27:33] is the sub-list for method output_type
-	21, // [21:27] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	23, // 15: yourspotify.v1.SpotifyUsageBucket.start:type_name -> google.protobuf.Timestamp
+	23, // 16: yourspotify.v1.SpotifyUsageBudget.resumes_at:type_name -> google.protobuf.Timestamp
+	23, // 17: yourspotify.v1.SpotifyUsageBlock.until:type_name -> google.protobuf.Timestamp
+	23, // 18: yourspotify.v1.SpotifyRateLimit.started_at:type_name -> google.protobuf.Timestamp
+	23, // 19: yourspotify.v1.SpotifyRateLimit.last_at:type_name -> google.protobuf.Timestamp
+	23, // 20: yourspotify.v1.SpotifyRateLimit.until:type_name -> google.protobuf.Timestamp
+	22, // 21: yourspotify.v1.GetInstanceStatusResponse.imports:type_name -> yourspotify.v1.ImportStatusCount
+	0,  // 22: yourspotify.v1.MaintenanceService.GetISRCStatus:input_type -> yourspotify.v1.GetISRCStatusRequest
+	2,  // 23: yourspotify.v1.MaintenanceService.StartISRCLookup:input_type -> yourspotify.v1.StartISRCLookupRequest
+	4,  // 24: yourspotify.v1.MaintenanceService.PauseISRCLookup:input_type -> yourspotify.v1.PauseISRCLookupRequest
+	6,  // 25: yourspotify.v1.MaintenanceService.PreviewISRCMerge:input_type -> yourspotify.v1.PreviewISRCMergeRequest
+	10, // 26: yourspotify.v1.MaintenanceService.ApplyISRCMerge:input_type -> yourspotify.v1.ApplyISRCMergeRequest
+	12, // 27: yourspotify.v1.MaintenanceService.GetSpotifyUsage:input_type -> yourspotify.v1.GetSpotifyUsageRequest
+	20, // 28: yourspotify.v1.MaintenanceService.GetInstanceStatus:input_type -> yourspotify.v1.GetInstanceStatusRequest
+	1,  // 29: yourspotify.v1.MaintenanceService.GetISRCStatus:output_type -> yourspotify.v1.GetISRCStatusResponse
+	3,  // 30: yourspotify.v1.MaintenanceService.StartISRCLookup:output_type -> yourspotify.v1.StartISRCLookupResponse
+	5,  // 31: yourspotify.v1.MaintenanceService.PauseISRCLookup:output_type -> yourspotify.v1.PauseISRCLookupResponse
+	7,  // 32: yourspotify.v1.MaintenanceService.PreviewISRCMerge:output_type -> yourspotify.v1.PreviewISRCMergeResponse
+	11, // 33: yourspotify.v1.MaintenanceService.ApplyISRCMerge:output_type -> yourspotify.v1.ApplyISRCMergeResponse
+	13, // 34: yourspotify.v1.MaintenanceService.GetSpotifyUsage:output_type -> yourspotify.v1.GetSpotifyUsageResponse
+	21, // 35: yourspotify.v1.MaintenanceService.GetInstanceStatus:output_type -> yourspotify.v1.GetInstanceStatusResponse
+	29, // [29:36] is the sub-list for method output_type
+	22, // [22:29] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_yourspotify_v1_maintenance_proto_init() }
@@ -1521,7 +1717,7 @@ func file_yourspotify_v1_maintenance_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_yourspotify_v1_maintenance_proto_rawDesc), len(file_yourspotify_v1_maintenance_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   20,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

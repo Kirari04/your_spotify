@@ -36,7 +36,7 @@ const trackEndSlack = 1_200;
 // Spotify sometimes still reports the finished track right after it ends.
 // When it keeps doing so, as a stalled device can, reads back off.
 const endedDelay = 10_000;
-const failureDelay = 60_000;
+const defaultFailureDelay = 60_000;
 // Positions this close count as the same when telling stale replies from
 // playback that repeated, restarted or was sought.
 const restartTolerance = 1_000;
@@ -135,27 +135,55 @@ function moved(before: PlayerState, after: PlayerState) {
   );
 }
 
-// failureDelay returns false when only reconnecting or reloading can help.
-export function failureDelayFor(error: unknown, now: number): number | false {
+// A failed read in a form other tabs can receive.
+export type PlayerFailure = {
+  code: Code;
+  // When Spotify accepts requests again, in client clock milliseconds.
+  retryAt?: number;
+};
+
+export function describeFailure(error: unknown): PlayerFailure {
   const rpc = ConnectError.from(error);
-  switch (rpc.code) {
+  if (rpc.code !== Code.ResourceExhausted) return { code: rpc.code };
+  const [retry] = rpc.findDetails(SpotifyRetryAfterSchema);
+  return retry?.until
+    ? { code: rpc.code, retryAt: timestampDate(retry.until).getTime() }
+    : { code: rpc.code };
+}
+
+// failureDelay returns false when only reconnecting or reloading can help.
+export function failureDelay(
+  failure: PlayerFailure,
+  now: number,
+): number | false {
+  switch (failure.code) {
     case Code.Unauthenticated:
     case Code.PermissionDenied:
     case Code.Unimplemented:
       return false;
-    case Code.ResourceExhausted: {
-      const [retry] = rpc.findDetails(SpotifyRetryAfterSchema);
-      const until = retry?.until ? timestampDate(retry.until).getTime() : 0;
-      return Math.max(failureDelay / 2, until - now + 1_000);
-    }
+    case Code.ResourceExhausted:
+      return Math.max(
+        defaultFailureDelay / 2,
+        (failure.retryAt ?? 0) - now + 1_000,
+      );
     default:
-      return failureDelay;
+      return defaultFailureDelay;
   }
 }
 
+export function failureDelayFor(error: unknown, now: number): number | false {
+  return failureDelay(describeFailure(error), now);
+}
+
+export function reconnects(failure: PlayerFailure | undefined) {
+  return (
+    failure?.code === Code.Unauthenticated ||
+    failure?.code === Code.PermissionDenied
+  );
+}
+
 export function needsReconnect(error: unknown) {
-  const code = ConnectError.from(error).code;
-  return code === Code.Unauthenticated || code === Code.PermissionDenied;
+  return reconnects(describeFailure(error));
 }
 
 // followsUp reports whether a command's follow-up read may run after error,

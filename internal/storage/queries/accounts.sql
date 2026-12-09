@@ -97,3 +97,8 @@ WHERE users.id = sqlc.arg(user_id) AND EXISTS (
 -- name: SetEarlierFirstListen :exec
 UPDATE users SET first_listened_at_ms = sqlc.arg(played_at_ms)
 WHERE id = sqlc.arg(user_id) AND (first_listened_at_ms IS NULL OR first_listened_at_ms > sqlc.arg(played_at_ms));
+
+-- name: SetSpotifyProfile :exec
+UPDATE users
+SET spotify_image_url = sqlc.arg(image_url), spotify_profile_checked_at_ms = sqlc.arg(checked_at_ms)
+WHERE spotify_id = sqlc.arg(spotify_id);

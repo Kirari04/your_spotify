@@ -4,7 +4,11 @@ import type { Ref } from "vue";
 
 import { queryClient, transport } from "../api";
 import { MaintenanceService } from "../gen/yourspotify/v1/maintenance_pb";
-import { adminKey, useAccountMutation, useAccountQuery } from "./account";
+import {
+  adminKey,
+  useAccountMutation,
+  useAccountQuery,
+} from "../settings/account";
 
 const client = createClient(MaintenanceService, transport);
 const key = (id: string) => [...adminKey(id), "maintenance"];
@@ -59,6 +63,15 @@ export function useSpotifyUsage() {
   return useAccountQuery(
     (id) => [...key(id), "spotify-usage"],
     (signal) => client.getSpotifyUsage({}, { signal }),
+    true,
+    () => 60_000,
+  );
+}
+
+export function useInstanceStatus() {
+  return useAccountQuery(
+    (id) => [...key(id), "instance"],
+    (signal) => client.getInstanceStatus({}, { signal }),
     true,
     () => 60_000,
   );

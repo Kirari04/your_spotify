@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"strconv"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1"
 	"github.com/Kirari04/your_spotify/internal/readstats"
+	"github.com/Kirari04/your_spotify/internal/spotify"
 	"github.com/Kirari04/your_spotify/internal/stats"
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
 )
@@ -38,6 +40,7 @@ func (s *Service) ListCollaborators(ctx context.Context, _ *yourspotifyv1.ListCo
 			if user.ID != userID {
 				out.Collaborators = append(out.Collaborators, &yourspotifyv1.Collaborator{
 					Id: strconv.FormatInt(user.ID, 10), DisplayName: user.DisplayName,
+					ImageUrl: spotify.CurrentImageURL(user.SpotifyImageURL, time.Now()),
 				})
 			}
 		}
@@ -83,8 +86,8 @@ func (s *Service) GetCollaborativeTop(ctx context.Context, req *yourspotifyv1.Ge
 		return nil, queryError(ctx, "read collaborative top items", err)
 	}
 
-	out := &yourspotifyv1.GetCollaborativeTopResponse{}
-	for _, rank := range ranks {
+	out := &yourspotifyv1.GetCollaborativeTopResponse{SharedCount: uint64(ranks.Shared)}
+	for _, rank := range ranks.Items {
 		if rank.Item == nil {
 			continue
 		}
@@ -92,9 +95,23 @@ func (s *Service) GetCollaborativeTop(ctx context.Context, req *yourspotifyv1.Ge
 		if mode == stats.CollaborativeMinimum {
 			score = rank.Minimum
 		}
-		out.Items = append(out.Items, rankedItem(*rank.Item, rank.Counts, score))
+		item := rankedItem(*rank.Item, rank.Counts, score)
+		item.Listeners = listenerShares(ids, rank.Users)
+		out.Items = append(out.Items, item)
 	}
 	return out, nil
+}
+
+// listenerShares lists each account's plays in the order of ids.
+func listenerShares(ids []int64, users map[int64]stats.UserShare) []*yourspotifyv1.ListenerShare {
+	out := make([]*yourspotifyv1.ListenerShare, 0, len(ids))
+	for _, id := range ids {
+		share := users[id]
+		out = append(out, &yourspotifyv1.ListenerShare{
+			UserId: strconv.FormatInt(id, 10), Listens: uint64(max(share.Plays, 0)), Share: share.Share,
+		})
+	}
+	return out
 }
 
 func (s *Service) collaborativeUsers(ctx context.Context, userID int64, requested []string) ([]int64, error) {

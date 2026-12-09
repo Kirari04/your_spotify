@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, h, ref } from "vue";
+import { computed, ref, shallowRef, watch, type Component } from "vue";
 
 import type { RankingMetric } from "../gen/yourspotify/v1/statistics_pb";
 import {
@@ -11,7 +11,7 @@ import {
 } from "./model";
 import StatsSkeleton from "./StatsSkeleton.vue";
 
-defineProps<{
+const props = defineProps<{
   points: Point[];
   bucket: Bucket;
   locale?: string;
@@ -19,32 +19,36 @@ defineProps<{
   bars?: boolean;
 }>();
 
-const open = ref(false);
-const chartUnavailable = () =>
-  h(
-    "p",
-    { class: "stats-message", role: "status" },
-    "Chart unavailable. Open the listening data table to see the values.",
-  );
-const ChartPlot = defineAsyncComponent({
-  loader: () =>
-    import("./ChartPlot.vue")
-      .then(({ default: plot }) => plot)
-      .catch(() => chartUnavailable),
-  loadingComponent: () =>
-    h("div", { role: "status" }, [
-      h("span", { class: "sr-only" }, "Loading listening timeline…"),
-      h(StatsSkeleton, { kind: "chart" }),
-    ]),
-  delay: 0,
-});
+const plot = shallowRef<Component>();
+const failed = ref(false);
+const charted = computed(
+  () => props.points.length > 1 || (props.bars && props.points.length > 0),
+);
+
+// The chart code loads on first use. A failed import is not retried in
+// place, because browsers keep returning the failed module until a reload.
+watch(
+  charted,
+  (show) => {
+    if (!show || plot.value || failed.value) return;
+    import("./ChartPlot.vue").then(
+      ({ default: component }) => (plot.value = component),
+      () => (failed.value = true),
+    );
+  },
+  { immediate: true },
+);
+
+function reload() {
+  window.location.reload();
+}
 </script>
 
 <template>
   <p v-if="!points.length" class="stats-message">
     Nothing played in this period.
   </p>
-  <div v-else-if="!bars && points.length === 1" class="timeline-single">
+  <div v-else-if="!charted" class="timeline-single">
     <time :datetime="points[0].date">{{
       dateLabel(points[0].date, bucket, locale)
     }}</time>
@@ -56,17 +60,28 @@ const ChartPlot = defineAsyncComponent({
     </p>
   </div>
   <template v-else>
-    <ChartPlot
+    <div v-if="failed" class="stats-error" role="alert">
+      <p>Could not load the chart.</p>
+      <button class="button" type="button" @click="reload">Try again</button>
+    </div>
+    <component
+      :is="plot"
+      v-else-if="plot"
       :points="points"
       :bucket="bucket"
       :locale="locale"
       :metric="metric"
       :bars="bars" />
-    <details
-      class="timeline-data"
-      @toggle="open = ($event.currentTarget as HTMLDetailsElement).open">
-      <summary>Listening data table</summary>
-      <table v-if="open">
+    <div v-else role="status">
+      <span class="sr-only">Loading listening timeline…</span>
+      <StatsSkeleton kind="chart" />
+    </div>
+    <div
+      :class="failed ? 'timeline-data' : 'stats-sr-only'"
+      :role="failed ? 'region' : undefined"
+      :aria-label="failed ? 'Listening data' : undefined"
+      :tabindex="failed ? 0 : undefined">
+      <table>
         <caption class="stats-sr-only">
           Listening over time
         </caption>
@@ -87,7 +102,7 @@ const ChartPlot = defineAsyncComponent({
           </tr>
         </tbody>
       </table>
-    </details>
+    </div>
   </template>
 </template>
 
@@ -105,31 +120,54 @@ const ChartPlot = defineAsyncComponent({
 }
 
 .timeline-data {
-  color: var(--muted);
+  max-block-size: 248px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface);
   font-size: 13px;
-}
-
-summary {
-  cursor: pointer;
-  inline-size: fit-content;
 }
 
 table {
   border-collapse: collapse;
-  width: 100%;
-  margin-top: 12px;
+  inline-size: 100%;
 }
 
 td,
 th {
   border-block-end: 1px solid var(--line);
-  padding: 6px 4px;
+  padding: 7px 8px;
   font-weight: normal;
   text-align: start;
+  white-space: nowrap;
+}
+
+td:last-child,
+th:last-child {
+  padding-inline-end: 12px;
+}
+
+td:first-child,
+th:first-child {
+  padding-inline-start: 12px;
 }
 
 td,
 th:not(:first-child) {
   text-align: end;
+}
+
+thead th {
+  position: sticky;
+  inset-block-start: 0;
+  background: var(--surface);
+  color: var(--muted);
+  vertical-align: bottom;
+  white-space: normal;
+}
+
+tbody tr:last-child > * {
+  border-block-end: 0;
 }
 </style>

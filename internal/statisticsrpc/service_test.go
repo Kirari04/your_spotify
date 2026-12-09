@@ -55,6 +55,9 @@ func testFixture(t *testing.T, options ...Option) fixture {
 		})
 		check(t, err)
 		f.owner, f.peer = owner.ID, peer.ID
+		check(t, tx.SetSpotifyProfile(ctx, storedb.SetSpotifyProfileParams{
+			ImageURL: "https://i.scdn.co/image/peer", SpotifyID: "spotify-peer",
+		}))
 		check(t, tx.PutUserSettings(ctx, storedb.PutUserSettingsParams{
 			UserID: f.owner, HistoryLine: true, PreferredStatsPeriod: "day", NbElements: 1,
 			MetricUsed: "duration", DarkMode: "follow", DateFormat: "default",
@@ -258,7 +261,8 @@ func TestShareTokensAndCollaborativePolicy(t *testing.T) {
 	response := f.post(t, statsPath+"ListCollaborators", "{}", true)
 	decode(t, response, &collaborators)
 	if len(collaborators.Collaborators) != 1 || collaborators.Collaborators[0].Id != peerID ||
-		collaborators.Collaborators[0].DisplayName != "Peer" {
+		collaborators.Collaborators[0].DisplayName != "Peer" ||
+		collaborators.Collaborators[0].ImageUrl != "https://i.scdn.co/image/peer" {
 		t.Fatalf("collaborators = %s", &collaborators)
 	}
 	var top yourspotifyv1.GetCollaborativeTopResponse
@@ -266,6 +270,13 @@ func TestShareTokensAndCollaborativePolicy(t *testing.T) {
 	if len(top.Items) != 3 || top.Items[0].Id != "shared" || top.Items[0].Total.GetListens() != 3 ||
 		top.Items[0].Total.GetDurationMs() != 122000 || math.Abs(top.Items[0].Score-7.0/12.0) > 1e-12 {
 		t.Fatalf("average affinity top = %s", &top)
+	}
+	ownerID := strconv.FormatInt(f.owner, 10)
+	if listeners := top.Items[0].Listeners; top.SharedCount != 1 || len(listeners) != 2 ||
+		listeners[0].UserId != ownerID || listeners[1].UserId != peerID ||
+		listeners[0].Listens+listeners[1].Listens != 3 || listeners[0].Listens == 0 || listeners[1].Listens == 0 ||
+		math.Abs((listeners[0].Share+listeners[1].Share)/2-top.Items[0].Score) > 1e-12 {
+		t.Fatalf("affinity listeners = %s", &top)
 	}
 	minimum := `{"kind":1,"userIds":["` + peerID + `"],"useMinimum":true,"limit":1}`
 	decode(t, f.post(t, statsPath+"GetCollaborativeTop", minimum, true), &top)

@@ -77,6 +77,16 @@ message RankedItem {
   string image_url = 4;
   ListeningTotal total = 5;
   double score = 6;
+  // Each compared account's plays of the item. Only GetCollaborativeTop sets
+  // it, in the order of the request's user IDs.
+  repeated ListenerShare listeners = 7;
+}
+
+message ListenerShare {
+  string user_id = 1;
+  uint64 listens = 2;
+  // The item's fraction of the account's plays in the period.
+  double share = 3;
 }
 
 message GetOverviewRequest {
@@ -218,6 +228,9 @@ message ListCollaboratorsRequest {}
 message Collaborator {
   string id = 1;
   string display_name = 2;
+  // The Spotify profile picture. Empty when the account has none or the
+  // stored picture has expired.
+  string image_url = 3;
 }
 
 message ListCollaboratorsResponse {
@@ -234,4 +247,7 @@ message GetCollaborativeTopRequest {
 
 message GetCollaborativeTopResponse {
   repeated RankedItem items = 1;
+  // How many items every compared account played in the period, including
+  // those past the limit.
+  uint64 shared_count = 2;
 }

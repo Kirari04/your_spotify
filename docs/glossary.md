@@ -4,7 +4,7 @@ Plain explanations of terms used in this documentation.
 
 ### Administrator
 
-The first person to sign in to a new YourSpotify installation. Administrators can close registrations and manage settings for everyone under **Settings → Admin** and **Settings → Spotify API**.
+The first person to sign in to a new YourSpotify installation. Administrators manage accounts, registrations, Spotify request limits and other settings for everyone in the [admin panel](./dashboard.md#admin-panel).
 
 ### Client ID and client secret
 

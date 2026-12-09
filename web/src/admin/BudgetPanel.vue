@@ -6,7 +6,7 @@ import {
   settingsError,
   useAdminSettings,
   useSaveAdminSettings,
-} from "./account";
+} from "../settings/account";
 import { budgetLimits, type BudgetField } from "./budget";
 
 const { data, isPending, refetch } = useAdminSettings();

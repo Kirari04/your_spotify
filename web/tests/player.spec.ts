@@ -248,8 +248,9 @@ for (const colorScheme of ["dark", "light"] as const) {
 test("keeps an accepted pause in every tab while Spotify still reports playback", async ({
   context,
 }) => {
-  // The other tab and the commanding tab both read before Spotify applies the pause.
-  const calls = await fixture(context, { staleReads: 2 });
+  // The first tab reads for both, and its read after the command arrives
+  // before Spotify applies the pause.
+  const calls = await fixture(context, { staleReads: 1 });
   const pages = [await context.newPage(), await context.newPage()];
   const players = pages.map((page) =>
     page.getByRole("region", { name: "Spotify player" }),
@@ -261,11 +262,10 @@ test("keeps an accepted pause in every tab while Spotify still reports playback"
     ).toBeVisible();
   }
   const reads = calls("GetPlayer").length;
+  expect(reads).toBe(1);
 
-  await players[0].getByRole("button", { name: "Pause", exact: true }).click();
-  await expect
-    .poll(() => calls("GetPlayer").length)
-    .toBeGreaterThanOrEqual(reads + 2);
+  await players[1].getByRole("button", { name: "Pause", exact: true }).click();
+  await expect.poll(() => calls("GetPlayer").length).toBe(reads + 1);
   await pages[0].waitForTimeout(300);
   for (const player of players) {
     await expect(
@@ -273,17 +273,18 @@ test("keeps an accepted pause in every tab while Spotify still reports playback"
     ).toBeVisible();
   }
 
-  // Both tabs read again once the confirmation window ends and show the
-  // pause that Spotify now reports.
+  // The reading tab reads again once the confirmation window ends, and
+  // both tabs show the pause that Spotify now reports.
   await expect
     .poll(() => calls("GetPlayer").length, { timeout: 10_000 })
-    .toBeGreaterThanOrEqual(reads + 4);
+    .toBe(reads + 2);
   await pages[0].waitForTimeout(300);
   for (const player of players) {
     await expect(
       player.getByRole("button", { name: "Play", exact: true }),
     ).toBeVisible();
   }
+  expect(calls("GetPlayer")).toHaveLength(reads + 2);
 });
 
 test("reads at the track end after a window focus read just before it", async ({

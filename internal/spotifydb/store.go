@@ -21,6 +21,7 @@ var (
 	_ spotify.RequestStore     = (*Store)(nil)
 	_ spotify.CredentialsStore = (*Store)(nil)
 	_ spotify.PollStore        = (*Store)(nil)
+	_ spotify.ProfileStore     = (*Store)(nil)
 )
 
 func optionalText(value string) sql.NullString {

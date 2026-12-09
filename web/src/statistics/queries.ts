@@ -26,6 +26,7 @@ import {
 import {
   dateLocale,
   periodBounds,
+  preferredSpan,
   readPeriod,
   timeZoneOrLocal,
   weekStart,
@@ -120,9 +121,10 @@ export function useStatistics(
         ...route.query,
         period:
           route.query.period ??
-          ((usePreferredPeriod &&
-            preferences?.data.value?.preferences?.statsPeriod) ||
-            defaultPeriod),
+          (usePreferredPeriod &&
+          preferences?.data.value?.preferences?.statsPeriod
+            ? preferredSpan(preferences.data.value.preferences.statsPeriod)
+            : defaultPeriod),
       },
       zone.value,
     ),
@@ -166,10 +168,10 @@ export function useStatistics(
     void router.replace({
       query: {
         ...route.query,
+        at: undefined,
+        from: undefined,
+        to: undefined,
         ...periodQuery(value),
-        at: value.kind === "preset" ? value.anchor : undefined,
-        from: value.kind === "custom" ? value.from : undefined,
-        to: value.kind === "custom" ? value.to : undefined,
       },
     });
   }

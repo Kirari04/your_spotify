@@ -150,7 +150,7 @@ test("previews and confirms a merge, then reloads its persisted result", async (
   page,
 }) => {
   const { calls, finish } = await mockMaintenance(page);
-  await page.goto("/settings/admin");
+  await page.goto("/admin/data");
   const panel = page.getByRole("region", { name: "Merge duplicate songs" });
   await panel.getByRole("button", { name: "Start", exact: true }).click();
   await panel.getByRole("button", { name: "Pause", exact: true }).click();
@@ -190,7 +190,7 @@ test("shows request periods, sources, budget and persisted rate-limit details", 
 }) => {
   await mockMaintenance(page);
   await page.setViewportSize({ width: 390, height: 840 });
-  await page.goto("/settings/spotify-api");
+  await page.goto("/admin/spotify");
   await expect(
     page.getByRole("heading", { name: "Blocked by Spotify" }),
   ).toBeVisible();
@@ -216,7 +216,7 @@ test("shows request periods, sources, budget and persisted rate-limit details", 
 test("tells a local pause apart from a Spotify block", async ({ page }) => {
   const { clearBlock } = await mockMaintenance(page);
   clearBlock();
-  await page.goto("/settings/spotify-api");
+  await page.goto("/admin/spotify");
   // The fixture has recent short rate limits but no block.
   await expect(page.getByRole("heading", { name: "Watch" })).toBeVisible();
   await page.getByLabel("Requests per rolling hour").fill("50");
@@ -232,16 +232,27 @@ test("tells a local pause apart from a Spotify block", async ({ page }) => {
   await expect(page.getByText(/The hourly limit is reached/)).toBeVisible();
 });
 
-test("never requests maintenance data on a member settings route", async ({
+test("never requests maintenance data on a member's admin route", async ({
   page,
 }) => {
   const { calls } = await mockMaintenance(page, false);
-  await page.goto("/settings/spotify-api");
-  await expect(page).toHaveURL(/\/settings\/account$/);
-  await expect(page.getByRole("link", { name: "Spotify API" })).toHaveCount(0);
+  for (const path of ["/admin/spotify", "/admin/data", "/admin/overview"]) {
+    await page.goto(path);
+    await expect(
+      page.getByRole("heading", { name: "Admins only" }),
+    ).toBeVisible();
+  }
+  await expect(
+    page.getByRole("link", { name: "Spotify & limits" }),
+  ).toHaveCount(0);
   expect(
     calls.filter(({ method }) =>
-      ["GetISRCStatus", "PreviewISRCMerge", "GetSpotifyUsage"].includes(method),
+      [
+        "GetISRCStatus",
+        "PreviewISRCMerge",
+        "GetSpotifyUsage",
+        "GetInstanceStatus",
+      ].includes(method),
     ),
   ).toHaveLength(0);
 });

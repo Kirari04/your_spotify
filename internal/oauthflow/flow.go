@@ -27,6 +27,8 @@ type Account struct {
 	AccessToken  string
 	RefreshToken string
 	ExpiresAt    time.Time
+	// ImageURL is the profile picture chosen from the profile, or empty.
+	ImageURL string
 }
 
 type Provider interface {

@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { useQuery } from "@tanstack/vue-query";
 import { computed, watch } from "vue";
-import type { LocationQueryRaw } from "vue-router";
+import { RouterLink, type LocationQueryRaw } from "vue-router";
 
+import type { AlbumTracklistEntry } from "../gen/yourspotify/v1/statistics_pb";
 import { spotifyUrl } from "../history/listens";
 import { isSpotifyTrack, type PlaybackActions } from "../playback/actions";
+import { canPlayArtwork } from "../playback/artwork";
+import PlayableNumber from "../playback/PlayableNumber.vue";
 import TrackActionMenu from "../playback/TrackActionMenu.vue";
-import { catalog, formatDuration } from "./model";
+import { catalog, formatDuration, formatSpokenDuration } from "./model";
 import type { useStatistics } from "./queries";
 import QueryState from "./QueryState.vue";
 import { useStatisticsLinks } from "./share";
@@ -40,6 +43,15 @@ const { data, dataUpdatedAt, isPending, isError, refetch } = useQuery(
 watch(dataUpdatedAt, () => {
   if (!props.context.shared && data.value?.complete) emit("refreshed");
 });
+
+// Tracks on later discs carry the disc number, as in 2.1.
+function trackNumber(track: AlbumTracklistEntry, index: number) {
+  return `${track.disc > 1 ? `${track.disc}.` : ""}${track.number || index + 1}`;
+}
+
+function artists(track: AlbumTracklistEntry) {
+  return track.artists.map((artist) => artist.name).filter(Boolean);
+}
 </script>
 
 <template>
@@ -55,40 +67,61 @@ watch(dataUpdatedAt, () => {
       <p v-if="!data?.complete" class="stats-message">
         Showing tracks available in the local catalog.
       </p>
-      <ol
-        class="release-tracks"
-        :class="{ 'release-tracks-actions': playback?.enabled.value }"
-        role="list">
-        <li v-for="(track, index) in data?.tracks" :key="index">
-          <span class="num" aria-hidden="true"
-            >{{ track.disc > 1 ? `${track.disc}.` : ""
-            }}{{ track.number || index + 1 }}</span
-          >
-          <div>
-            <RouterLink
-              v-if="track.recordingId"
-              :to="itemLocation(catalog[0], track.recordingId, query)">
-              {{ track.name || track.id }}
-            </RouterLink>
-            <a
-              v-else
-              :href="spotifyUrl('track', track.id)"
-              target="_blank"
-              rel="noopener noreferrer">
-              {{ track.name || track.id }}
-            </a>
-            <small v-if="track.artists.some((artist) => artist.name)">
-              {{
-                track.artists
-                  .map((artist) => artist.name)
-                  .filter(Boolean)
-                  .join(", ")
-              }}
-            </small>
-          </div>
-          <span class="num">{{
-            formatDuration(track.durationMs, context.locale.value)
-          }}</span>
+      <ol class="stats-ranked album-tracks" role="list">
+        <li
+          v-for="(track, index) in data?.tracks"
+          :key="index"
+          :class="{
+            'stats-row-with-actions': playback?.enabled.value,
+            'stats-row-playable playable-number-host': canPlayArtwork(
+              playback,
+              track.id,
+            ),
+          }">
+          <!-- The play control takes the number's place, outside the row link. -->
+          <span
+            v-if="canPlayArtwork(playback, track.id)"
+            class="stats-row stats-play-layer">
+            <PlayableNumber
+              class="stats-play"
+              :number="trackNumber(track, index)"
+              :name="track.name"
+              :artists="artists(track)"
+              :busy="playback?.playing.value"
+              @play="playback?.run('play', [track.id])" />
+          </span>
+          <component
+            :is="track.recordingId ? RouterLink : 'a'"
+            class="stats-row"
+            v-bind="
+              track.recordingId
+                ? { to: itemLocation(catalog[0], track.recordingId, query) }
+                : {
+                    href: spotifyUrl('track', track.id),
+                    target: '_blank',
+                    rel: 'noopener noreferrer',
+                  }
+            ">
+            <span class="stats-row-rank num" aria-hidden="true">{{
+              canPlayArtwork(playback, track.id)
+                ? ""
+                : trackNumber(track, index)
+            }}</span>
+            <span class="stats-row-name">
+              <strong>{{ track.name || track.id || "Unknown track" }}</strong>
+              <small v-if="artists(track).length">{{
+                artists(track).join(", ")
+              }}</small>
+            </span>
+            <span class="stats-row-value num">
+              <span aria-hidden="true">{{
+                formatDuration(track.durationMs, context.locale.value)
+              }}</span>
+              <span class="stats-sr-only">{{
+                formatSpokenDuration(track.durationMs, context.locale.value)
+              }}</span>
+            </span>
+          </component>
           <template v-if="playback?.enabled.value">
             <TrackActionMenu
               v-if="isSpotifyTrack(track.id)"
@@ -106,26 +139,12 @@ watch(dataUpdatedAt, () => {
 </template>
 
 <style scoped>
-.release-tracks {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+/* Without artwork the number takes the rank and cover columns, so titles
+   line up with the ranking lists on the same page. */
+.album-tracks .stats-row {
+  grid-template-columns: calc(2ch + 46px) minmax(0, 1fr) max-content;
 }
-.release-tracks li {
-  display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: start;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
-  overflow-wrap: anywhere;
-}
-.release-tracks-actions li {
-  grid-template-columns: 2rem minmax(0, 1fr) auto 40px;
-  align-items: center;
-}
-.release-tracks small {
-  display: block;
-  color: var(--muted);
+.album-tracks .stats-row-rank {
+  text-align: center;
 }
 </style>

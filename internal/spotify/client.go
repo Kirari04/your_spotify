@@ -52,8 +52,9 @@ type CredentialsStore interface {
 }
 
 type Profile struct {
-	ID          string `json:"id"`
-	DisplayName string `json:"display_name"`
+	ID          string  `json:"id"`
+	DisplayName string  `json:"display_name"`
+	Images      []Image `json:"images"`
 }
 
 type OAuthConfig struct {
@@ -157,6 +158,21 @@ func (c *Client) Profile(ctx context.Context, accessToken string) (Profile, erro
 		err = errors.New("Spotify profile has no ID")
 	}
 	return profile, err
+}
+
+// AccountProfile reads the profile of a stored account for the collector.
+func (c *Client) AccountProfile(ctx context.Context, userID string) (Profile, error) {
+	var profile Profile
+	err := c.Do(ctx, userID, http.MethodGet, "/me", nil, &profile, RequestOptions{Source: SourcePolling})
+	switch {
+	case err != nil:
+		return Profile{}, err
+	case profile.ID == "":
+		return Profile{}, fmt.Errorf("%w: profile has no ID", errInvalidResponse)
+	case profile.ID != userID:
+		return Profile{}, fmt.Errorf("%w: profile belongs to another account", errInvalidResponse)
+	}
+	return profile, nil
 }
 
 // Do sends an authenticated Spotify Web API request. path is relative to /v1

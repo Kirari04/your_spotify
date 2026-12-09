@@ -8,6 +8,7 @@ import { dayOf } from "../history/period";
 import { isSpotifyTrack, usePlaybackActions } from "../playback/actions";
 import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
 import TrackActionMenu from "../playback/TrackActionMenu.vue";
+import { useEmptyPeriod } from "./emptyPeriod";
 import ListeningHeatmap from "./ListeningHeatmap.vue";
 import {
   catalog,
@@ -15,6 +16,7 @@ import {
   formatPlays,
   hourlyPoints,
   timeline,
+  windowHours,
 } from "./model";
 import { useOverview, useStatistics, useTop } from "./queries";
 import QueryState from "./QueryState.vue";
@@ -26,7 +28,7 @@ import StatsSkeleton from "./StatsSkeleton.vue";
 import StatStrip from "./StatStrip.vue";
 import Timeline from "./Timeline.vue";
 
-const context = useStatistics("month", RankingMetric.LISTENS, true);
+const context = useStatistics("30d", RankingMetric.LISTENS, true);
 const { locale, query, bounds, now, zone, weekStartsOn, shared } = context;
 const { topLocation, itemLocation } = useStatisticsLinks();
 const playback = usePlaybackActions(() => context.user.value);
@@ -38,6 +40,8 @@ const artists = useTop(context, () => artist, summaryLimit);
 const songs = useTop(context, () => song, summaryLimit);
 const lead = computed(() => artists.data.value?.items[0]);
 const listens = computed(() => overview.data.value?.total?.listens ?? 0n);
+const emptyState = useEmptyPeriod(context);
+const empty = computed(() => overview.isSuccess.value && listens.value === 0n);
 const leadShare = computed(() =>
   listens.value > 0n && lead.value?.total
     ? (Number(lead.value.total.listens) / Number(listens.value)).toLocaleString(
@@ -94,6 +98,14 @@ const series = computed(() => {
   const data = overview.data.value;
   const period = bounds.value;
   if (!period) return timeline(data?.days ?? [], false);
+  // The last 24 hours, stepped back or not, run across two dates in hours.
+  const selected = context.period.value;
+  if (selected.kind === "rolling" && selected.span === "24h") {
+    const points = data?.days.length
+      ? windowHours(period.start, period.end, zone.value, data.heatmap)
+      : [];
+    return { bucket: "hour" as const, points };
+  }
   const first = dayOf(period.start);
   const end = new TZDate(+period.end - 1, zone.value);
   const latest = new TZDate(Math.min(+end, +now.value), zone.value);
@@ -113,10 +125,7 @@ const series = computed(() => {
       title="Overview"
       :name="lead?.name"
       :cover="lead?.imageUrl"
-      :loading="artists.isPending.value"
-      :empty="
-        artists.isSuccess.value ? 'Nothing played in this period' : undefined
-      ">
+      :loading="artists.isPending.value">
       <template #controls><StatsPeriod :context="context" /></template>
       <template v-if="lead" #meta>
         <RouterLink
@@ -149,91 +158,102 @@ const series = computed(() => {
       :count="4"
       :notes="hasPrevious" />
 
-    <div class="stats-columns">
-      <StatsSection
-        title="Listening over time"
-        :busy="overview.isPlaceholderData.value">
-        <QueryState
-          subject="listening activity"
-          :pending="overview.isPending.value"
-          :failed="overview.isError.value"
-          @retry="overview.refetch()">
-          <template #loading><StatsSkeleton kind="chart" notes /></template>
-          <Timeline
-            v-bind="series"
-            :locale="locale"
-            :bars="series.bucket === 'hour'"
-            :metric="RankingMetric.DURATION" />
-        </QueryState>
-      </StatsSection>
-      <StatsSection
-        title="Top songs"
-        :link="topLocation(song, query)"
-        link-label="All songs"
-        :busy="songs.isPlaceholderData.value">
-        <QueryState
-          subject="top songs"
-          :pending="songs.isPending.value"
-          :failed="songs.isError.value"
-          :empty="!songs.data.value?.items.length"
-          @retry="songs.refetch()">
-          <template #loading>
-            <StatsSkeleton kind="rows" :count="summaryLimit()" />
-          </template>
-          <RankRows
-            :query="query"
-            :items="songs.data.value?.items ?? []"
-            :catalog="song"
-            :locale="locale">
-            <template v-if="playback.enabled.value" #actions="{ item }">
-              <TrackActionMenu
-                v-if="isSpotifyTrack(item.id)"
-                :name="item.name || 'Unknown track'"
-                :playing="playback.playing.value"
-                @action="
-                  (action, opener) => playback.run(action, [item.id], opener)
-                " />
+    <QueryState
+      subject="listening activity"
+      :pending="empty && overview.isPlaceholderData.value"
+      :waiting="overview.isPending.value"
+      :empty="empty"
+      :empty-state="emptyState">
+      <template #loading>
+        <div class="stats-section"><StatsSkeleton kind="chart" notes /></div>
+      </template>
+      <div class="stats-columns">
+        <StatsSection
+          title="Listening over time"
+          :busy="overview.isPlaceholderData.value">
+          <QueryState
+            subject="listening activity"
+            :pending="overview.isPending.value"
+            :failed="overview.isError.value"
+            @retry="overview.refetch()">
+            <template #loading><StatsSkeleton kind="chart" notes /></template>
+            <Timeline
+              v-bind="series"
+              :locale="locale"
+              :bars="series.bucket === 'hour'"
+              :metric="RankingMetric.DURATION" />
+          </QueryState>
+        </StatsSection>
+        <StatsSection
+          title="Top songs"
+          :link="topLocation(song, query)"
+          link-label="All songs"
+          :busy="songs.isPlaceholderData.value">
+          <QueryState
+            subject="top songs"
+            :pending="songs.isPending.value"
+            :failed="songs.isError.value"
+            :empty="!songs.data.value?.items.length"
+            @retry="songs.refetch()">
+            <template #loading>
+              <StatsSkeleton kind="rows" :count="summaryLimit()" />
             </template>
-          </RankRows>
-        </QueryState>
-      </StatsSection>
-      <StatsSection
-        :title="shared ? 'Listening habits' : 'When you listen'"
-        :busy="overview.isPlaceholderData.value">
-        <QueryState
-          subject="listening activity"
-          :pending="overview.isPending.value"
-          :failed="overview.isError.value"
-          @retry="overview.refetch()">
-          <template #loading><StatsSkeleton kind="heatmap" /></template>
-          <ListeningHeatmap
-            :hours="overview.data.value?.heatmap ?? []"
-            :locale="locale"
-            :week-starts-on="weekStartsOn" />
-        </QueryState>
-      </StatsSection>
-      <StatsSection
-        title="Top artists"
-        :link="topLocation(artist, query)"
-        link-label="All artists"
-        :busy="artists.isPlaceholderData.value">
-        <QueryState
-          subject="top artists"
-          :pending="artists.isPending.value"
-          :failed="artists.isError.value"
-          :empty="!artists.data.value?.items.length"
-          @retry="artists.refetch()">
-          <template #loading>
-            <StatsSkeleton kind="rows" :count="summaryLimit()" round />
-          </template>
-          <RankRows
-            :query="query"
-            :items="artists.data.value?.items ?? []"
-            :catalog="artist"
-            :locale="locale" />
-        </QueryState>
-      </StatsSection>
-    </div>
+            <RankRows
+              :query="query"
+              :items="songs.data.value?.items ?? []"
+              :catalog="song"
+              :locale="locale"
+              :playback="playback">
+              <template v-if="playback.enabled.value" #actions="{ item }">
+                <TrackActionMenu
+                  v-if="isSpotifyTrack(item.id)"
+                  :name="item.name || 'Unknown track'"
+                  :playing="playback.playing.value"
+                  @action="
+                    (action, opener) => playback.run(action, [item.id], opener)
+                  " />
+              </template>
+            </RankRows>
+          </QueryState>
+        </StatsSection>
+        <StatsSection
+          :title="shared ? 'Listening habits' : 'When you listen'"
+          :busy="overview.isPlaceholderData.value">
+          <QueryState
+            subject="listening activity"
+            :pending="overview.isPending.value"
+            :failed="overview.isError.value"
+            @retry="overview.refetch()">
+            <template #loading><StatsSkeleton kind="heatmap" /></template>
+            <ListeningHeatmap
+              :hours="overview.data.value?.heatmap ?? []"
+              :locale="locale"
+              :week-starts-on="weekStartsOn" />
+          </QueryState>
+        </StatsSection>
+        <StatsSection
+          title="Top artists"
+          :link="topLocation(artist, query)"
+          link-label="All artists"
+          :busy="artists.isPlaceholderData.value">
+          <QueryState
+            subject="top artists"
+            :pending="artists.isPending.value"
+            :failed="artists.isError.value"
+            :empty="!artists.data.value?.items.length"
+            @retry="artists.refetch()">
+            <template #loading>
+              <StatsSkeleton kind="rows" :count="summaryLimit()" round />
+            </template>
+            <RankRows
+              :query="query"
+              :items="artists.data.value?.items ?? []"
+              :catalog="artist"
+              :locale="locale" />
+          </QueryState>
+        </StatsSection>
+      </div>
+    </QueryState>
     <PlaybackFeedback :actions="playback" />
   </div>
 </template>

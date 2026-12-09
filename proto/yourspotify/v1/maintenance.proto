@@ -13,6 +13,7 @@ service MaintenanceService {
   rpc PreviewISRCMerge(PreviewISRCMergeRequest) returns (PreviewISRCMergeResponse);
   rpc ApplyISRCMerge(ApplyISRCMergeRequest) returns (ApplyISRCMergeResponse);
   rpc GetSpotifyUsage(GetSpotifyUsageRequest) returns (GetSpotifyUsageResponse);
+  rpc GetInstanceStatus(GetInstanceStatusRequest) returns (GetInstanceStatusResponse);
 }
 
 message GetISRCStatusRequest {}
@@ -141,4 +142,26 @@ message SpotifyRateLimit {
   google.protobuf.Timestamp until = 9;
   string retry_after = 10;
   string body = 11;
+}
+
+message GetInstanceStatusRequest {}
+
+// Instance-wide counts for the admin overview.
+message GetInstanceStatusResponse {
+  // Stored listens across every account, including removed ones.
+  uint64 listens = 1;
+  // History import jobs across every account, by status.
+  repeated ImportStatusCount imports = 2;
+  // False when the instance runs with MusicBrainz lookups turned off.
+  bool musicbrainz_enabled = 3;
+  uint64 artists = 4;
+  // Artists MusicBrainz has been asked about, with or without genres found.
+  uint64 musicbrainz_checked = 5;
+  // The SQLite database file and its write-ahead log on disk.
+  uint64 database_bytes = 6;
+}
+
+message ImportStatusCount {
+  string status = 1;
+  uint64 count = 2;
 }

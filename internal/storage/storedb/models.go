@@ -248,14 +248,16 @@ type TracksNameSearch struct {
 }
 
 type User struct {
-	ID                    int64
-	SpotifyID             string
-	DisplayName           string
-	Admin                 bool
-	SpotifyReauthRequired bool
-	ShareToken            sql.NullString
-	FirstListenedAtMS     sql.NullInt64
-	LastImport            sql.NullString
+	ID                        int64
+	SpotifyID                 string
+	DisplayName               string
+	Admin                     bool
+	SpotifyReauthRequired     bool
+	ShareToken                sql.NullString
+	FirstListenedAtMS         sql.NullInt64
+	LastImport                sql.NullString
+	SpotifyImageURL           string
+	SpotifyProfileCheckedAtMS sql.NullInt64
 }
 
 type UserBlacklistedArtist struct {
