@@ -49,6 +49,7 @@ import {
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
+import { useUpdateStatus } from "../admin/maintenance";
 import { showsAdmin } from "../admin/sections";
 import { useCatalogSearchShortcut } from "../catalog/catalog";
 import CatalogSearchDialog from "../catalog/CatalogSearchDialog.vue";
@@ -71,6 +72,16 @@ const emit = defineEmits<{ logout: [] }>();
 const name = computed(() => accountName(props.user));
 const status = computed(() => accountStatus(props.user));
 const isAdmin = computed(() => showsAdmin(props.user));
+// Admins see a mark on the admin entry while a newer release is out.
+const { state: update } = useUpdateStatus();
+const adminNotice = computed(() =>
+  update.value?.kind === "available"
+    ? `version ${update.value.version} available`
+    : "",
+);
+const noticeFor = (to: string) => (to === "/admin" ? adminNotice.value : "");
+const withNotice = (label: string, to: string) =>
+  noticeFor(to) ? `${label}, ${noticeFor(to)}` : label;
 // The icon-only sidebar opens the menu beside the rail instead of over it.
 const narrowQuery = matchMedia("(max-width: 1100px)");
 const narrow = ref(narrowQuery.matches);
@@ -266,13 +277,17 @@ const moreActive = computed(
           <RouterLink
             v-if="item.enabled"
             :to="item.to"
-            :aria-label="item.label"
+            :aria-label="withNotice(item.label, item.to)"
             :aria-current="isActive(item.to) ? 'page' : undefined"
-            :title="item.label"
+            :title="withNotice(item.label, item.to)"
             :class="['nav-item', { active: isActive(item.to) }]">
             <Icon :path="item.icon" :size="18" /><span class="wide">{{
               item.label
             }}</span>
+            <span
+              v-if="noticeFor(item.to)"
+              class="update-mark"
+              aria-hidden="true" />
           </RouterLink>
           <span
             v-else
@@ -477,9 +492,14 @@ const moreActive = computed(
                 v-if="isAdmin"
                 to="/admin"
                 class="sheet-item"
+                :aria-label="withNotice('Admin', '/admin')"
                 :aria-current="route.name === 'admin' ? 'page' : undefined"
                 @click="moreOpen = false">
                 <Icon :path="mdiShieldAccountOutline" :size="20" />Admin
+                <span
+                  v-if="adminNotice"
+                  class="update-mark"
+                  aria-hidden="true" />
               </RouterLink>
               <RouterLink
                 :to="removedLocation"
@@ -592,6 +612,7 @@ const moreActive = computed(
   margin: 0 8px 4px;
 }
 .nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -600,6 +621,20 @@ const moreActive = computed(
   color: color-mix(in srgb, var(--text) 82%, transparent);
   font-size: 14px;
   text-decoration: none;
+}
+/* A dot on the corner of the icon, so it also shows on the icon-only rail */
+.update-mark {
+  position: absolute;
+  top: 4px;
+  left: 20px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--logo-accent);
+}
+.sheet-item .update-mark {
+  top: 10px;
+  left: 26px;
 }
 a.nav-item:hover {
   color: var(--text);
@@ -839,6 +874,7 @@ a.nav-item:hover {
   gap: 4px;
 }
 .sheet-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;

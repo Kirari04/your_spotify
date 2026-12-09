@@ -15,6 +15,7 @@ Set these in the `.env` file next to `compose.yml`, then run `docker compose up 
 | `TIMEZONE` | Default timezone for accounts that haven't chosen one in **Settings → Statistics**, as a [tz database name](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) such as `America/New_York`. Defaults to `Europe/Paris`. |
 | `DISABLE_POLLING` | Stops recording new plays from Spotify when set to `true`. |
 | `DISABLE_MUSICBRAINZ` | Stops looking up genres on MusicBrainz when set to `true`. |
+| `DISABLE_UPDATE_CHECK` | Stops asking GitHub for the newest release when set to `true`. The check runs twice a day and sends nothing about the instance. |
 | `PROMETHEUS_USERNAME`, `PROMETHEUS_PASSWORD` | Enables the authenticated `/metrics` endpoint when both are set. |
 | `DATA_DIR` | Application data directory when running the binary directly. Defaults to `/data`. |
 | `LISTEN_ADDR` | HTTP bind address when running the binary directly. Defaults to `:8080`. |

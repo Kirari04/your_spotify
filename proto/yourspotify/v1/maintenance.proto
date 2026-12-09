@@ -14,6 +14,7 @@ service MaintenanceService {
   rpc ApplyISRCMerge(ApplyISRCMergeRequest) returns (ApplyISRCMergeResponse);
   rpc GetSpotifyUsage(GetSpotifyUsageRequest) returns (GetSpotifyUsageResponse);
   rpc GetInstanceStatus(GetInstanceStatusRequest) returns (GetInstanceStatusResponse);
+  rpc GetUpdateStatus(GetUpdateStatusRequest) returns (GetUpdateStatusResponse);
 }
 
 message GetISRCStatusRequest {}
@@ -164,4 +165,21 @@ message GetInstanceStatusResponse {
 message ImportStatusCount {
   string status = 1;
   uint64 count = 2;
+}
+
+message GetUpdateStatusRequest {}
+
+// The newest stable release published on GitHub. The browser compares it with
+// the release of the build it runs.
+message GetUpdateStatusResponse {
+  // False when the instance runs with DISABLE_UPDATE_CHECK.
+  bool enabled = 1;
+  // Without a leading "v". Empty until a check succeeds.
+  string latest_version = 2;
+  string release_url = 3;
+  google.protobuf.Timestamp published_at = 4;
+  // The last successful check.
+  google.protobuf.Timestamp checked_at = 5;
+  // Set when the last attempt failed.
+  google.protobuf.Timestamp failed_at = 6;
 }

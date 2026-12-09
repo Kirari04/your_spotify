@@ -23,6 +23,7 @@ import (
 	"github.com/Kirari04/your_spotify/internal/spotify"
 	"github.com/Kirari04/your_spotify/internal/statisticsrpc"
 	"github.com/Kirari04/your_spotify/internal/storage"
+	"github.com/Kirari04/your_spotify/internal/updatecheck"
 )
 
 func newImports(db *storage.Store, client *spotify.Client, directory string, logger *slog.Logger) (*importservice.Service, func() uint64, error) {
@@ -38,7 +39,7 @@ func newImports(db *storage.Store, client *spotify.Client, directory string, log
 	return service, store.ProcessedRows, err
 }
 
-func configureRPC(config *httpserver.Config, db *storage.Store, location *time.Location, client *spotify.Client, imports *importservice.Service, enrichmentWorker *enrichment.Service) {
+func configureRPC(config *httpserver.Config, db *storage.Store, location *time.Location, client *spotify.Client, imports *importservice.Service, enrichmentWorker *enrichment.Service, updates *updatecheck.Checker) {
 	var importAPI *importrpc.Service
 	if imports != nil {
 		importAPI = importrpc.New(imports, config.Logger)
@@ -54,7 +55,7 @@ func configureRPC(config *httpserver.Config, db *storage.Store, location *time.L
 		yourspotifyv1connect.RegisterStatisticsServiceHandler(rpc, statisticsrpc.New(db, requireUser, statsOptions...))
 		yourspotifyv1connect.RegisterInsightsServiceHandler(rpc, insightsrpc.New(db, requireUser, location, config.Logger))
 		if enrichmentWorker != nil {
-			yourspotifyv1connect.RegisterMaintenanceServiceHandler(rpc, maintenancerpc.New(db, enrichmentWorker, requireUser, config.Logger))
+			yourspotifyv1connect.RegisterMaintenanceServiceHandler(rpc, maintenancerpc.New(db, enrichmentWorker, updates, requireUser, config.Logger))
 		}
 		if importAPI != nil {
 			importAPI.Register(rpc, requireUser)

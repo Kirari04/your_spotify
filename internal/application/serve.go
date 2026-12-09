@@ -24,6 +24,7 @@ import (
 	"github.com/Kirari04/your_spotify/internal/spotify"
 	"github.com/Kirari04/your_spotify/internal/spotifydb"
 	"github.com/Kirari04/your_spotify/internal/storage"
+	"github.com/Kirari04/your_spotify/internal/updatecheck"
 	"github.com/Kirari04/your_spotify/internal/webui"
 )
 
@@ -39,6 +40,7 @@ type Config struct {
 	SpotifySecret      string
 	DisablePolling     bool
 	DisableMusicBrainz bool
+	DisableUpdateCheck bool
 	MetricsUser        string
 	MetricsPass        string
 	Logger             *slog.Logger
@@ -130,7 +132,11 @@ func Serve(ctx context.Context, config Config) error {
 		metrics = newRuntimeMetrics(db, importRows)
 		serverConfig.Metrics = metrics.handler
 	}
-	configureRPC(&serverConfig, db, location, client, imports, enrichmentWorker)
+	var updates *updatecheck.Checker
+	if !config.DisableUpdateCheck {
+		updates = updatecheck.New(nil, updatecheck.LatestReleaseURL, config.Logger)
+	}
+	configureRPC(&serverConfig, db, location, client, imports, enrichmentWorker, updates)
 	server, err := httpserver.New(serverConfig)
 	if err != nil {
 		return err
@@ -171,6 +177,9 @@ func Serve(ctx context.Context, config Config) error {
 			config.Logger.Error("catalog enrichment stopped", "error", err)
 		}
 	})
+	if updates != nil {
+		group.Go(func() { updates.Run(workers) })
+	}
 	return runhttp.Serve(ctx, config.Address, server, config.Logger)
 }
 

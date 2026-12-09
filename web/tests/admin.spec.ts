@@ -10,9 +10,18 @@ const adminMethods = [
   "GetSpotifyUsage",
   "GetISRCStatus",
   "PreviewISRCMerge",
+  "GetUpdateStatus",
 ];
 
-async function fakeInstance(page: Page, admin = true) {
+async function fakeInstance(
+  page: Page,
+  admin = true,
+  update: object = {
+    enabled: true,
+    latestVersion: "0.0.1",
+    checkedAt: "2026-12-09T08:00:00Z",
+  },
+) {
   const calls: { method: string; input: Record<string, unknown> }[] = [];
   const settings = {
     allowRegistrations: true,
@@ -79,6 +88,8 @@ async function fakeInstance(page: Page, admin = true) {
             hourlyUsed: "54",
           },
         });
+      case "GetUpdateStatus":
+        return reply(update);
       case "ListImports":
         return reply({ imports: [] });
       default:
@@ -131,6 +142,8 @@ test("an admin finds the admin panel and deep links each section", async ({
     overview.getByText("4,980 of 5,210 artists checked"),
   ).toBeVisible();
   await expect(overview.getByText("54 / 300")).toBeVisible();
+  await expect(overview.getByText("Up to date")).toBeVisible();
+  await expect(overview.getByRole("status")).toHaveCount(0);
 
   for (const { path, heading } of sections) {
     await page.goto(`/admin/${path}`);
@@ -157,6 +170,104 @@ test("an admin finds the admin panel and deep links each section", async ({
   await expect(page).toHaveURL(/\/admin\/overview$/);
   await page.getByRole("link", { name: "Open Features" }).click();
   await expect(page).toHaveURL(/\/admin\/features$/);
+});
+
+const newer = {
+  enabled: true,
+  latestVersion: "99.0.0",
+  releaseUrl: "https://github.com/Kirari04/your_spotify/releases/tag/99.0.0",
+  checkedAt: "2026-12-09T08:00:00Z",
+};
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`an admin learns about a newer release in ${colorScheme}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await fakeInstance(page, true, newer);
+    await page.goto("/history");
+
+    const popup = page.getByRole("complementary", { name: "Update available" });
+    await expect(popup).toContainText(
+      "Version 99.0.0 is out. This instance runs",
+    );
+    await expect(
+      popup.getByRole("link", { name: "How to update" }),
+    ).toHaveAttribute(
+      "href",
+      "https://kirari04.github.io/your_spotify/backup.html#update-with-docker-compose",
+    );
+    const releaseNotes = popup.getByRole("link", { name: "Release notes" });
+    await expect(releaseNotes).toHaveAttribute("href", newer.releaseUrl);
+    await expect(releaseNotes).toHaveAttribute("target", "_blank");
+    const box = await popup.boundingBox();
+    const viewport = page.viewportSize();
+    expect(box && viewport).toBeTruthy();
+    expect(box!.x + box!.width).toBeGreaterThan(viewport!.width - 40);
+    expect(box!.y + box!.height).toBeGreaterThan(viewport!.height - 40);
+
+    // The keyboard dismisses it, and it stays away after a reload.
+    await popup.getByRole("button", { name: "Remind me tomorrow" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(popup).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
+    await expect(popup).toHaveCount(0);
+
+    const main = page.getByRole("navigation", { name: "Main" });
+    const admin = main.getByRole("link", {
+      name: "Admin, version 99.0.0 available",
+    });
+    await expect(admin).toBeVisible();
+    await admin.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/admin\/overview$/);
+
+    const overview = page.getByRole("main");
+    await expect(overview.getByText("99.0.0 available")).toBeVisible();
+    await expect(
+      overview.getByText("Version 99.0.0 is available."),
+    ).toBeVisible();
+    const notes = overview.getByRole("link", { name: "See what's new" });
+    await expect(notes).toHaveAttribute("href", newer.releaseUrl);
+    await expect(notes).toHaveAttribute("target", "_blank");
+  });
+}
+
+test("the update popup returns for the next release and closes with Escape", async ({
+  page,
+}) => {
+  await fakeInstance(page, true, newer);
+  await page.goto("/history");
+  const popup = page.getByRole("complementary", { name: "Update available" });
+  await popup.getByRole("link", { name: "Release notes" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(popup).toHaveCount(0);
+
+  await fakeInstance(page, true, { ...newer, latestVersion: "99.1.0" });
+  await page.reload();
+  await expect(popup).toContainText("Version 99.1.0 is out.");
+});
+
+test("the update check states when it is off or failing", async ({ page }) => {
+  await fakeInstance(page, true, { enabled: false });
+  await page.goto("/admin/overview");
+  await expect(page.getByText("Update check off")).toBeVisible();
+  await expect(
+    page.getByRole("complementary", { name: "Update available" }),
+  ).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Admin", exact: true }),
+  ).toBeVisible();
+
+  await fakeInstance(page, true, {
+    enabled: true,
+    failedAt: "2026-12-09T08:00:00Z",
+  });
+  await page.reload();
+  await expect(page.getByText("Could not check for updates")).toBeVisible();
 });
 
 test("a member sees no admin navigation and cannot open the panel", async ({
@@ -259,19 +370,33 @@ test.describe("phone", () => {
     }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await page.setViewportSize({ width: 320, height: 640 });
-      await fakeInstance(page);
+      await fakeInstance(page, true, newer);
       await page.goto("/history");
       await expect(page.locator("body")).toHaveClass(
         colorScheme === "dark" ? /dark-vars/ : /light-vars/,
       );
       await page.getByRole("button", { name: "More", exact: true }).tap();
       const sheet = page.getByRole("dialog", { name: "More" });
-      await sheet.getByRole("link", { name: "Admin" }).tap();
+      await sheet
+        .getByRole("link", { name: "Admin, version 99.0.0 available" })
+        .tap();
       await expect(sheet).toHaveCount(0);
       await expect(page).toHaveURL(/\/admin\/overview$/);
       await expect(
         page.getByRole("button", { name: "More", exact: true }),
       ).toHaveClass(/active/);
+      await expect(
+        page.getByText("Version 99.0.0 is available."),
+      ).toBeVisible();
+      const popup = page.getByRole("complementary", {
+        name: "Update available",
+      });
+      await expect(popup).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(320);
+      await popup.getByRole("button", { name: "Remind me tomorrow" }).tap();
+      await expect(popup).toHaveCount(0);
 
       const tabs = page.getByRole("navigation", { name: "Admin" });
       for (const { path, heading } of sections.slice(1)) {

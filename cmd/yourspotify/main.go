@@ -58,6 +58,10 @@ func serveCommand(dataDirectory *string) *cobra.Command {
 			if err != nil {
 				return errors.New("DISABLE_MUSICBRAINZ must be true or false")
 			}
+			disableUpdateCheck, err := strconv.ParseBool(envDefault("DISABLE_UPDATE_CHECK", "false"))
+			if err != nil {
+				return errors.New("DISABLE_UPDATE_CHECK must be true or false")
+			}
 			config.DataDirectory = *dataDirectory
 			config.PublicURL = publicURL
 			config.Timezone = os.Getenv("TIMEZONE")
@@ -65,6 +69,7 @@ func serveCommand(dataDirectory *string) *cobra.Command {
 			config.SpotifySecret = os.Getenv("SPOTIFY_SECRET")
 			config.DisablePolling = disabled
 			config.DisableMusicBrainz = disableMusicBrainz
+			config.DisableUpdateCheck = disableUpdateCheck
 			config.MetricsUser = os.Getenv("PROMETHEUS_USERNAME")
 			config.MetricsPass = os.Getenv("PROMETHEUS_PASSWORD")
 			config.Logger = slog.New(slog.NewJSONHandler(os.Stderr, nil))

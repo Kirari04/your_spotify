@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/vue-query";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import { showsAdmin } from "./admin/sections";
 import {
   fetchSession,
   historyKey,
@@ -15,6 +16,7 @@ import AppShell from "./components/AppShell.vue";
 import RouteContent from "./components/RouteContent.vue";
 import SpotifyReconnectReminder from "./components/SpotifyReconnectReminder.vue";
 import StartupState from "./components/StartupState.vue";
+import UpdateReminder from "./components/UpdateReminder.vue";
 import NowPlaying from "./playback/NowPlaying.vue";
 import { rememberReturn, takeReturn } from "./router";
 import { syncAccountTheme } from "./settings/account";
@@ -103,6 +105,7 @@ const logout = useMutation({
       </RouterView>
     </RouteContent>
     <NowPlaying :user="user" />
+    <UpdateReminder v-if="showsAdmin(user)" :user-id="user.id" />
   </AppShell>
   <StartupState
     v-else

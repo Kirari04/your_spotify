@@ -1,6 +1,6 @@
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { createClient } from "@connectrpc/connect";
-import type { Ref } from "vue";
+import { computed, type Ref } from "vue";
 
 import { queryClient, transport } from "../api";
 import { MaintenanceService } from "../gen/yourspotify/v1/maintenance_pb";
@@ -9,6 +9,8 @@ import {
   useAccountMutation,
   useAccountQuery,
 } from "../settings/account";
+import { appVersion } from "../version";
+import { updateState } from "./update";
 
 const client = createClient(MaintenanceService, transport);
 const key = (id: string) => [...adminKey(id), "maintenance"];
@@ -85,4 +87,21 @@ export function utcDate(at?: Timestamp) {
         timeZone: "UTC",
       })
     : "";
+}
+
+/** The newest release and how it compares with this build, for admins. */
+export function useUpdateStatus() {
+  const query = useAccountQuery(
+    (id) => [...key(id), "update"],
+    (signal) => client.getUpdateStatus({}, { signal }),
+    true,
+    // The server checks twice a day. Look again soon while the first check
+    // is still running after a restart.
+    (status) =>
+      status?.enabled && !status.checkedAt && !status.failedAt
+        ? 30_000
+        : 3_600_000,
+  );
+  const state = computed(() => updateState(query.data.value, appVersion));
+  return { query, state };
 }
