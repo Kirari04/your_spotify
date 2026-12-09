@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 
 import SkeletonBlock from "../components/SkeletonBlock.vue";
 import type { UpdatePreferencesRequest } from "../gen/yourspotify/v1/account_pb";
+import { preferredSpan, windows } from "../history/period";
 import {
   settingsError,
   useAccountPreferences,
@@ -23,14 +24,14 @@ const metrics = [
   { value: "duration", label: "Duration" },
 ];
 
-const defaultPeriod = computed(() => preferences.value?.statsPeriod || "day");
+const defaultPeriod = computed(() =>
+  preferredSpan(preferences.value?.statsPeriod),
+);
 const topItems = computed(() => preferences.value?.topItems || 10);
 const groupHistory = computed(() => preferences.value?.groupHistory ?? true);
 const periodChoices = [
-  { value: "day", label: "Day" },
-  { value: "week", label: "Week" },
-  { value: "month", label: "Month" },
-  { value: "year", label: "Year" },
+  ...windows.map((option) => ({ value: option.id, label: option.name })),
+  { value: "all", label: "All time" },
 ];
 const topChoices = Array.from({ length: 46 }, (_, index) => index + 5);
 

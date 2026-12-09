@@ -7,6 +7,7 @@ import { RankingMetric } from "../gen/yourspotify/v1/statistics_pb";
 import { isSpotifyTrack, usePlaybackActions } from "../playback/actions";
 import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
 import TrackActionMenu from "../playback/TrackActionMenu.vue";
+import { useEmptyPeriod } from "./emptyPeriod";
 import { catalog, formatDuration, formatPlays } from "./model";
 import { useStatistics, useTopPages } from "./queries";
 import QueryState from "./QueryState.vue";
@@ -36,6 +37,8 @@ const items = computed(() => {
   );
 });
 const lead = computed(() => items.value[0]);
+const emptyState = useEmptyPeriod(context);
+const empty = computed(() => top.isSuccess.value && !lead.value);
 const trackIds = computed(() =>
   category.value.detail === "song"
     ? items.value.map((item) => item.id).filter(isSpotifyTrack)
@@ -63,10 +66,7 @@ const tabQuery = computed(() => ({
       :title="title"
       :name="lead?.name"
       :cover="lead?.imageUrl"
-      :loading="top.isPending.value"
-      :empty="
-        top.isSuccess.value ? 'Nothing played in this period.' : undefined
-      ">
+      :loading="top.isPending.value">
       <template #controls><StatsPeriod :context="context" /></template>
       <template v-if="lead" #meta>
         <RouterLink
@@ -91,113 +91,130 @@ const tabQuery = computed(() => ({
         >{{ tab.label }}</RouterLink
       >
     </nav>
-    <StatsSection
-      v-if="!top.isSuccess.value || lead"
-      :title="category.label"
-      :busy="refreshing">
-      <template v-if="trackActions" #controls>
-        <button
-          type="button"
-          class="button"
-          :disabled="refreshing"
-          @click="
-            playback.run(
-              'playlist',
-              trackIds,
-              $event.currentTarget as HTMLElement,
-              true,
-            )
-          ">
-          Create playlist
-        </button>
+    <QueryState
+      :subject="title.toLowerCase()"
+      :pending="empty && refreshing"
+      :waiting="top.isPending.value"
+      :empty="empty"
+      :empty-state="emptyState">
+      <template #loading>
+        <StatsSkeleton
+          class="stats-section"
+          kind="rows"
+          :count="10"
+          :round="category.detail === 'artist'"
+          full />
       </template>
-      <div
-        v-if="lead || top.isPending.value"
-        class="stats-ranking-head"
-        :class="{ 'ranking-with-actions': trackActions }"
-        role="group"
-        aria-label="Ranking metric">
-        <span>{{ category.singular }}</span>
-        <button
-          type="button"
-          :aria-pressed="metric === RankingMetric.LISTENS"
-          @click="changeMetric(RankingMetric.LISTENS)">
-          Plays
-          <span aria-hidden="true">{{
-            metric === RankingMetric.LISTENS ? "↓" : ""
-          }}</span>
-        </button>
-        <button
-          type="button"
-          :aria-pressed="metric === RankingMetric.DURATION"
-          @click="changeMetric(RankingMetric.DURATION)">
-          Time
-          <span aria-hidden="true">{{
-            metric === RankingMetric.DURATION ? "↓" : ""
-          }}</span>
-        </button>
-      </div>
-      <QueryState
-        :subject="title.toLowerCase()"
-        :pending="top.isPending.value"
-        :failed="top.isError.value && !lead"
-        @retry="top.refetch()">
-        <template #loading>
-          <StatsSkeleton
-            kind="rows"
-            :count="10"
-            :round="category.detail === 'artist'"
-            full />
+      <StatsSection :title="category.label" :busy="refreshing">
+        <template v-if="trackActions" #controls>
+          <button
+            type="button"
+            class="button"
+            :disabled="refreshing"
+            @click="
+              playback.run(
+                'playlist',
+                trackIds,
+                $event.currentTarget as HTMLElement,
+                true,
+              )
+            ">
+            Create playlist
+          </button>
         </template>
-        <RankRows
-          :query="tabQuery"
-          :items="items"
-          :catalog="category"
-          :locale="locale"
-          :metric="metric"
-          full>
-          <template v-if="trackActions" #actions="{ item }">
-            <TrackActionMenu
-              v-if="isSpotifyTrack(item.id)"
-              :name="item.name || 'Unknown track'"
-              :playing="playback.playing.value"
-              @action="
-                (action, opener) => playback.run(action, [item.id], opener)
-              " />
+        <div
+          v-if="lead || top.isPending.value"
+          class="stats-ranking-head"
+          :class="{ 'ranking-with-actions': trackActions }"
+          role="group"
+          aria-label="Ranking metric">
+          <span>{{ category.singular }}</span>
+          <button
+            type="button"
+            :aria-pressed="metric === RankingMetric.LISTENS"
+            @click="changeMetric(RankingMetric.LISTENS)">
+            Plays
+            <span aria-hidden="true">{{
+              metric === RankingMetric.LISTENS ? "↓" : ""
+            }}</span>
+          </button>
+          <button
+            type="button"
+            :aria-pressed="metric === RankingMetric.DURATION"
+            @click="changeMetric(RankingMetric.DURATION)">
+            Time
+            <span aria-hidden="true">{{
+              metric === RankingMetric.DURATION ? "↓" : ""
+            }}</span>
+          </button>
+        </div>
+        <QueryState
+          :subject="title.toLowerCase()"
+          :pending="top.isPending.value"
+          :failed="top.isError.value && !lead"
+          @retry="top.refetch()">
+          <template #loading>
+            <StatsSkeleton
+              kind="rows"
+              :count="10"
+              :round="category.detail === 'artist'"
+              full />
           </template>
-        </RankRows>
-      </QueryState>
-      <StatsSkeleton
-        v-if="top.isFetchingNextPage.value"
-        class="top-more"
-        kind="rows"
-        :count="3"
-        :round="category.detail === 'artist'"
-        full />
-      <p
-        v-if="top.isFetchNextPageError.value"
-        class="stats-message"
-        role="alert">
-        Could not load more {{ category.label.toLowerCase() }}.
-      </p>
-      <button
-        v-if="top.hasNextPage.value || (top.data.value?.pages.length ?? 0) > 1"
-        type="button"
-        class="button load-more"
-        :aria-disabled="top.isFetching.value || !top.hasNextPage.value"
-        :aria-busy="top.isFetchingNextPage.value || undefined"
-        @click="
-          !top.isFetching.value && top.hasNextPage.value && top.fetchNextPage()
-        ">
-        {{
-          top.isFetchingNextPage.value
-            ? "Loading…"
-            : top.hasNextPage.value
-              ? "Load more"
-              : "All results loaded"
-        }}
-      </button>
-    </StatsSection>
+          <RankRows
+            :query="tabQuery"
+            :items="items"
+            :catalog="category"
+            :locale="locale"
+            :metric="metric"
+            :playback="playback"
+            full>
+            <template v-if="trackActions" #actions="{ item }">
+              <TrackActionMenu
+                v-if="isSpotifyTrack(item.id)"
+                :name="item.name || 'Unknown track'"
+                :playing="playback.playing.value"
+                @action="
+                  (action, opener) => playback.run(action, [item.id], opener)
+                " />
+            </template>
+          </RankRows>
+        </QueryState>
+        <StatsSkeleton
+          v-if="top.isFetchingNextPage.value"
+          class="top-more"
+          kind="rows"
+          :count="3"
+          :round="category.detail === 'artist'"
+          full />
+        <p
+          v-if="top.isFetchNextPageError.value"
+          class="stats-message"
+          role="alert">
+          Could not load more {{ category.label.toLowerCase() }}.
+        </p>
+        <button
+          v-if="
+            top.hasNextPage.value || (top.data.value?.pages.length ?? 0) > 1
+          "
+          type="button"
+          class="button load-more"
+          :aria-disabled="top.isFetching.value || !top.hasNextPage.value"
+          :aria-busy="top.isFetchingNextPage.value || undefined"
+          @click="
+            !top.isFetching.value &&
+            top.hasNextPage.value &&
+            top.fetchNextPage()
+          ">
+          {{
+            top.isFetchingNextPage.value
+              ? "Loading…"
+              : top.hasNextPage.value
+                ? "Load more"
+                : "All results loaded"
+          }}
+        </button>
+      </StatsSection>
+    </QueryState>
     <PlaybackFeedback :actions="playback" />
   </div>
 </template>

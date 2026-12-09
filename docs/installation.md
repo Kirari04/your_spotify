@@ -253,7 +253,7 @@ Open your `PUBLIC_URL`, for example `http://127.0.0.1:8080`, and select **Log in
 
 ![The YourSpotify sign-in page in dark mode. A callout marks the Log in with Spotify button below the text "Your complete listening history, on your own server."](/screenshots/guide/login.png)
 
-The **first account that signs in becomes the administrator**. The administrator can close registrations and manage settings for everyone under **Settings → Admin**. Others can sign in the same way once you add them to your Spotify app.
+The **first account that signs in becomes the administrator**. The administrator can close registrations and manage settings for everyone in the [admin panel](./dashboard.md#admin-panel), under **Admin** in the sidebar. Others can sign in the same way once you add them to your Spotify app.
 
 ## Step 7: See your first play
 
@@ -328,7 +328,7 @@ Run `docker compose logs app` to see the server's messages. Common causes:
 
 ### "Registrations are closed"
 
-The administrator has turned off new accounts under **Settings → Admin**. Existing users can still sign in.
+The administrator has turned off new accounts under **Admin → Features**. Existing users can still sign in.
 
 ### No plays appear in History
 
@@ -340,4 +340,4 @@ The administrator has turned off new accounts under **Settings → Admin**. Exis
 
 ### "Spotify is blocking requests from this server until …"
 
-Spotify has temporarily limited requests from your app. YourSpotify waits and continues on its own. Administrators can see details under **Settings → Spotify API**.
+Spotify has temporarily limited requests from your app. YourSpotify waits and continues on its own. Administrators can see details under **Admin → Spotify & limits**.

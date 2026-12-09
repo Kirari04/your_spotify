@@ -47,6 +47,8 @@ type User struct {
 	WeekStartsOn          uint32
 	SpotifyBlockedUntil   time.Time
 	SpotifyAuthorizedAt   time.Time
+	// ImageURL is the Spotify profile picture, or empty when there is none.
+	ImageURL string
 }
 
 type Config struct {
@@ -287,7 +289,7 @@ func (a *api) GetSession(ctx context.Context, _ *yourspotifyv1.GetSessionRequest
 		Id: strconv.FormatInt(user.ID, 10), DisplayName: user.DisplayName, Admin: user.Admin,
 		Timezone: user.Timezone, SpotifyReauthRequired: user.SpotifyReauthRequired,
 		DateFormat: user.DateFormat, WeekStartsOn: &user.WeekStartsOn,
-		SpotifyOauthAvailable: a.spotifyOAuthAvailable,
+		SpotifyOauthAvailable: a.spotifyOAuthAvailable, ImageUrl: user.ImageURL,
 	}
 	if !user.SpotifyBlockedUntil.IsZero() {
 		response.SpotifyBlockedUntil = timestamppb.New(user.SpotifyBlockedUntil)

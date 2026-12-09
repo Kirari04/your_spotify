@@ -2,8 +2,8 @@
 import { computed, nextTick, ref, watch } from "vue";
 
 import SkeletonBlock from "../components/SkeletonBlock.vue";
-import { settingsError } from "./account";
-import ConfirmAction from "./ConfirmAction.vue";
+import { settingsError } from "../settings/account";
+import ConfirmAction from "../settings/ConfirmAction.vue";
 import {
   lookupRunning,
   useISRCCommand,

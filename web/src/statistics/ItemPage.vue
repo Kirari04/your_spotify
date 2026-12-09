@@ -13,6 +13,7 @@ import { isSpotifyTrack, usePlaybackActions } from "../playback/actions";
 import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
 import TrackActionMenu from "../playback/TrackActionMenu.vue";
 import AlbumTracks from "./AlbumTracks.vue";
+import { useEmptyPeriod } from "./emptyPeriod";
 import ItemHistory from "./ItemHistory.vue";
 import ItemPatternChart from "./ItemPatternChart.vue";
 import {
@@ -90,6 +91,7 @@ const chartTitle = computed(
     tabs.find((tab) => tab.value === selectedTab.value)?.title ?? tabs[0].title,
 );
 const hasPlays = computed(() => series.value.points.length > 0);
+const emptyState = useEmptyPeriod(context);
 const pattern = useQuery(
   computed(() => {
     const [start, end] = context.requestBounds.value;
@@ -285,7 +287,19 @@ const strip = computed(() => {
             </TabsTrigger>
           </TabsList>
           <TabsContent value="months">
-            <Timeline v-bind="series" :locale="locale" :metric="metric" bars />
+            <QueryState
+              :subject="historyLabel.toLowerCase()"
+              :pending="!hasPlays && isPlaceholderData"
+              :empty="!hasPlays"
+              :empty-state="emptyState"
+              :heading-level="3">
+              <template #loading><StatsSkeleton kind="chart" notes /></template>
+              <Timeline
+                v-bind="series"
+                :locale="locale"
+                :metric="metric"
+                bars />
+            </QueryState>
           </TabsContent>
           <template v-for="tab in tabs" :key="tab.value">
             <TabsContent v-if="tab.value !== 'months'" :value="tab.value">
@@ -340,7 +354,8 @@ const strip = computed(() => {
         v-if="data?.relatedTracks.length"
         :items="data.relatedTracks"
         :catalog="catalog[0]"
-        :locale="locale">
+        :locale="locale"
+        :playback="playback">
         <template v-if="playback.enabled.value" #actions="{ item: track }">
           <TrackActionMenu
             v-if="isSpotifyTrack(track.id)"

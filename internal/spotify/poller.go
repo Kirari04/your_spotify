@@ -20,6 +20,21 @@ const (
 type PollAccount struct {
 	UserID         string
 	ReauthRequired bool
+	// ImageURL is the stored profile picture and ProfileCheckedAt the last
+	// profile read. A zero time means the profile was never read.
+	ImageURL         string
+	ProfileCheckedAt time.Time
+}
+
+// ProfileReader reads the Spotify profile of a stored account.
+type ProfileReader interface {
+	AccountProfile(ctx context.Context, userID string) (Profile, error)
+}
+
+// ProfileStore saves the profile picture chosen from a profile read. An empty
+// imageURL means the account has no picture.
+type ProfileStore interface {
+	SaveProfileImage(ctx context.Context, userID, imageURL string, checkedAt time.Time) error
 }
 
 type Listen struct {
@@ -69,6 +84,11 @@ type Poller struct {
 	logger   *slog.Logger
 	disabled bool
 	nextPoll map[string]time.Time
+
+	profiles     ProfileReader
+	profileStore ProfileStore
+	// profileRetry delays the next profile read after a failed one.
+	profileRetry map[string]time.Time
 }
 
 func NewPoller(client RecentPlayer, store PollStore, disabled bool, logger *slog.Logger) *Poller {
@@ -76,6 +96,14 @@ func NewPoller(client RecentPlayer, store PollStore, disabled bool, logger *slog
 		logger = slog.Default()
 	}
 	return &Poller{client: client, store: store, logger: logger, disabled: disabled, nextPoll: make(map[string]time.Time)}
+}
+
+// RefreshProfiles makes the poller read the profile of each account it polls
+// when ProfileRefreshDue reports the stored picture as due. Call it before Run.
+func (p *Poller) RefreshProfiles(reader ProfileReader, store ProfileStore) *Poller {
+	p.profiles, p.profileStore = reader, store
+	p.profileRetry = make(map[string]time.Time)
+	return p
 }
 
 // Run polls accounts sequentially until ctx is canceled. When disabled it
@@ -136,8 +164,44 @@ func (p *Poller) pollOnce(ctx context.Context) error {
 		if now.Sub(page.LatestPlayedAt) >= activeWindow {
 			nextPoll[account.UserID] = now.Add(idleInterval)
 		}
+		if err := p.refreshProfile(ctx, account); err != nil {
+			return err
+		}
 	}
 	p.nextPoll = nextPoll
+	return nil
+}
+
+// refreshProfile reads the account's profile after a successful poll when its
+// picture is due. Failures are retried after profileRetryInterval and do not
+// affect polling. It returns only the cancellation of ctx.
+func (p *Poller) refreshProfile(ctx context.Context, account PollAccount) error {
+	if p.profiles == nil {
+		return nil
+	}
+	now := time.Now()
+	if now.Before(p.profileRetry[account.UserID]) || !ProfileRefreshDue(account.ProfileCheckedAt, account.ImageURL, now) {
+		return nil
+	}
+	profile, err := p.profiles.AccountProfile(ctx, account.UserID)
+	if err == nil {
+		err = p.profileStore.SaveProfileImage(ctx, account.UserID, ProfileImage(profile.Images, ProfileImageSize), time.Now())
+	}
+	if err == nil {
+		delete(p.profileRetry, account.UserID)
+		return nil
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	p.profileRetry[account.UserID] = now.Add(profileRetryInterval)
+	var limited *RateLimitedError
+	var budget *BudgetExceededError
+	if errors.Is(err, ErrReauthRequired) || errors.As(err, &limited) || errors.As(err, &budget) {
+		p.logger.Debug("Spotify profile read deferred", "user", account.UserID, "error", err)
+	} else {
+		p.logger.Warn("Spotify profile read failed", "user", account.UserID, "error", err)
+	}
 	return nil
 }
 

@@ -25,6 +25,8 @@ const props = defineProps<{
   pending?: "pause" | "retry" | "clear";
   // An older import of the account runs first.
   queuedBehind: boolean;
+  // Admins get a link to the request limits.
+  admin?: boolean;
 }>();
 const emit = defineEmits<{ pause: []; retry: []; clear: [] }>();
 const label = computed(() => {
@@ -168,7 +170,13 @@ const retryAt = computed(() =>
           >.
           <template v-if="job.pauseReason === 'budget_exceeded'">
             This is a pause on this instance, not a Spotify block. It can resume
-            sooner if an admin raises the request limits.
+            sooner if
+            <template v-if="admin"
+              >you raise the
+              <RouterLink to="/admin/spotify">request limits</RouterLink> in
+              Admin.</template
+            >
+            <template v-else>an admin raises the request limits.</template>
           </template>
         </template>
         <template v-else>Resumes automatically.</template>

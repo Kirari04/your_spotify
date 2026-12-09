@@ -488,10 +488,9 @@ test("recap year selection, annual comparisons and rankings wrap on mobile", asy
   await expect(
     hours.getByRole("group", { name: "Listening timeline" }).locator("svg"),
   ).toBeVisible();
-  await hours.getByText("Listening data table").click();
-  await expect(
-    hours.getByRole("row", { name: /Mar 2025 24 1h/ }),
-  ).toBeVisible();
+  await expect(hours.getByRole("row", { name: /Mar 2025 24 1h/ })).toHaveCount(
+    1,
+  );
   expect(
     await page.locator("body").evaluate((body) => body.scrollWidth),
   ).toBeLessThanOrEqual(375);
@@ -503,11 +502,13 @@ test("recap year selection, annual comparisons and rankings wrap on mobile", asy
     page.getByRole("link", { name: /Another Song/ }),
   ).toHaveAttribute("href", new RegExp(`/song/${knownTrack.id}`));
   await page.getByRole("link", { name: "Back to Recap 2025" }).click();
-  await page.getByLabel("Recap year").selectOption("2023");
+  await page.getByRole("button", { name: /^Choose year/ }).click();
+  await page.getByRole("menuitemradio", { name: "2023" }).click();
   await expect(
-    page.getByText("You did not listen to anything in 2023."),
+    page.getByRole("heading", { name: "No plays in 2023" }),
   ).toBeVisible();
-  await page.getByLabel("Recap year").selectOption("2026");
+  await page.getByRole("button", { name: /^Choose year/ }).click();
+  await page.getByRole("menuitemradio", { name: "2026" }).click();
   await expect(page.getByText("Your top artist of 2026 so far")).toBeVisible();
   await expect(
     page.getByText(/vs the same period in 2025/).first(),
@@ -583,7 +584,7 @@ test("sparse and empty histories keep clear page-specific states", async ({
   ).toBeVisible();
   await page.goto("/recap?year=2023");
   await expect(
-    page.getByText("You did not listen to anything in 2023."),
+    page.getByRole("heading", { name: "No plays in 2023" }),
   ).toBeVisible();
 });
 

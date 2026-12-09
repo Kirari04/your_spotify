@@ -88,3 +88,32 @@ func RankCollaborative(users []string, totals map[string]int64, counts []UserIte
 	})
 	return ranks[:min(limit, len(ranks))]
 }
+
+// CountShared counts the items with a catalog identity that every selected
+// user played, whatever the ranking limit.
+func CountShared(users []string, counts []UserItemPlays) int {
+	selected := make(map[string]struct{}, len(users))
+	for _, user := range users {
+		selected[user] = struct{}{}
+	}
+	if len(selected) == 0 {
+		return 0
+	}
+	listeners := make(map[string]map[string]struct{})
+	for _, row := range counts {
+		if _, ok := selected[row.UserID]; !ok || row.Plays <= 0 || row.ItemID == "" {
+			continue
+		}
+		if listeners[row.ItemID] == nil {
+			listeners[row.ItemID] = make(map[string]struct{}, len(selected))
+		}
+		listeners[row.ItemID][row.UserID] = struct{}{}
+	}
+	shared := 0
+	for _, users := range listeners {
+		if len(users) == len(selected) {
+			shared++
+		}
+	}
+	return shared
+}

@@ -117,8 +117,11 @@ type SessionUser struct {
 	// The last Spotify sign-in, independent of automatic access token refreshes.
 	SpotifyAuthorizedAt   *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=spotify_authorized_at,json=spotifyAuthorizedAt,proto3" json:"spotify_authorized_at,omitempty"`
 	SpotifyOauthAvailable bool                   `protobuf:"varint,10,opt,name=spotify_oauth_available,json=spotifyOauthAvailable,proto3" json:"spotify_oauth_available,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// The Spotify profile picture. Empty when the account has none or the
+	// stored picture has expired.
+	ImageUrl      string `protobuf:"bytes,11,opt,name=image_url,json=imageUrl,proto3" json:"image_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SessionUser) Reset() {
@@ -219,6 +222,13 @@ func (x *SessionUser) GetSpotifyOauthAvailable() bool {
 		return x.SpotifyOauthAvailable
 	}
 	return false
+}
+
+func (x *SessionUser) GetImageUrl() string {
+	if x != nil {
+		return x.ImageUrl
+	}
+	return ""
 }
 
 type LogoutRequest struct {
@@ -763,7 +773,7 @@ const file_yourspotify_v1_app_proto_rawDesc = "" +
 	"\x18yourspotify/v1/app.proto\x12\x0eyourspotify.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x13\n" +
 	"\x11GetSessionRequest\"E\n" +
 	"\x12GetSessionResponse\x12/\n" +
-	"\x04user\x18\x01 \x01(\v2\x1b.yourspotify.v1.SessionUserR\x04user\"\xe1\x03\n" +
+	"\x04user\x18\x01 \x01(\v2\x1b.yourspotify.v1.SessionUserR\x04user\"\xfe\x03\n" +
 	"\vSessionUser\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x14\n" +
@@ -776,7 +786,8 @@ const file_yourspotify_v1_app_proto_rawDesc = "" +
 	"\x15spotify_blocked_until\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x13spotifyBlockedUntil\x12N\n" +
 	"\x15spotify_authorized_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x13spotifyAuthorizedAt\x126\n" +
 	"\x17spotify_oauth_available\x18\n" +
-	" \x01(\bR\x15spotifyOauthAvailableB\x11\n" +
+	" \x01(\bR\x15spotifyOauthAvailable\x12\x1b\n" +
+	"\timage_url\x18\v \x01(\tR\bimageUrlB\x11\n" +
 	"\x0f_week_starts_on\"\x0f\n" +
 	"\rLogoutRequest\"\x10\n" +
 	"\x0eLogoutResponse\"\xdc\x01\n" +

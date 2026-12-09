@@ -195,6 +195,7 @@ func (p loginProvider) ExchangeAccount(ctx context.Context, code, state, expecte
 	return oauthflow.Account{
 		SpotifyID: profile.ID, DisplayName: profile.DisplayName, AccessToken: grant.AccessToken,
 		RefreshToken: grant.RefreshToken, ExpiresAt: grant.ExpiresAt,
+		ImageURL: spotify.ProfileImage(profile.Images, spotify.ProfileImageSize),
 	}, nil
 }
 
@@ -216,5 +217,6 @@ func spotifyRuntime(ctx context.Context, config Config, db *storage.Store) (logi
 		ClientID: config.SpotifyID, ClientSecret: config.SpotifySecret,
 		RedirectURL: config.PublicURL.ResolveReference(&url.URL{Path: "/oauth/spotify/callback"}).String(),
 	})
-	return loginProvider{client}, spotify.NewPoller(client, persistence, config.DisablePolling, config.Logger), nil
+	poller := spotify.NewPoller(client, persistence, config.DisablePolling, config.Logger).RefreshProfiles(client, persistence)
+	return loginProvider{client}, poller, nil
 }

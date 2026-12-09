@@ -2,14 +2,33 @@
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { TZDate } from "@date-fns/tz";
+import {
+  mdiCalendarMonthOutline,
+  mdiChevronLeft,
+  mdiChevronRight,
+  mdiShareVariantOutline,
+} from "@mdi/js";
+import {
+  DropdownMenuContent,
+  DropdownMenuPortal,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuRoot,
+  DropdownMenuTrigger,
+} from "reka-ui";
 import { computed, onScopeDispose, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import Icon from "../components/Icon.vue";
+import LoadingSpinner from "../components/LoadingSpinner.vue";
 import PageHero from "../components/PageHero.vue";
 import type { RecapRank } from "../gen/yourspotify/v1/insights_pb";
 import { RankingMetric } from "../gen/yourspotify/v1/statistics_pb";
 import { dayOf, timeZoneOrLocal } from "../history/period";
+import { usePlaybackActions } from "../playback/actions";
+import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
 import PlaylistAction from "../playback/PlaylistAction.vue";
+import { emptyPeriod, type EmptyState } from "../statistics/emptyPeriod";
 import {
   catalog,
   dateLabel,
@@ -50,6 +69,7 @@ const route = useRoute();
 const router = useRouter();
 const context = useInsights();
 const { locale, zone, rankingMetric, user } = context;
+const playback = usePlaybackActions(() => user.value);
 const list = computed(() => route.params.list);
 const titles = {
   changes: "Ranking changes",
@@ -72,12 +92,23 @@ const { data, isPending, isError, isPlaceholderData, error, refetch } =
     };
   });
 const year = computed(() => data.value?.year || requestedYear.value);
+// The range of years stays known while another year loads, so the year
+// buttons keep working in between.
+const yearRange = ref<{ first: number; last: number }>();
+watch(
+  data,
+  (value) => {
+    if (value)
+      yearRange.value = { first: value.firstYear, last: value.currentYear };
+  },
+  { immediate: true },
+);
 const years = computed(() => {
-  if (!data.value) return year.value ? [year.value] : [];
-  const { firstYear, currentYear } = data.value;
+  if (!yearRange.value) return year.value ? [year.value] : [];
+  const { first, last } = yearRange.value;
   return Array.from(
-    { length: Math.max(0, currentYear - firstYear + 1) },
-    (_, index) => currentYear - index,
+    { length: Math.max(0, last - first + 1) },
+    (_, index) => last - index,
   );
 });
 const yearText = computed(() => (year.value ? `Recap ${year.value}` : "Recap"));
@@ -117,6 +148,28 @@ const topArtist = computed(() => artists.value[0]);
 const topSong = computed(() => tracks.value[0]);
 const topAlbum = computed(() => data.value?.albums[0]);
 const total = computed(() => current.value?.total?.listens ?? 0n);
+// The recap is chosen by year rather than by period, so only the earlier
+// years it covers are offered.
+const emptyState = computed<EmptyState>(() => {
+  const empty = emptyPeriod(
+    { kind: "preset", unit: "year", anchor: `${year.value}-01-01` },
+    {
+      now: context.now.value,
+      zone: zone.value,
+      weekStartsOn: context.weekStartsOn.value,
+      locale: locale.value,
+    },
+  );
+  const earlier = year.value - 1;
+  return {
+    title: empty.title,
+    detail: empty.detail,
+    actions:
+      data.value && earlier >= data.value.firstYear
+        ? [{ label: `Show ${earlier}`, select: () => goToYear(earlier) }]
+        : [],
+  };
+});
 const previousYear = computed(() =>
   data.value?.previousPeriod?.start
     ? new TZDate(
@@ -447,34 +500,90 @@ async function shareImage(location: typeof imageLocation.value) {
     <PageHero
       :title="list ? titles[list as keyof typeof titles] : yearText"
       :name="
-        !list && total > 0n
-          ? topArtist?.name || `Your ${year} in music`
+        !list
+          ? (total > 0n && topArtist?.name) || `Your ${year} in music`
           : undefined
       "
       :cover="!list ? topArtist?.imageUrl : undefined"
       :loading="isPending"
       class="stats-artist-hero">
       <template #controls>
-        <label v-if="years.length" class="insight-control">
-          <span class="stats-sr-only">Recap year</span>
-          <select
-            :value="year"
-            @change="
-              goToYear(Number(($event.target as HTMLSelectElement).value))
-            ">
-            <option v-for="option in years" :key="option" :value="option">
-              {{ option }}
-            </option>
-          </select>
-        </label>
-        <button
-          v-if="!list && total > 0n"
-          type="button"
-          class="button"
-          :aria-disabled="sharing"
-          @click="shareImage('hero')">
-          {{ sharing ? "Creating image…" : "Share recap image" }}
-        </button>
+        <div class="recap-controls">
+          <div
+            v-if="years.length"
+            class="control-group recap-year"
+            role="group"
+            aria-label="Recap year">
+            <button
+              type="button"
+              class="recap-step"
+              aria-label="Previous year"
+              title="Previous year"
+              :disabled="!yearRange || year <= yearRange.first"
+              @click="goToYear(year - 1)">
+              <Icon :path="mdiChevronLeft" />
+            </button>
+            <DropdownMenuRoot>
+              <DropdownMenuTrigger
+                class="recap-year-trigger"
+                title="Choose year"
+                :aria-label="`Choose year: ${year}`">
+                <Icon :path="mdiCalendarMonthOutline" :size="15" />{{ year }}
+              </DropdownMenuTrigger>
+              <DropdownMenuPortal>
+                <DropdownMenuContent
+                  class="menu"
+                  align="center"
+                  :side-offset="6"
+                  :collision-padding="8">
+                  <DropdownMenuRadioGroup
+                    :model-value="String(year)"
+                    @update:model-value="goToYear(Number($event))">
+                    <DropdownMenuRadioItem
+                      v-for="option in years"
+                      :key="option"
+                      :value="String(option)"
+                      class="menu-item">
+                      {{ option }}
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenuPortal>
+            </DropdownMenuRoot>
+            <button
+              type="button"
+              class="recap-step"
+              aria-label="Next year"
+              title="Next year"
+              :disabled="!yearRange || year >= yearRange.last"
+              @click="goToYear(year + 1)">
+              <Icon :path="mdiChevronRight" />
+            </button>
+          </div>
+          <button
+            v-if="!list && total > 0n"
+            type="button"
+            class="button on-bar recap-share"
+            :aria-label="
+              sharing ? 'Creating recap image…' : 'Share recap image'
+            "
+            :aria-disabled="sharing"
+            :aria-busy="sharing"
+            @click="shareImage('hero')">
+            <LoadingSpinner v-if="sharing" class="recap-share-icon" />
+            <Icon
+              v-else
+              :path="mdiShareVariantOutline"
+              :size="16"
+              class="recap-share-icon" />
+            <span v-if="sharing"
+              >Creating<span class="recap-share-more"> image</span>…</span
+            >
+            <span v-else
+              >Share<span class="recap-share-more"> recap image</span></span
+            >
+          </button>
+        </div>
       </template>
       <template #meta>
         <RouterLink
@@ -520,7 +629,7 @@ async function shareImage(location: typeof imageLocation.value) {
       :pending="isPending"
       :failed="isError"
       :empty="total === 0n"
-      :empty-text="`You did not listen to anything in ${year}.`"
+      :empty-state="emptyState"
       @retry="refetch">
       <template #loading>
         <div class="insight-skeleton">
@@ -594,6 +703,7 @@ async function shareImage(location: typeof imageLocation.value) {
               :link="topLocation(catalog[index].path, query)"
               :link-label="`See all ${catalog[index].path}`">
               <RankRows
+                :playback="playback"
                 v-if="rows.length"
                 :items="rows.slice(0, 5)"
                 :catalog="catalog[index]"
@@ -636,6 +746,7 @@ async function shareImage(location: typeof imageLocation.value) {
                   :options="choices"
               /></template>
               <RankRows
+                :playback="playback"
                 v-if="changeRows(kind).length"
                 :items="changeRows(kind)"
                 :catalog="catalog[kind === 'artists' ? 1 : 0]"
@@ -651,6 +762,7 @@ async function shareImage(location: typeof imageLocation.value) {
                 class="insight-data">
                 <summary>Dropped out of the rankings</summary>
                 <RankRows
+                  :playback="playback"
                   :items="changeRows(kind, true)"
                   :catalog="catalog[kind === 'artists' ? 1 : 0]"
                   :metric="rankingMetric"
@@ -689,6 +801,7 @@ async function shareImage(location: typeof imageLocation.value) {
                 :options="choices"
             /></template>
             <RankRows
+              :playback="playback"
               v-if="discoveries.length"
               :items="discoveries.slice(0, list ? undefined : 5)"
               :catalog="catalog[discoveryTab === 'artists' ? 1 : 0]"
@@ -758,10 +871,48 @@ async function shareImage(location: typeof imageLocation.value) {
         </InsightSection>
       </div>
     </QueryState>
+    <PlaybackFeedback :actions="playback" />
   </div>
 </template>
 
 <style scoped>
+.recap-controls {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.recap-step {
+  inline-size: 32px;
+  padding: 0;
+  flex: none;
+}
+.recap-year-trigger {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.recap-year-trigger svg,
+.recap-share-icon {
+  flex: none;
+  opacity: 0.75;
+}
+.recap-share {
+  flex: none;
+}
+@media (max-width: 900px) {
+  .recap-year {
+    flex: 1;
+    min-width: 0;
+  }
+  .recap-step {
+    inline-size: 40px;
+  }
+}
+/* The phone layout keeps both controls on one row. */
+@media (max-width: 420px) {
+  .recap-share-more {
+    display: none;
+  }
+}
 .recap-tops {
   --columns: 3;
 }

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -32,14 +33,15 @@ func TestSpotifyLoginAndSQLiteSession(t *testing.T) {
 	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	account := oauthflow.Account{
 		SpotifyID: "listener", DisplayName: "Listener", AccessToken: "fixture-access",
-		RefreshToken: "fixture-refresh", ExpiresAt: now.Add(time.Hour),
+		RefreshToken: "fixture-refresh", ExpiresAt: now.Add(time.Hour), ImageURL: "https://i.scdn.co/image/listener",
 	}
 	id, err := repo.SaveSpotifyLogin(ctx, account)
 	if err != nil {
 		t.Fatal(err)
 	}
 	user, err := repo.SessionUser(ctx, id)
-	if err != nil || !user.Admin || user.Timezone != "Europe/Helsinki" || user.WeekStartsOn != 1 {
+	if err != nil || !user.Admin || user.Timezone != "Europe/Helsinki" || user.WeekStartsOn != 1 ||
+		user.ImageURL != account.ImageURL {
 		t.Fatalf("initial user = %+v, error %v", user, err)
 	}
 	if err := db.Write(ctx, func(tx *storage.Tx) error {
@@ -59,6 +61,28 @@ func TestSpotifyLoginAndSQLiteSession(t *testing.T) {
 	if err != nil || user.SpotifyReauthRequired || user.SpotifyAuthorizedAt.IsZero() ||
 		user.SpotifyAuthorizedAt.UnixMilli() != grant.AuthorizedAtMS.Int64 {
 		t.Fatalf("repeat login did not clear reauth: %+v, error %v", user, err)
+	}
+
+	// A repeat login stores the current picture, and a known-expired one is not sent.
+	expired := "https://scontent.xx.fbcdn.net/v/1.jpg?oe=" + strconv.FormatInt(time.Now().Add(-time.Hour).Unix(), 16)
+	account.ImageURL = expired
+	if _, err := repo.SaveSpotifyLogin(ctx, account); err != nil {
+		t.Fatal(err)
+	}
+	if stored, err := db.Read().GetUser(ctx, id); err != nil || stored.SpotifyImageURL != expired || !stored.SpotifyProfileCheckedAtMS.Valid {
+		t.Fatalf("login did not store the profile picture: %+v, error %v", stored, err)
+	}
+	if user, err := repo.SessionUser(ctx, id); err != nil || user.ImageURL != "" {
+		t.Fatalf("expired picture in session: %q, error %v", user.ImageURL, err)
+	}
+	account.ImageURL = "https://i.scdn.co/image/listener"
+	account.AccessToken = "rotated-access"
+	if _, err := repo.SaveSpotifyLogin(ctx, account); err != nil {
+		t.Fatal(err)
+	}
+	// Each sign-in moves the authorization time the session reports.
+	if user, err = repo.SessionUser(ctx, id); err != nil || user.ImageURL != account.ImageURL {
+		t.Fatalf("current picture in session: %q, error %v", user.ImageURL, err)
 	}
 
 	sessions := session.NewManager(repo, false)
@@ -97,6 +121,7 @@ func TestSpotifyLoginAndSQLiteSession(t *testing.T) {
 			t.Fatalf("session response: %d %v", response.Code, err)
 		}
 		if response.Code != http.StatusOK || out.User.GetSpotifyOauthAvailable() != oauthAvailable ||
+			out.User.GetImageUrl() != account.ImageURL ||
 			!out.User.GetSpotifyAuthorizedAt().AsTime().Equal(user.SpotifyAuthorizedAt) ||
 			strings.Contains(response.Body.String(), "fixture-refresh") || strings.Contains(response.Body.String(), "rotated-access") {
 			t.Fatalf("unexpected authorization metadata in session: %d %v", response.Code, out)

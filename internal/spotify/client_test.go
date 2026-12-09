@@ -64,7 +64,7 @@ func TestOAuthExchangeAndProfileUseQueue(t *testing.T) {
 				if req.Header.Get("Authorization") != "Bearer fake-access" {
 					t.Error("profile request did not use exchanged token")
 				}
-				return jsonResponse(200, `{"id":"account","display_name":"Listener"}`), nil
+				return jsonResponse(200, `{"id":"account","display_name":"Listener","images":[{"url":"https://i.scdn.co/image/small","width":64,"height":64},{"url":"https://i.scdn.co/image/large","width":300,"height":300}]}`), nil
 			default:
 				return nil, errors.New("unexpected request URL")
 			}
@@ -93,7 +93,8 @@ func TestOAuthExchangeAndProfileUseQueue(t *testing.T) {
 			t.Fatalf("exchange error %v, expiry %v", err, creds.ExpiresAt)
 		}
 		profile, err := client.Profile(t.Context(), creds.AccessToken)
-		if err != nil || profile != (Profile{ID: "account", DisplayName: "Listener"}) {
+		images := []Image{{URL: "https://i.scdn.co/image/small", Width: 64, Height: 64}, {URL: "https://i.scdn.co/image/large", Width: 300, Height: 300}}
+		if err != nil || profile.ID != "account" || profile.DisplayName != "Listener" || !slices.Equal(profile.Images, images) {
 			t.Fatalf("profile = %+v, error %v", profile, err)
 		}
 		if len(store.events) != 2 || store.events[0].Source != SourceAuth || store.events[1].Source != SourceOther ||

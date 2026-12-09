@@ -6,6 +6,9 @@ import {
   RankingMetric,
   type RankedItem,
 } from "../gen/yourspotify/v1/statistics_pb";
+import type { PlaybackActions } from "../playback/actions";
+import { canPlayArtwork } from "../playback/artwork";
+import PlayableArtwork from "../playback/PlayableArtwork.vue";
 import {
   formatDuration,
   formatSpokenDuration,
@@ -19,9 +22,10 @@ const props = defineProps<{
   catalog: Catalog;
   locale?: string;
   full?: boolean;
-  affinity?: boolean;
   metric?: RankingMetric;
   query?: LocationQueryRaw;
+  // Owner-only playback from song artwork. Shared pages leave it out.
+  playback?: PlaybackActions;
 }>();
 const { itemLocation } = useStatisticsLinks();
 const errors = ref(new Set<string>());
@@ -33,6 +37,12 @@ watch(
     errors.value.clear();
   },
 );
+
+function playable(item: RankedItem) {
+  return (
+    props.catalog.detail === "song" && canPlayArtwork(props.playback, item.id)
+  );
+}
 
 function share(item: RankedItem) {
   const max = metricValue(
@@ -55,7 +65,21 @@ function share(item: RankedItem) {
     <li
       v-for="(item, index) in items"
       :key="item.id"
-      :class="{ 'rank-with-actions': $slots.actions }">
+      :class="{
+        'stats-row-with-actions': $slots.actions,
+        'stats-row-playable playable-artwork-host': playable(item),
+      }">
+      <!-- The play control sits over the cover, outside the row link. -->
+      <span v-if="playable(item)" class="stats-row stats-play-layer">
+        <span></span>
+        <PlayableArtwork
+          class="stats-row-cover stats-play rank-play"
+          :name="item.name"
+          :artists="item.subtitle"
+          playable
+          :busy="playback?.playing.value"
+          @play="playback?.run('play', [item.id])" />
+      </span>
       <component
         :is="item.id ? RouterLink : 'div'"
         class="stats-row"
@@ -83,15 +107,8 @@ function share(item: RankedItem) {
           }}</strong>
           <small v-if="item.subtitle">{{ item.subtitle }}</small>
         </span>
-        <span v-if="affinity" class="stats-row-value num">
-          {{
-            item.score.toLocaleString(locale, {
-              style: "percent",
-              maximumFractionDigits: 1,
-            })
-          }}
-          <span class="stats-sr-only"> affinity</span>
-        </span>
+        <!-- A page can put its own figures in place of the plays. -->
+        <slot v-if="$slots.value" name="value" :item="item" />
         <template v-else>
           <span v-if="full" class="stats-row-track" aria-hidden="true">
             <span :style="{ inlineSize: `${share(item) * 100}%` }"></span>
@@ -119,9 +136,8 @@ function share(item: RankedItem) {
 </template>
 
 <style scoped>
-.rank-with-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 40px;
-  align-items: center;
+.rank-play {
+  background: transparent;
+  color: inherit;
 }
 </style>

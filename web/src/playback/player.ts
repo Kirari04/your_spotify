@@ -8,12 +8,14 @@ import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import {
   actionError,
   type ActionError,
+  onRefreshPlayer,
   playbackClient,
   playerKey,
   settleDelay,
 } from "./actions";
 import {
   confirm,
+  describeFailure,
   type Expectation,
   expectationFor,
   failureDelayFor,
@@ -21,15 +23,24 @@ import {
   needsReconnect,
   optimistic,
   type PlayerCommand,
+  type PlayerFailure,
   type PlayerSnapshot,
   pollDelay,
   positionAt,
   received,
+  reconnects,
 } from "./playerState";
-
-// Other tabs of the same browser learn about commands from this one.
-const channelName = "yourspotify-player";
-type CommandMessage = { owner: string; command: PlayerCommand };
+import {
+  channelName,
+  createLeadership,
+  decodeSnapshot,
+  encodeSnapshot,
+  leaderLock,
+  newer,
+  parseMessage,
+  type SyncMessage,
+  takeoverDelay,
+} from "./playerSync";
 
 export { playerKey, refreshPlayer, settleDelay } from "./actions";
 export * from "./playerState";
@@ -51,15 +62,33 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
     command: PlayerCommand;
     startedAt: number;
   }>();
+  // Only the leading tab reads the player. The others show its replies and
+  // the failure of its latest read.
+  const leading = ref(false);
+  const peerFailure = shallowRef<PlayerFailure>();
   let generation = 0;
   let disposed = false;
   let peerTimer: number | undefined;
+  let takeoverTimer: number | undefined;
+
+  // Other tabs of the same browser share replies and commands with this one.
+  const channel =
+    typeof BroadcastChannel === "undefined"
+      ? undefined
+      : new BroadcastChannel(channelName);
+  function post(message: SyncMessage) {
+    try {
+      channel?.postMessage(message);
+    } catch {
+      // The channel closes with the page.
+    }
+  }
 
   // Spotify can answer a read with the state from before a command, for
   // example to another tab that read while the command was applying. Until
   // a read confirms the command or confirmWindow passes, the command's
   // result is shown. When the window ends with a command still unconfirmed,
-  // the player is read once more. Skips always need that final check.
+  // the leader reads once more. Skips always need that final check.
   let expectations: Expectation[] = [];
   let recheckTimer: number | undefined;
   function expect(queryKey: readonly string[], next: Expectation) {
@@ -92,6 +121,7 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
         expectations = [];
         optimisticSnapshot.value = undefined;
         if (busy.value) return; // Re-enabling the query will read after the command.
+        if (!leading.value) return; // The leader reads for this tab.
         const revision = generation;
         if (query.isFetching.value) {
           // Let an existing read finish so its Retry-After can govern this read.
@@ -101,6 +131,7 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
           disposed ||
           generation !== revision ||
           busy.value ||
+          !leading.value ||
           expectations.length
         )
           return;
@@ -117,6 +148,20 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
     disposed = true;
     window.clearTimeout(recheckTimer);
   });
+
+  // accept shows a reply, read here or by the leader, over the commands
+  // that it may predate.
+  function accept(reply: PlayerSnapshot, queryKey: readonly string[]) {
+    const { snapshot: shown, pending: unconfirmed } = confirm(
+      reply,
+      expectations,
+      Date.now(),
+    );
+    optimisticSnapshot.value = shown === reply ? undefined : shown;
+    expectations = unconfirmed;
+    scheduleRecheck(queryKey);
+  }
+
   const snapshot = computed(() => {
     const base = optimisticSnapshot.value ?? query.data.value;
     const active = activeCommand.value;
@@ -131,8 +176,10 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
       expectations = [];
       optimisticSnapshot.value = undefined;
       activeCommand.value = undefined;
+      peerFailure.value = undefined;
       window.clearTimeout(recheckTimer);
       window.clearTimeout(peerTimer);
+      window.clearTimeout(takeoverTimer);
     },
     { flush: "sync" },
   );
@@ -144,7 +191,9 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
     readonly string[]
   >({
     queryKey: key,
-    enabled: computed(() => Boolean(owner.value) && !busy.value),
+    enabled: computed(
+      () => Boolean(owner.value) && !busy.value && leading.value,
+    ),
     staleTime: 0,
     gcTime: 0,
     retry: false,
@@ -155,20 +204,30 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
       return pollDelay(state.data, Date.now());
     },
     queryFn: async ({ signal, queryKey }): Promise<PlayerSnapshot> => {
-      const response = await playbackClient.getPlayer({}, { signal });
+      const id = queryKey[1];
+      const isCurrent = () =>
+        !signal.aborted && id === owner.value && !disposed;
+      let response;
+      try {
+        response = await playbackClient.getPlayer({}, { signal });
+      } catch (error) {
+        if (isCurrent()) {
+          const previous = queryClient.getQueryData<PlayerSnapshot>(queryKey);
+          post({
+            type: "state",
+            owner: id,
+            snapshot: previous && encodeSnapshot(previous),
+            failure: describeFailure(error),
+          });
+        }
+        throw error;
+      }
       const now = Date.now();
       const previous = queryClient.getQueryData<PlayerSnapshot>(queryKey);
       const reply = received(previous, response.state, now);
-      if (signal.aborted || queryKey[1] !== owner.value || disposed)
-        return reply;
-      const { snapshot: shown, pending: unconfirmed } = confirm(
-        reply,
-        expectations,
-        now,
-      );
-      optimisticSnapshot.value = shown === reply ? undefined : shown;
-      expectations = unconfirmed;
-      scheduleRecheck(queryKey);
+      if (!isCurrent()) return reply;
+      accept(reply, queryKey);
+      post({ type: "state", owner: id, snapshot: encodeSnapshot(reply) });
       return reply;
     },
   });
@@ -182,6 +241,150 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
       }
     },
   );
+
+  // A visible tab of the viewer waits for the leader lock. The browser
+  // hands it on when the leader closes, hides or freezes.
+  const visible = ref(document.visibilityState === "visible");
+  const frozen = ref(false);
+  const onVisibility = () => {
+    visible.value = document.visibilityState === "visible";
+  };
+  const onFreeze = () => (frozen.value = true);
+  const onResume = () => (frozen.value = false);
+  const onPageHide = (event: PageTransitionEvent) => {
+    if (event.persisted) frozen.value = true;
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  document.addEventListener("freeze", onFreeze);
+  document.addEventListener("resume", onResume);
+  window.addEventListener("pagehide", onPageHide);
+  window.addEventListener("pageshow", onResume);
+  const lockName = computed(() =>
+    leaderLock({
+      owner: owner.value,
+      visible: visible.value,
+      frozen: frozen.value,
+    }),
+  );
+  // Without a channel no tab can share its replies, so every tab reads.
+  const locks =
+    channel && typeof navigator !== "undefined" ? navigator.locks : undefined;
+  const leadership = createLeadership(locks, (value) => {
+    leading.value = value;
+  });
+  watch(lockName, (name) => leadership.want(name), { immediate: true });
+
+  // A waiting tab takes the lock from a leader that stopped sending
+  // replies, for example one whose timers the browser throttles.
+  function watchLeader() {
+    window.clearTimeout(takeoverTimer);
+    takeoverTimer = undefined;
+    if (!locks || leading.value || !lockName.value) return;
+    const delay = takeoverDelay(
+      queryClient.getQueryData<PlayerSnapshot>(key.value),
+      peerFailure.value,
+      Date.now(),
+    );
+    if (delay === false) return;
+    takeoverTimer = window.setTimeout(() => leadership.takeOver(), delay);
+  }
+  watch([leading, lockName], watchLeader, { immediate: true });
+
+  // A tab that opens or changes viewer asks the leader for its latest reply.
+  watch(
+    owner,
+    (id) => {
+      if (id) post({ type: "hello", owner: id });
+    },
+    { immediate: true },
+  );
+
+  function share(id: string) {
+    const data = queryClient.getQueryData<PlayerSnapshot>(key.value);
+    const error = query.error.value;
+    if (!data && !error) return; // The first read is still running.
+    post({
+      type: "state",
+      owner: id,
+      snapshot: data && encodeSnapshot(data),
+      failure: error ? describeFailure(error) : undefined,
+    });
+  }
+
+  function refetchSoon(queryKey: readonly string[]) {
+    window.clearTimeout(peerTimer);
+    peerTimer = window.setTimeout(
+      () =>
+        void queryClient.invalidateQueries(
+          { queryKey, exact: true },
+          { cancelRefetch: false },
+        ),
+      settleDelay,
+    );
+  }
+
+  channel?.addEventListener("message", (event: MessageEvent) => {
+    const message = parseMessage(event.data, owner.value);
+    if (!message || disposed) return;
+    const queryKey = key.value;
+    switch (message.type) {
+      case "hello":
+        if (leading.value) share(message.owner);
+        return;
+      case "refresh":
+        if (leading.value) {
+          void queryClient.invalidateQueries(
+            { queryKey, exact: true },
+            { cancelRefetch: false },
+          );
+        }
+        return;
+      case "command":
+        expect(queryKey, expectationFor(message.command, Date.now()));
+        // The leader reads the result for every tab once Spotify settles.
+        if (leading.value) refetchSoon(queryKey);
+        return;
+      case "state": {
+        if (
+          message.failure?.code === Code.Unauthenticated &&
+          peerFailure.value?.code !== Code.Unauthenticated
+        ) {
+          void queryClient.invalidateQueries({ queryKey: sessionKey });
+        }
+        peerFailure.value = message.failure;
+        if (message.snapshot) {
+          const incoming = decodeSnapshot(message.snapshot);
+          if (
+            newer(queryClient.getQueryData<PlayerSnapshot>(queryKey), incoming)
+          ) {
+            accept(incoming, queryKey);
+            queryClient.setQueryData(queryKey, incoming);
+          }
+        }
+        watchLeader();
+        return;
+      }
+    }
+  });
+  onScopeDispose(
+    onRefreshPlayer(() => {
+      // The leader's own query was invalidated with the others.
+      if (!leading.value && owner.value) {
+        post({ type: "refresh", owner: owner.value });
+      }
+    }),
+  );
+  onScopeDispose(() => {
+    window.clearTimeout(peerTimer);
+    window.clearTimeout(takeoverTimer);
+    document.removeEventListener("visibilitychange", onVisibility);
+    document.removeEventListener("freeze", onFreeze);
+    document.removeEventListener("resume", onResume);
+    window.removeEventListener("pagehide", onPageHide);
+    window.removeEventListener("pageshow", onResume);
+    leadership.dispose();
+    channel?.close();
+  });
 
   const now = ref(Date.now());
   let ticker: number | undefined;
@@ -216,32 +419,6 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
   });
   watch(owner, () => showNotice(undefined));
 
-  const channel =
-    typeof BroadcastChannel === "undefined"
-      ? undefined
-      : new BroadcastChannel(channelName);
-  channel?.addEventListener("message", (event: MessageEvent) => {
-    const message = event.data as Partial<CommandMessage> | undefined;
-    if (!message?.command || !owner.value || message.owner !== owner.value) {
-      return;
-    }
-    const queryKey = key.value;
-    expect(queryKey, expectationFor(message.command, Date.now()));
-    window.clearTimeout(peerTimer);
-    peerTimer = window.setTimeout(
-      () =>
-        void queryClient.invalidateQueries(
-          { queryKey, exact: true },
-          { cancelRefetch: false },
-        ),
-      settleDelay,
-    );
-  });
-  onScopeDispose(() => {
-    window.clearTimeout(peerTimer);
-    channel?.close();
-  });
-
   // Spotify does not guarantee the order of player commands, so each one
   // waits for the previous answer. Reads pause until Spotify settles.
   let chain = Promise.resolve();
@@ -271,7 +448,7 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
         if (isCurrent()) {
           optimisticSnapshot.value = snapshot.value;
           expect(queryKey, expectationFor(command, Date.now()));
-          channel?.postMessage({ owner: id, command } satisfies CommandMessage);
+          post({ type: "command", owner: id, command });
         }
         return true;
       } catch (error) {
@@ -290,7 +467,8 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
     });
     chain = result.then(() => {
       if (--pending || disposed) return;
-      // Re-enabling the query reads the state again after Spotify settles.
+      // Re-enabling the leader's query reads the state again after Spotify
+      // settles. Another leader reads once the command message reaches it.
       settleTimer = window.setTimeout(() => {
         if (!expectations.length) optimisticSnapshot.value = undefined;
         busy.value = false;
@@ -301,7 +479,10 @@ export function usePlayer(user: () => SessionUser | null | undefined) {
 
   const position = computed(() => positionAt(snapshot.value, now.value));
   const reconnect = computed(
-    () => Boolean(owner.value) && needsReconnect(query.error.value),
+    () =>
+      Boolean(owner.value) &&
+      (needsReconnect(query.error.value) ||
+        (!leading.value && reconnects(peerFailure.value))),
   );
 
   return {

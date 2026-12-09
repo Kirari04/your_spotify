@@ -463,3 +463,32 @@ func TestPartialCatalogCanRecoverAndDefinitiveMissesStayCached(t *testing.T) {
 		t.Fatalf("track lookup miss = %+v", stored)
 	}
 }
+
+func TestProfileImageRoundTripsThroughPollAccounts(t *testing.T) {
+	db, store, _ := testStore(t)
+	ctx := t.Context()
+	check(t, db.Write(ctx, func(tx *storage.Tx) error {
+		_, err := tx.CreateUser(ctx, storedb.CreateUserParams{SpotifyID: "listener", DisplayName: "Renamed"})
+		return err
+	}))
+	accounts, err := store.ListPollAccounts(ctx)
+	check(t, err)
+	if !reflect.DeepEqual(accounts, []spotify.PollAccount{{UserID: "listener"}}) {
+		t.Fatalf("unread profile = %+v", accounts)
+	}
+	at := time.Date(2026, 12, 9, 8, 30, 0, 123_000_000, time.FixedZone("east", 7200))
+	check(t, store.SaveProfileImage(ctx, "listener", "https://i.scdn.co/image/large", at))
+	accounts, err = store.ListPollAccounts(ctx)
+	check(t, err)
+	want := []spotify.PollAccount{{UserID: "listener", ImageURL: "https://i.scdn.co/image/large", ProfileCheckedAt: at.UTC()}}
+	if !reflect.DeepEqual(accounts, want) {
+		t.Fatalf("saved profile = %+v, want %+v", accounts, want)
+	}
+	// A profile without a picture clears the stored one and keeps the display name.
+	check(t, store.SaveProfileImage(ctx, "listener", "", at.Add(time.Hour)))
+	user, err := db.Read().GetUserBySpotifyID(ctx, "listener")
+	check(t, err)
+	if user.SpotifyImageURL != "" || user.DisplayName != "Renamed" || user.SpotifyProfileCheckedAtMS.Int64 != at.Add(time.Hour).UnixMilli() {
+		t.Fatalf("cleared profile = %+v", user)
+	}
+}

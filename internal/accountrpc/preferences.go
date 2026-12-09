@@ -90,10 +90,8 @@ func validatePreferences(req *v1.UpdatePreferencesRequest) error {
 		}
 	}
 	if req.StatsPeriod != nil {
-		switch *req.StatsPeriod {
-		case "day", "week", "month", "year":
-		default:
-			return connect.NewError(connect.CodeInvalidArgument, "stats_period must be day, week, month or year")
+		if _, ok := statsPeriod(*req.StatsPeriod); !ok {
+			return connect.NewError(connect.CodeInvalidArgument, "stats_period must be 24h, 7d, 30d, 12m or all")
 		}
 	}
 	if req.TopItems != nil && (*req.TopItems < 5 || *req.TopItems > 50) {
@@ -119,7 +117,7 @@ func applyPreferences(current storedb.UserSetting, req *v1.UpdatePreferencesRequ
 		current.MetricUsed = *req.Metric
 	}
 	if req.StatsPeriod != nil {
-		current.PreferredStatsPeriod = *req.StatsPeriod
+		current.PreferredStatsPeriod, _ = statsPeriod(*req.StatsPeriod)
 	}
 	if req.TopItems != nil {
 		current.NbElements = int64(*req.TopItems)
@@ -133,7 +131,33 @@ func applyPreferences(current storedb.UserSetting, req *v1.UpdatePreferencesRequ
 func preferences(settings storedb.UserSetting) *v1.Preferences {
 	return &v1.Preferences{
 		Theme: settings.DarkMode, Timezone: settings.Timezone.String, DateFormat: settings.DateFormat,
-		WeekStartsOn: uint32(settings.WeekStartsOn), Metric: settings.MetricUsed, StatsPeriod: settings.PreferredStatsPeriod,
+		WeekStartsOn: uint32(settings.WeekStartsOn), Metric: settings.MetricUsed, StatsPeriod: storedStatsPeriod(settings.PreferredStatsPeriod),
 		TopItems: uint32(settings.NbElements), GroupHistory: settings.HistoryLine,
 	}
+}
+
+// statsPeriod returns the default statistics window for a requested value.
+// Statistics pages open on a rolling window: the last 24 hours, 7 or 30 days,
+// 12 months, or all time. Older clients and imported settings name a
+// calendar unit, which maps onto the nearest window. "day" was the default
+// nobody had to choose, so it maps onto the 30-day default instead of 24h.
+func statsPeriod(value string) (string, bool) {
+	switch value {
+	case "24h", "7d", "30d", "12m", "all":
+		return value, true
+	case "day", "month":
+		return "30d", true
+	case "week":
+		return "7d", true
+	case "year":
+		return "12m", true
+	}
+	return "", false
+}
+
+func storedStatsPeriod(value string) string {
+	if period, ok := statsPeriod(value); ok {
+		return period
+	}
+	return "30d"
 }

@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useRoute } from "vue-router";
 
 import PageHero from "../components/PageHero.vue";
+import { useEmptyPeriod } from "../statistics/emptyPeriod";
 import {
   catalog,
   dateLabel,
@@ -29,6 +30,7 @@ import "./styles.css";
 
 const route = useRoute();
 const context = useInsights("all");
+const emptyState = useEmptyPeriod(context);
 const { locale, query } = context;
 const { data, isPending, isError, isPlaceholderData, refetch } =
   usePeriodInsight(context, "taste", (input, signal) =>
@@ -162,8 +164,9 @@ function releaseLabel(value: string) {
     <PageHero
       :title="title"
       :name="
-        !list && total > 0n
-          ? (genres[0]?.genre ?? artist?.name ?? 'Your listening taste')
+        !list
+          ? (total > 0n && (genres[0]?.genre ?? artist?.name)) ||
+            'Your listening taste'
           : undefined
       "
       :cover="!list ? artist?.imageUrl : undefined"
@@ -176,7 +179,10 @@ function releaseLabel(value: string) {
           {{ percent(genres[0].total?.listens ?? 0n, total, locale) }} of your
           plays</template
         >
-        <template v-else>No genre tags are available for this period.</template>
+        <template v-else-if="total > 0n"
+          >No genre tags are available for this period.</template
+        >
+        <template v-else>The genres and eras you play.</template>
         <template v-if="artist?.id">
           ·
           <RouterLink :to="itemLocation(catalog[1], artist.id, query)">{{
@@ -190,9 +196,10 @@ function releaseLabel(value: string) {
     >
     <QueryState
       subject="listening taste"
-      :pending="isPending"
+      :pending="isPending || (isPlaceholderData && total === 0n)"
       :failed="isError"
       :empty="total === 0n"
+      :empty-state="emptyState"
       @retry="refetch">
       <template #loading>
         <div class="insight-skeleton">

@@ -1,17 +1,30 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 
 import type { RankedItem } from "../gen/yourspotify/v1/statistics_pb";
+import type { PlaybackActions } from "../playback/actions";
+import { canPlayArtwork } from "../playback/artwork";
+import PlayableArtwork from "../playback/PlayableArtwork.vue";
 
-defineProps<{ item?: RankedItem; round?: boolean }>();
+const props = defineProps<{
+  item?: RankedItem;
+  round?: boolean;
+  // Song artwork plays the song for the signed-in owner.
+  playback?: PlaybackActions;
+}>();
 const failed = ref("");
+const playable = computed(() => canPlayArtwork(props.playback, props.item?.id));
 </script>
 
 <template>
-  <span
+  <PlayableArtwork
     class="story-artwork"
     :class="{ 'story-artwork-round': round }"
-    aria-hidden="true">
+    :name="item?.name ?? ''"
+    :artists="item?.subtitle"
+    :playable="playable"
+    :busy="playback?.playing.value"
+    @play="item && playback?.run('play', [item.id])">
     <img
       v-if="item?.imageUrl && failed !== item.imageUrl"
       :src="item.imageUrl"
@@ -19,5 +32,5 @@ const failed = ref("");
       loading="lazy"
       @error="failed = item.imageUrl" />
     <span v-else>{{ item?.name.charAt(0).toUpperCase() }}</span>
-  </span>
+  </PlayableArtwork>
 </template>

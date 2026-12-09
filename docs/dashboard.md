@@ -10,7 +10,7 @@ After you [install YourSpotify](./installation.md) and sign in:
 4. **Explore.** Use **Overview** for totals and trends, **Charts** for your top songs, artists and albums, and the [insights](#listening-insights) for patterns. Press <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> on a Mac) or select **Search** to jump to any song, artist or album.
 5. **Share if you like.** Under **Settings → Account**, create a read-only link to your statistics for friends.
 
-Administrators can control registrations, affinity, and duplicate merging under **Settings → Admin** and monitor Spotify's limits under **Settings → Spotify API**.
+Administrators manage the whole instance in the [admin panel](#admin-panel).
 
 ## Listening insights
 
@@ -21,14 +21,54 @@ Administrators can control registrations, affinity, and duplicate merging under 
 - **On this day** revisits what you heard on the same date in previous years.
 - **Recap** compares a year with the previous one and lets you export a shareable image.
 
+## Affinity
+
+**Affinity**, under **Collaborative**, compares your listening with other people on the same instance. Pick one or more people at the top of the page: you are always included, and when only one other person uses the instance, they are picked for you. Then choose whether to compare songs, artists or albums, and how to rank them:
+
+- **In common** puts first what you all play. Each song, artist or album counts as much as the person who plays it least, so only what everyone played is listed.
+- **Blended** averages everyone's share, so one person's favorite can rank high even if the others rarely play it.
+
+The results update as soon as you change the people, the options or the [period](#periods). A sentence above the list says how many songs, artists or albums you all played in the period. Each row shows everyone's plays with a bar for the share of their own listening, in the same color as their name above. If you have nothing in common, the page suggests a longer period, artists, or the blended ranking.
+
+The address keeps the people, the options and the period, so you can share a comparison, reload it, or go back to an earlier one. Administrators can turn Affinity off under **Admin → Features**.
+
+## Periods
+
+Overview, Charts, History and the insights show one period at a time. The buttons at the top of the page choose a period that ends now:
+
+- **24h**: the last 24 hours, hour by hour.
+- **7d** and **30d**: the last 7 or 30 days including today, day by day.
+- **12m**: the last 12 months including the current one, month by month.
+- **All time**: everything since your first recorded play.
+
+Overview, Charts and the insights open on the default period from **Settings → Statistics**, which is the last 30 days unless you change it. History opens on the last 30 days, and song, artist and album pages keep the period of the page you came from. Days and months follow the timezone in your settings, and shared statistics follow the owner's.
+
+The arrows beside the dates move the period back or forward by its own length: on the last 30 days, the left arrow shows the 30 days before them. While you look at an earlier period, the dates show which one it is, and the right arrow brings you back to the period that ends now. "vs previous period" compares the figures with the period of the same length just before.
+
+Select the dates to open the calendar and choose a single day or a range of days. Its shortcuts include **Last 90 days**, **This month**, **Last month**, **This year** and **Last year**. After choosing a calendar month or year, the arrows step a month or a year at a time. Recap, On this day and Your story always use calendar dates.
+
+The address keeps the period, so a link, including one to shared statistics, opens the same dates. Add `?period=24h`, `7d`, `30d`, `12m` or `all` to choose a period that ends now.
+
 ## Spotify player
 
 When Spotify is playing on one of your devices, a player appears at the bottom of the dashboard. It shows the artwork, track, artists, device, and elapsed time, and links to the song's page and to Spotify. You can pause, resume, skip, seek, and change shuffle, repeat, and volume. On a phone, tap the artwork or swipe up on the compact player to open the full controls. Swipe down from the full player's header or tap the down arrow to close it.
 
-The options menu on songs in **History**, the charts, the overview, song and artist pages, and album tracklists offers **Play** and **Add to queue**. In **History**, these actions also apply to a selection of listens: up to 100 tracks can be played and up to 20 can be queued at once.
+The options menu on songs in **History**, the charts, the overview, song and artist pages, and album tracklists offers **Play** and **Add to queue**. In **History**, these actions also apply to a selection of listens: up to 100 tracks can be played and up to 20 can be queued at once. Wherever a song is listed with its artwork, including History, the charts, the overview, song, artist and album pages, the insights, and search, clicking the artwork plays the song. A play button appears over the artwork when you hover over the row or move keyboard focus to it, and touch screens show a small play badge on the artwork instead. An album's tracklist leaves out the artwork, so there the track number turns into the play button in the same way. Shared statistics pages, local files, and tracks without a Spotify ID have no play button.
 
-Spotify only accepts playback commands from Premium accounts and from devices that allow remote control. While the page is visible, the player reads playback about once a minute and again right after each song ends, and the elapsed time advances in between. If Spotify keeps reporting a song after it should have ended, the player checks less often, down to once a minute. Changes you make in YourSpotify show right away in every open tab, and changes made in another Spotify app can take up to a minute to appear. Open tabs share these reads, and the player pauses when Spotify limits requests. If your Spotify sign-in does not include access to playback, the player asks you to reconnect Spotify. Shared statistics never show the player.
+Spotify only accepts playback commands from Premium accounts and from devices that allow remote control. While the page is visible, the player reads playback about once a minute and again right after each song ends, and the elapsed time advances in between. If Spotify keeps reporting a song after it should have ended, the player checks less often, down to once a minute. Changes you make in YourSpotify show right away in every open tab, and changes made in another Spotify app can take up to a minute to appear. One visible tab reads playback for all of your open tabs in the browser and passes each reply to the others, so a newly opened tab shows the player right away and more tabs do not mean more requests to Spotify. When that tab closes or is hidden, another visible tab takes over. The player pauses when Spotify limits requests. If your Spotify sign-in does not include access to playback, the player asks you to reconnect Spotify. Shared statistics never show the player.
 
 ## Saving and removing
 
 You can save lists such as hooked songs, forgotten favorites, and evergreen songs as Spotify playlists. Remove individual listens from **History** to exclude them from statistics. Use **Undo** or the removed listens list in Settings to restore them.
+
+## Admin panel
+
+Administrators open the admin panel with **Admin** in the sidebar or the account menu, or under **More** on a phone. Other people don't see it, and the server refuses its requests from anyone who is not an administrator. Each section has its own address:
+
+- **Overview** shows the number of accounts and stored listens, the size of the database, the version, Spotify request use against the limits, background work, and the instance switches.
+- **Users** lists every account with its role. Make someone an administrator, remove the role, delete an account with its history, or close registrations. The instance always keeps at least one administrator.
+- **Spotify & limits** shows the requests YourSpotify sent to Spotify by period and source, recent rate limits, any block from Spotify, and the [request limits](./imports.md) that pause background work.
+- **Data & maintenance** shows history imports from every account, MusicBrainz genre lookups, and the lookup and merge of duplicate songs by ISRC, and explains how to [back up](./backup.md).
+- **Features** turns registrations and [Affinity](#affinity) on or off for everyone.
+
+**Settings** holds only your own account: your display name, theme, Spotify connection and share link, your time zone and statistics preferences, removed listens, blacklisted artists, and your imports.

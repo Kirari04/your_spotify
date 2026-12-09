@@ -17,8 +17,13 @@ import {
   mdiHomeOutline,
   mdiMagnify,
   mdiMusicNote,
+  mdiShieldAccountOutline,
+  mdiSpotify,
   mdiTextBoxOutline,
+  mdiCircleHalfFull,
   mdiAccountMultipleOutline,
+  mdiWeatherNight,
+  mdiWhiteBalanceSunny,
 } from "@mdi/js";
 import {
   DialogClose,
@@ -31,6 +36,7 @@ import {
   DialogTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuPortal,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -40,25 +46,45 @@ import {
   RadioGroupItem,
   RadioGroupRoot,
 } from "reka-ui";
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
+import { showsAdmin } from "../admin/sections";
 import { useCatalogSearchShortcut } from "../catalog/catalog";
 import CatalogSearchDialog from "../catalog/CatalogSearchDialog.vue";
 import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import { useSaveTheme } from "../settings/account";
 import { theme } from "../theme";
+import AccountAvatar from "./AccountAvatar.vue";
+import {
+  accountName,
+  accountStatus,
+  stepTheme,
+  type ThemeChoice,
+} from "./accountIdentity";
 import BrandMark from "./BrandMark.vue";
 import Icon from "./Icon.vue";
 import LoadingSpinner from "./LoadingSpinner.vue";
 
-defineProps<{ user: SessionUser; loggingOut: boolean }>();
+const props = defineProps<{ user: SessionUser; loggingOut: boolean }>();
 const emit = defineEmits<{ logout: [] }>();
+const name = computed(() => accountName(props.user));
+const status = computed(() => accountStatus(props.user));
+const isAdmin = computed(() => showsAdmin(props.user));
+// The icon-only sidebar opens the menu beside the rail instead of over it.
+const narrowQuery = matchMedia("(max-width: 1100px)");
+const narrow = ref(narrowQuery.matches);
+const onNarrow = (event: MediaQueryListEvent) => {
+  narrow.value = event.matches;
+};
+narrowQuery.addEventListener("change", onNarrow);
+onBeforeUnmount(() => narrowQuery.removeEventListener("change", onNarrow));
 const route = useRoute();
 const { saveTheme } = useSaveTheme();
 const themeError = ref("");
 const searchOpen = ref(false);
 const moreOpen = ref(false);
+const accountOpen = ref(false);
 watch(
   () => route.fullPath,
   () => {
@@ -143,6 +169,21 @@ const groups = [
     ],
   },
 ];
+// Only admins see the admin panel. On a phone it sits with Settings.
+const adminGroup = {
+  label: "Instance",
+  items: [
+    {
+      label: "Admin",
+      to: "/admin",
+      icon: mdiShieldAccountOutline,
+      enabled: true,
+    },
+  ],
+};
+const sidebarGroups = computed(() =>
+  isAdmin.value ? [...groups, adminGroup] : groups,
+);
 const phoneGroups = groups
   .filter((group) => group.label !== "Charts")
   .map((group) => ({
@@ -151,13 +192,35 @@ const phoneGroups = groups
     items: group.items.filter((item) => item.to !== "/overview"),
   }));
 const themes = [
-  { value: "system", label: "System theme" },
-  { value: "light", label: "Light mode" },
-  { value: "dark", label: "Dark mode" },
-] as const;
+  { value: "system", label: "System", icon: mdiCircleHalfFull },
+  { value: "light", label: "Light", icon: mdiWhiteBalanceSunny },
+  { value: "dark", label: "Dark", icon: mdiWeatherNight },
+] as const satisfies readonly {
+  value: ThemeChoice;
+  label: string;
+  icon: string;
+}[];
+const themeOrder = themes.map((item) => item.value);
+
+// The theme options sit in one row, so left and right arrows move between
+// them as well as the menu's up and down.
+function moveThemeFocus(event: KeyboardEvent) {
+  const option = (event.target as HTMLElement).closest<HTMLElement>(
+    "[data-theme-option]",
+  );
+  const current = option?.dataset.themeOption as ThemeChoice | undefined;
+  if (!option || !current) return;
+  const next = stepTheme(themeOrder, current, event.key);
+  if (!next) return;
+  event.preventDefault();
+  option.parentElement
+    ?.querySelector<HTMLElement>(`[data-theme-option="${next}"]`)
+    ?.focus();
+}
 
 function isActive(path: string) {
   if (path === "/history" && route.query.removed === "1") return false;
+  if (path === "/admin") return route.name === "admin";
   if (path === "/collaborative/affinity") {
     return (
       route.name === "stats-affinity" || route.name === "stats-affinity-top"
@@ -172,6 +235,7 @@ const removedLocation = {
 const moreActive = computed(
   () =>
     route.name === "settings" ||
+    route.name === "admin" ||
     route.query.removed === "1" ||
     phoneGroups.some((group) => group.items.some((item) => isActive(item.to))),
 );
@@ -194,7 +258,7 @@ const moreActive = computed(
       <span class="wide">Search</span><kbd class="wide shortcut">Ctrl+K</kbd>
     </button>
     <nav aria-label="Main" class="navigation">
-      <div v-for="group in groups" :key="group.label" class="group">
+      <div v-for="group in sidebarGroups" :key="group.label" class="group">
         <div v-if="group.label" class="label group-label wide">
           {{ group.label }}
         </div>
@@ -225,50 +289,92 @@ const moreActive = computed(
       </div>
     </nav>
     <div class="footer">
-      <DropdownMenuRoot>
+      <DropdownMenuRoot v-model:open="accountOpen">
         <DropdownMenuTrigger as-child>
-          <button type="button" class="account" aria-label="Account">
-            <span class="avatar" aria-hidden="true">
-              <LoadingSpinner v-if="loggingOut" />
-              <template v-else>{{
-                (user.displayName || user.id).slice(0, 1).toUpperCase()
-              }}</template>
-            </span>
-            <span class="username wide">{{ user.displayName || user.id }}</span>
+          <button
+            type="button"
+            class="account"
+            aria-label="Account"
+            :title="narrow ? name : undefined">
+            <AccountAvatar :name="name" :src="user.imageUrl">
+              <span v-if="loggingOut" class="avatar-busy"
+                ><LoadingSpinner
+              /></span>
+            </AccountAvatar>
+            <span class="username wide">{{ name }}</span>
             <Icon class="chevron wide" :path="mdiChevronUp" :size="20" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuPortal>
           <DropdownMenuContent
-            class="menu"
-            side="top"
-            align="start"
-            :side-offset="6">
+            class="menu account-menu"
+            :side="narrow ? 'right' : 'top'"
+            :align="narrow ? 'end' : 'start'"
+            :side-offset="narrow ? 10 : 6"
+            :collision-padding="8">
+            <DropdownMenuLabel class="account-menu-head">
+              <AccountAvatar :name="name" :src="user.imageUrl" :size="36" />
+              <span class="account-menu-who">
+                <span class="account-menu-name" :title="name">{{ name }}</span>
+                <span
+                  class="account-menu-status"
+                  :class="{ attention: user.spotifyReauthRequired }">
+                  <Icon :path="mdiSpotify" :size="14" />{{ status }}
+                </span>
+              </span>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator class="menu-separator" />
             <DropdownMenuItem as-child class="menu-item">
-              <RouterLink to="/settings">Settings</RouterLink>
+              <RouterLink to="/settings"
+                ><Icon :path="mdiCogOutline" :size="18" />Settings</RouterLink
+              >
+            </DropdownMenuItem>
+            <DropdownMenuItem v-if="isAdmin" as-child class="menu-item">
+              <RouterLink to="/admin"
+                ><Icon
+                  :path="mdiShieldAccountOutline"
+                  :size="18" />Admin</RouterLink
+              >
             </DropdownMenuItem>
             <DropdownMenuItem as-child class="menu-item">
-              <RouterLink :to="removedLocation">Removed listens</RouterLink>
+              <RouterLink :to="removedLocation"
+                ><Icon :path="mdiDeleteRestore" :size="18" />Removed
+                listens</RouterLink
+              >
             </DropdownMenuItem>
             <DropdownMenuSeparator class="menu-separator" />
+            <DropdownMenuLabel id="account-theme-label" class="menu-label"
+              >Theme</DropdownMenuLabel
+            >
             <DropdownMenuRadioGroup
+              class="account-theme"
+              aria-labelledby="account-theme-label"
               :model-value="theme"
-              @update:model-value="changeTheme">
+              @update:model-value="changeTheme"
+              @keydown="moveThemeFocus">
               <DropdownMenuRadioItem
                 v-for="item in themes"
                 :key="item.value"
                 :value="item.value"
-                class="menu-item">
-                {{ item.label }}
+                :data-theme-option="item.value"
+                class="account-theme-item"
+                @select="$event.preventDefault()">
+                <Icon :path="item.icon" :size="16" />{{ item.label }}
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
+            <p v-if="themeError" class="account-menu-error" role="alert">
+              {{ themeError }}
+            </p>
             <DropdownMenuSeparator class="menu-separator" />
             <DropdownMenuItem
-              class="menu-item"
+              class="menu-item account-logout"
               :disabled="loggingOut"
-              @select="emit('logout')"
-              >{{ loggingOut ? "Logging out…" : "Log out" }}</DropdownMenuItem
-            >
+              @select="emit('logout')">
+              <LoadingSpinner v-if="loggingOut" class="account-logout-busy" />
+              <Icon v-else :path="mdiLogout" :size="18" />{{
+                loggingOut ? "Logging out…" : "Log out"
+              }}
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenuPortal>
       </DropdownMenuRoot>
@@ -277,7 +383,10 @@ const moreActive = computed(
 
   <main id="main" class="content" tabindex="-1">
     <span v-if="loggingOut" class="sr-only" role="status">Logging out…</span>
-    <p v-if="themeError && !moreOpen" class="status-strip" role="alert">
+    <p
+      v-if="themeError && !moreOpen && !accountOpen"
+      class="status-strip"
+      role="alert">
       {{ themeError }}
     </p>
     <slot />
@@ -342,10 +451,20 @@ const moreActive = computed(
               </div>
             </section>
           </nav>
-          <section class="sheet-account">
-            <h3 class="label sheet-label">
-              {{ user.displayName || user.id }}
-            </h3>
+          <section class="sheet-account" aria-labelledby="sheet-account-name">
+            <div class="sheet-account-head">
+              <AccountAvatar :name="name" :src="user.imageUrl" :size="40" />
+              <span class="account-menu-who">
+                <h3 id="sheet-account-name" class="account-menu-name">
+                  {{ name }}
+                </h3>
+                <span
+                  class="account-menu-status"
+                  :class="{ attention: user.spotifyReauthRequired }">
+                  <Icon :path="mdiSpotify" :size="14" />{{ status }}
+                </span>
+              </span>
+            </div>
             <div class="sheet-grid">
               <RouterLink
                 to="/settings"
@@ -355,6 +474,14 @@ const moreActive = computed(
                 <Icon :path="mdiCogOutline" :size="20" />Settings
               </RouterLink>
               <RouterLink
+                v-if="isAdmin"
+                to="/admin"
+                class="sheet-item"
+                :aria-current="route.name === 'admin' ? 'page' : undefined"
+                @click="moreOpen = false">
+                <Icon :path="mdiShieldAccountOutline" :size="20" />Admin
+              </RouterLink>
+              <RouterLink
                 :to="removedLocation"
                 class="sheet-item"
                 :aria-current="route.query.removed === '1' ? 'page' : undefined"
@@ -362,22 +489,25 @@ const moreActive = computed(
                 <Icon :path="mdiDeleteRestore" :size="20" />Removed listens
               </RouterLink>
             </div>
+            <h4 id="sheet-theme-label" class="label sheet-label">Theme</h4>
             <RadioGroupRoot
               :model-value="theme"
-              class="sheet-theme"
-              aria-label="Theme"
+              class="account-theme sheet-theme"
+              aria-labelledby="sheet-theme-label"
+              orientation="horizontal"
               @update:model-value="changeTheme">
               <RadioGroupItem
                 v-for="item in themes"
                 :key="item.value"
                 :value="item.value"
-                class="sheet-theme-item">
-                {{ item.label }}
+                class="account-theme-item">
+                <Icon :path="item.icon" :size="18" />{{ item.label }}
               </RadioGroupItem>
             </RadioGroupRoot>
             <p v-if="themeError" class="notice" role="alert">
               {{ themeError }}
             </p>
+            <hr class="sheet-separator" />
             <button
               type="button"
               class="sheet-item sheet-logout"
@@ -392,7 +522,7 @@ const moreActive = computed(
       </DialogPortal>
     </DialogRoot>
   </nav>
-  <CatalogSearchDialog v-model:open="searchOpen" />
+  <CatalogSearchDialog v-model:open="searchOpen" :user="user" />
 </template>
 
 <style scoped>
@@ -492,28 +622,35 @@ a.nav-item:hover {
   padding-top: 14px;
   width: 100%;
 }
+/* The divider sits outside the button so its highlight keeps the nav items'
+   rounded inset shape */
+.footer::before {
+  content: "";
+  display: block;
+  margin-bottom: 6px;
+  border-top: 1px solid var(--line);
+}
+/* Same inset, radius and label column as .nav-item; the 26px avatar is
+   centred on the 18px icon column */
 .account {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   width: 100%;
-  padding: 10px 8px 2px;
+  padding: 4px 8px 4px 4px;
   border: none;
-  border-top: 1px solid var(--line);
+  border-radius: 5px;
   background: none;
   text-align: left;
   cursor: pointer;
 }
-.avatar {
-  width: 26px;
-  height: 26px;
-  flex: none;
-  border-radius: 50%;
+.avatar-busy {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  background: var(--line);
-  font-size: 12px;
-  font-weight: 600;
+  background: color-mix(in srgb, var(--rail) 70%, transparent);
+  font-size: 14px;
 }
 .username {
   min-width: 0;
@@ -594,7 +731,7 @@ a.nav-item:hover {
   }
   .account {
     justify-content: center;
-    padding: 10px 0 2px;
+    padding: 4px 0;
   }
 }
 
@@ -730,38 +867,33 @@ a.nav-item:hover {
 .sheet-item:active:not(:disabled) {
   background: color-mix(in srgb, var(--text) 9%, transparent);
 }
-.sheet-item:focus-visible,
-.sheet-theme-item:focus-visible {
+.sheet-item:focus-visible {
   outline-offset: -2px;
 }
+.sheet-account-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 4px 10px;
+}
+.sheet-account-head .account-menu-name {
+  font-size: 16px;
+}
 .sheet-theme {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow: hidden;
+  margin-bottom: 4px;
 }
-.sheet-theme-item {
+.sheet-theme .account-theme-item {
   min-height: 44px;
-  padding: 6px 4px;
+  font-size: 14px;
+}
+.sheet-separator {
+  margin: 12px 0 8px;
   border: 0;
-  background: transparent;
-  color: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-.sheet-theme-item + .sheet-theme-item {
-  border-left: 1px solid var(--line);
-}
-.sheet-theme-item[data-state="checked"] {
-  color: var(--bg);
-  background: var(--text);
+  border-top: 1px solid var(--line);
 }
 .sheet-logout {
   width: 100%;
-  margin-top: 8px;
-  color: var(--down);
+  color: color-mix(in srgb, var(--down) 80%, var(--text));
 }
 .sheet-logout svg {
   color: currentColor;
@@ -787,6 +919,137 @@ a.nav-item:hover {
   }
   .sheet-overlay[data-state="closed"] {
     animation: sheet-fade 160ms ease-in reverse both;
+  }
+}
+/* The account menu and the phone sheet's account section */
+.account-menu {
+  width: 248px;
+  padding: 6px;
+}
+.account-menu .menu-item {
+  padding: 6px 10px;
+  border-radius: var(--radius-s);
+}
+.account-menu .menu-item svg {
+  flex: none;
+  color: var(--muted);
+}
+.account-menu .menu-separator {
+  margin: 6px -6px;
+}
+.account-menu .menu-label {
+  padding: 4px 10px 6px;
+  font-weight: 500;
+}
+.account-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 8px;
+}
+.account-menu-who {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.account-menu-name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-menu-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.25;
+}
+.account-menu-status svg {
+  flex: none;
+}
+.account-menu-status.attention {
+  color: var(--down);
+}
+/* A segmented control: the choices share one rounded track and the current
+   one is drawn solid, like the primary button */
+.account-theme {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.account-theme-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.account-theme-item svg {
+  flex: none;
+}
+.account-theme-item[data-highlighted],
+.account-theme-item:focus-visible {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+.account-theme-item[data-state="checked"] {
+  color: var(--bg);
+  background: var(--text);
+}
+/* Keyboard focus on the current choice still needs a visible ring */
+.account-theme-item:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--text) 55%, var(--tint));
+  outline-offset: 1px;
+}
+@media (hover: hover) {
+  .account-theme-item:hover:not([data-state="checked"]) {
+    color: var(--text);
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+  }
+}
+.account-menu-error {
+  margin: 6px 4px 0;
+  color: var(--down);
+  font-size: 12px;
+}
+/* Log out is set apart and drawn in a quiet red that strengthens on focus */
+.account-menu .account-logout {
+  color: color-mix(in srgb, var(--down) 80%, var(--text));
+}
+.account-menu .account-logout svg {
+  color: currentColor;
+}
+.account-menu .account-logout[data-highlighted] {
+  color: var(--down);
+  background: color-mix(in srgb, var(--down) 12%, transparent);
+}
+.account-logout-busy {
+  font-size: 16px;
+  margin-inline: 1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .account-theme-item {
+    transition:
+      background-color var(--motion-fast) ease,
+      color var(--motion-fast) ease;
   }
 }
 @keyframes sheet-in {

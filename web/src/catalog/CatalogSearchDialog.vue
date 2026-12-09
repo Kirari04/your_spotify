@@ -17,15 +17,23 @@ import { computed, onUnmounted, ref, watch } from "vue";
 
 import Icon from "../components/Icon.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
+import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import type { CatalogEntry } from "../gen/yourspotify/v1/catalog_pb";
+import { usePlaybackActions } from "../playback/actions";
+import { canPlayArtwork } from "../playback/artwork";
+import PlayableArtwork from "../playback/PlayableArtwork.vue";
+import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
 import { useCatalogSearch, validSearch } from "./catalog";
 
 const open = defineModel<boolean>("open", { required: true });
 const props = defineProps<{
   artistsOnly?: boolean;
   excludedArtistIds?: string[];
+  // Track artwork plays the track for the signed-in owner.
+  user?: SessionUser | null;
 }>();
 const emit = defineEmits<{ select: [artist: CatalogEntry] }>();
+const playback = usePlaybackActions(() => props.user);
 const text = ref("");
 const query = ref("");
 const input = ref<HTMLInputElement>();
@@ -135,6 +143,19 @@ function choose(item: CatalogEntry) {
   open.value = false;
   emit("select", item);
 }
+
+function playable(kind: string, item: CatalogEntry) {
+  return (
+    !props.artistsOnly && kind === "song" && canPlayArtwork(playback, item.id)
+  );
+}
+
+// The playback notice shows on the page, so the search closes like it does
+// after choosing a result.
+function play(item: CatalogEntry) {
+  void playback.run("play", [item.id]);
+  open.value = false;
+}
 </script>
 
 <template>
@@ -242,40 +263,57 @@ function choose(item: CatalogEntry) {
           <template v-for="group in groups" :key="group.kind">
             <section v-if="group.items.length" class="catalog-group">
               <h3 class="label">{{ group.label }}</h3>
-              <component
-                :is="artistsOnly ? 'button' : 'RouterLink'"
+              <div
                 v-for="item in group.items"
                 :key="item.id"
-                v-bind="
-                  artistsOnly
-                    ? { type: 'button' }
-                    : {
-                        to: {
-                          name: 'stats-item',
-                          params: { item: group.kind, id: item.id },
-                        },
-                      }
-                "
-                class="catalog-row"
-                data-search-result
-                @click="artistsOnly ? choose(item) : (open = false)">
-                <span
-                  class="catalog-image"
-                  :class="{ 'catalog-artist-image': group.kind === 'artist' }">
-                  <img v-if="item.imageUrl" :src="item.imageUrl" alt="" />
-                  <Icon v-else :path="mdiMusicNote" :size="18" />
-                </span>
-                <span class="catalog-label">
-                  <strong>{{ item.name || item.id }}</strong>
-                  <small v-if="item.subtitle">{{ item.subtitle }}</small>
-                </span>
-              </component>
+                class="catalog-result"
+                :class="{
+                  'playable-artwork-host': playable(group.kind, item),
+                }">
+                <PlayableArtwork
+                  v-if="playable(group.kind, item)"
+                  class="catalog-image catalog-play"
+                  :name="item.name || item.id"
+                  :artists="item.subtitle"
+                  playable
+                  :busy="playback.playing.value"
+                  @play="play(item)" />
+                <component
+                  :is="artistsOnly ? 'button' : 'RouterLink'"
+                  v-bind="
+                    artistsOnly
+                      ? { type: 'button' }
+                      : {
+                          to: {
+                            name: 'stats-item',
+                            params: { item: group.kind, id: item.id },
+                          },
+                        }
+                  "
+                  class="catalog-row"
+                  data-search-result
+                  @click="artistsOnly ? choose(item) : (open = false)">
+                  <span
+                    class="catalog-image"
+                    :class="{
+                      'catalog-artist-image': group.kind === 'artist',
+                    }">
+                    <img v-if="item.imageUrl" :src="item.imageUrl" alt="" />
+                    <Icon v-else :path="mdiMusicNote" :size="18" />
+                  </span>
+                  <span class="catalog-label">
+                    <strong>{{ item.name || item.id }}</strong>
+                    <small v-if="item.subtitle">{{ item.subtitle }}</small>
+                  </span>
+                </component>
+              </div>
             </section>
           </template>
         </div>
       </DialogContent>
     </DialogPortal>
   </DialogRoot>
+  <PlaybackFeedback :actions="playback" />
 </template>
 
 <style scoped>
@@ -426,6 +464,21 @@ function choose(item: CatalogEntry) {
   margin: 12px 8px 4px;
   font-size: 11px;
   font-weight: 600;
+}
+.catalog-result {
+  position: relative;
+}
+/* The play control sits over the row artwork, outside the result link. */
+.catalog-image.catalog-play {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 8px;
+  z-index: 1;
+  translate: 0 -50%;
+  background: transparent;
+}
+.catalog-result.playable-artwork-host:hover .catalog-row {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
 }
 .catalog-row {
   display: flex;

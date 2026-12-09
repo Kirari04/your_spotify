@@ -167,7 +167,7 @@ test("plays the history selection in selection order with unique track IDs", asy
 test("plays the clicked cover without navigating away", async ({ page }) => {
   const calls = await fixture(page);
   await page.goto("/history");
-  await page.getByRole("button", { name: "Play Track 1 on Spotify" }).click();
+  await page.getByRole("button", { name: "Play Track 1", exact: true }).click();
   await expect(page.getByText("Playback started in Spotify.")).toBeVisible();
   await expect(page).toHaveURL(/\/history$/);
   expect(calls("PlayTracks")).toStrictEqual([{ trackIds: [trackId(1)] }]);

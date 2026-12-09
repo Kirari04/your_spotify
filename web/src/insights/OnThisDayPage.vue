@@ -3,6 +3,9 @@ import { computed } from "vue";
 
 import PageHero from "../components/PageHero.vue";
 import type { ListeningAnniversary } from "../gen/yourspotify/v1/insights_pb";
+import { usePlaybackActions } from "../playback/actions";
+import { canPlayArtwork } from "../playback/artwork";
+import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
 import { catalog, formatPlays, itemLocation } from "../statistics/model";
 import QueryState from "../statistics/QueryState.vue";
 import StatsSection from "../statistics/StatsSection.vue";
@@ -15,6 +18,7 @@ import "./story.css";
 
 const context = useStorySession();
 const { locale } = context;
+const playback = usePlaybackActions(() => context.user.value);
 const { data, isPending, isError, refetch } = useOnThisDay(context);
 const today = computed(() => data.value?.date || context.day.value);
 const label = computed(() =>
@@ -70,7 +74,7 @@ function counts(year: ListeningAnniversary) {
           <li
             v-for="year in anniversaries"
             :key="year.date"
-            class="anniversary">
+            class="anniversary playable-artwork-host">
             <div class="anniversary-when">
               <strong
                 >{{
@@ -90,7 +94,13 @@ function counts(year: ListeningAnniversary) {
                 }}</time>
               </RouterLink>
             </div>
+            <StoryArtwork
+              v-if="canPlayArtwork(playback, year.favoriteTrack?.id)"
+              class="anniversary-cover"
+              :item="year.favoriteTrack"
+              :playback="playback" />
             <RouterLink
+              v-else
               class="anniversary-cover"
               :to="topLocation('songs', year.date)"
               :aria-label="`Top songs of ${calendarLabel(year.date, { dateStyle: 'full' }, locale)}`">
@@ -115,6 +125,7 @@ function counts(year: ListeningAnniversary) {
         </ol>
       </QueryState>
     </StatsSection>
+    <PlaybackFeedback :actions="playback" />
   </div>
 </template>
 

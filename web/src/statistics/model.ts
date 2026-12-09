@@ -1,4 +1,5 @@
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { TZDate } from "@date-fns/tz";
 import { addDays, differenceInCalendarDays } from "date-fns";
 import type { LocationQueryRaw } from "vue-router";
 
@@ -10,7 +11,14 @@ import {
   type ListeningPeriod,
   type ListeningTotal,
 } from "../gen/yourspotify/v1/statistics_pb";
-import { periodBounds, stepPeriod, type Period } from "../history/period";
+import {
+  dayOf,
+  periodBounds,
+  periodQuery,
+  stepPeriod,
+} from "../history/period";
+
+export { periodQuery };
 
 export const catalog = [
   {
@@ -62,7 +70,7 @@ export function asListeningPeriod(
 export function previousBounds(...args: Parameters<typeof periodBounds>) {
   const [period, now, zone, weekStart] = args;
   if (period.kind === "all") return undefined;
-  if (period.kind === "preset") {
+  if (period.kind === "preset" || period.kind === "rolling") {
     return periodBounds(
       stepPeriod(period, -1, now, zone, weekStart),
       now,
@@ -77,17 +85,6 @@ export function previousBounds(...args: Parameters<typeof periodBounds>) {
     start: addDays(start, -differenceInCalendarDays(end, start)),
     end: start,
   };
-}
-
-export function periodQuery(period: Period) {
-  switch (period.kind) {
-    case "all":
-      return { period: "all" };
-    case "custom":
-      return { period: "custom", from: period.from, to: period.to };
-    case "preset":
-      return { period: period.unit, at: period.anchor };
-  }
 }
 
 export function formatDuration(ms: bigint | number, locale?: string) {
@@ -176,6 +173,35 @@ export function hourlyPoints(
     listens: hours.get(hour)?.listens ?? 0n,
     durationMs: hours.get(hour)?.durationMs ?? 0n,
   }));
+}
+
+// One point per local hour of a window shorter than a week, such as the
+// last 24 hours, from the weekday-by-hour totals the overview already
+// returns. Within such a window each local weekday and hour occurs once,
+// except the hour a DST change repeats, which the totals already merge.
+export function windowHours(
+  start: Date,
+  end: Date,
+  zone: string,
+  heatmap: ListeningHour[],
+) {
+  const cells = new Map(
+    heatmap.map((cell) => [`${cell.weekday}:${cell.hour}`, cell.total]),
+  );
+  const points: Point[] = [];
+  for (let at = start.getTime(); at < end.getTime(); at += 3_600_000) {
+    const local = new TZDate(at, zone);
+    const hour = local.getHours();
+    const date = `${dayOf(local)}T${String(hour).padStart(2, "0")}:00`;
+    if (points.at(-1)?.date === date) continue;
+    const total = cells.get(`${local.getDay() || 7}:${hour}`);
+    points.push({
+      date,
+      listens: total?.listens ?? 0n,
+      durationMs: total?.durationMs ?? 0n,
+    });
+  }
+  return points;
 }
 
 export function timeline(

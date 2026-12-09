@@ -37,6 +37,11 @@ describe("isForegroundFetch", () => {
     expect(isForegroundFetch(query({ meta: { progress: false } }))).toBe(false);
     expect(isForegroundFetch(query({ key: ["session"] }))).toBe(false);
   });
+
+  it("ignores the player read, which waits on Spotify for the shell", () => {
+    expect(isForegroundFetch(query({ key: ["player", "self"] }))).toBe(false);
+    expect(isForegroundFetch(query({ key: ["player", ""] }))).toBe(false);
+  });
 });
 
 describe("createProgress", () => {
@@ -49,7 +54,7 @@ describe("createProgress", () => {
   const make = () =>
     createProgress(
       (phase) => phases.push(phase),
-      { delay: 150, minimum: 300, finish: 200 },
+      { delay: 150, minimum: 300, finish: 200, maximum: 5_000 },
       timers,
     );
 
@@ -105,5 +110,47 @@ describe("createProgress", () => {
       "finishing",
       "idle",
     ]);
+  });
+
+  it("completes at the maximum while work is still running", () => {
+    const progress = make();
+    progress.update(true);
+    vi.advanceTimersByTime(150 + 4_999);
+    expect(progress.phase).toBe("active");
+    vi.advanceTimersByTime(1);
+    expect(progress.phase).toBe("finishing");
+    vi.advanceTimersByTime(200);
+    expect(progress.phase).toBe("idle");
+    // The same work going on does not bring the bar back.
+    progress.update(true);
+    vi.advanceTimersByTime(10_000);
+    expect(phases).toStrictEqual(["waiting", "active", "finishing", "idle"]);
+    // The next load after it ends shows the bar again.
+    progress.update(false);
+    progress.update(true);
+    vi.advanceTimersByTime(150);
+    expect(progress.phase).toBe("active");
+  });
+
+  it("counts the maximum from when the bar first appeared", () => {
+    const progress = make();
+    progress.update(true);
+    vi.advanceTimersByTime(150 + 4_000);
+    progress.update(false);
+    vi.advanceTimersByTime(100);
+    progress.update(true);
+    vi.advanceTimersByTime(899);
+    expect(progress.phase).toBe("active");
+    vi.advanceTimersByTime(1);
+    expect(progress.phase).toBe("finishing");
+  });
+
+  it("does not reach the maximum once the work has ended", () => {
+    const progress = make();
+    progress.update(true);
+    vi.advanceTimersByTime(4_000);
+    progress.update(false);
+    vi.advanceTimersByTime(10_000);
+    expect(phases).toStrictEqual(["waiting", "active", "finishing", "idle"]);
   });
 });

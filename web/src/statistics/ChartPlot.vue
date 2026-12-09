@@ -59,6 +59,14 @@ const axisFont = {
   fontFamily: '"Geist Mono", ui-monospace, monospace',
   fontSize: 11,
 };
+// ECharts derives hover colours by lightening the resting ones, which fails
+// for CSS variables and leaves the series without paint. Each series states
+// its hover style so the chart keeps its colours while the pointer moves.
+const tint = "var(--tint)";
+const line = { color: tint, width: 2 };
+const area = { color: "var(--tint-bar)", opacity: 0.46 };
+const dot = { color: tint, borderColor: "var(--bg)", borderWidth: 2 };
+const bar = { color: tint };
 const options = computed<
   ComposeOption<
     | GridComponentOption
@@ -113,7 +121,8 @@ const options = computed<
           type: "bar",
           data: chartValues.value,
           barMaxWidth: 42,
-          itemStyle: { color: "var(--tint)" },
+          itemStyle: bar,
+          emphasis: { itemStyle: bar },
         },
       ]
     : [
@@ -121,10 +130,17 @@ const options = computed<
           type: "line",
           data: chartValues.value,
           showSymbol: false,
-          symbolSize: 7,
-          lineStyle: { color: "var(--tint)", width: 2 },
-          itemStyle: { color: "var(--tint)" },
-          areaStyle: { color: "var(--tint-bar)", opacity: 0.46 },
+          symbol: "circle",
+          symbolSize: 9,
+          lineStyle: line,
+          itemStyle: dot,
+          areaStyle: area,
+          emphasis: {
+            scale: false,
+            lineStyle: line,
+            itemStyle: dot,
+            areaStyle: area,
+          },
         },
       ],
 }));
@@ -203,8 +219,8 @@ watch(() => props.points, clear);
     @blur="clear"
     @keydown="move">
     <span :id="instructions" class="stats-sr-only"
-      >Use the left and right arrow keys to explore dates, or open the data
-      table below.</span
+      >Use the left and right arrow keys to explore dates. A table with every
+      date follows the chart.</span
     >
     <VChart
       class="stats-chart-plot"

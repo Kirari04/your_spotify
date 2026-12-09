@@ -67,7 +67,7 @@ If you use a reverse proxy, set the request body limit to at least 33 MiB. See [
 
 ## Request limits
 
-Spotify can block an app for hours after heavy use without warning, and it does not publish its limits. To make this less likely, history imports, duplicate lookups and catalog details pause on your instance before they reach two limits that an administrator sets under **Settings → Spotify API**:
+Spotify can block an app for hours after heavy use without warning, and it does not publish its limits. To make this less likely, history imports, duplicate lookups and catalog details pause on your instance before they reach two limits that an administrator sets under **Admin → Spotify & limits**:
 
 | Limit | Default | Minimum |
 | --- | --- | --- |
@@ -80,4 +80,4 @@ The rolling hour is counted in five-minute steps, so a request counts toward it 
 
 Paused work resumes on its own once the limit that paused it has room again: about a tenth of the hourly limit, or 250 requests of the daily limit. It resumes sooner if an administrator raises that limit and the other limit is not used up.
 
-The defaults are cautious guesses. No value guarantees avoiding a Spotify block, because Spotify can also count requests from other apps that use the same client ID. Higher limits finish imports sooner and make a long block more likely. The **Spotify API** page shows whether background work is paused by a local limit or Spotify is blocking every request. During a Spotify block, all requests wait for the time Spotify sets.
+The defaults are cautious guesses. No value guarantees avoiding a Spotify block, because Spotify can also count requests from other apps that use the same client ID. Higher limits finish imports sooner and make a long block more likely. The **Admin → Spotify & limits** page shows whether background work is paused by a local limit or Spotify is blocking every request. During a Spotify block, all requests wait for the time Spotify sets.

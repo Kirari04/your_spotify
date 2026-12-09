@@ -210,6 +210,16 @@ func (s *Store) Checkpoint(ctx context.Context) (WALCheckpoint, error) {
 	return result, err
 }
 
+// Size returns the bytes the database file and its write-ahead log use on disk.
+func (s *Store) Size() (int64, error) {
+	info, err := os.Stat(s.path)
+	if err != nil {
+		return 0, err
+	}
+	wal, err := s.WALSize()
+	return info.Size() + wal, err
+}
+
 func (s *Store) WALSize() (int64, error) {
 	info, err := os.Stat(s.path + "-wal")
 	if errors.Is(err, fs.ErrNotExist) {

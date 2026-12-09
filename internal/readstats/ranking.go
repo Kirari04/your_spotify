@@ -102,21 +102,29 @@ type CollaborativeItem struct {
 	Minimum   float64
 }
 
+type CollaborativeRanking struct {
+	Items []CollaborativeItem
+	// Shared counts the catalog items every selected account played,
+	// including those past the limit.
+	Shared int
+}
+
 // Collaborative ranks the selected accounts' shares from SQL-grouped listens.
 // The sum of each account's groups is its denominator, including missing IDs.
-func (r *Repository) Collaborative(ctx context.Context, query CollaborativeQuery) ([]CollaborativeItem, error) {
+func (r *Repository) Collaborative(ctx context.Context, query CollaborativeQuery) (CollaborativeRanking, error) {
+	var out CollaborativeRanking
 	b, err := query.Period.bounds()
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	if !query.Kind.valid() || (query.Mode != stats.CollaborativeAverage && query.Mode != stats.CollaborativeMinimum) || query.Limit <= 0 {
-		return nil, ErrInvalidQuery
+		return out, ErrInvalidQuery
 	}
 	selected := make(map[int64]struct{}, len(query.UserIDs))
 	users := make([]string, 0, len(query.UserIDs))
 	for _, userID := range query.UserIDs {
 		if userID <= 0 {
-			return nil, ErrInvalidQuery
+			return out, ErrInvalidQuery
 		}
 		if _, ok := selected[userID]; !ok {
 			selected[userID] = struct{}{}
@@ -124,10 +132,9 @@ func (r *Repository) Collaborative(ctx context.Context, query CollaborativeQuery
 		}
 	}
 	if len(users) == 0 {
-		return nil, nil
+		return out, nil
 	}
 
-	var out []CollaborativeItem
 	err = r.readStats(ctx, func(q *storedb.Queries) error {
 		totals := make(map[string]int64, len(users))
 		itemTotals := make(map[string]stats.Counts)
@@ -150,6 +157,7 @@ func (r *Repository) Collaborative(ctx context.Context, query CollaborativeQuery
 			}
 		}
 
+		out.Shared = stats.CountShared(users, grouped)
 		catalog := newCatalogReader(ctx, q)
 		for _, rank := range stats.RankCollaborative(users, totals, grouped, query.Mode, query.Limit) {
 			item := CollaborativeItem{
@@ -171,12 +179,12 @@ func (r *Repository) Collaborative(ctx context.Context, query CollaborativeQuery
 				}
 				item.Item = &metadata
 			}
-			out = append(out, item)
+			out.Items = append(out.Items, item)
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("read collaborative stats: %w", err)
+		return CollaborativeRanking{}, fmt.Errorf("read collaborative stats: %w", err)
 	}
 	return out, nil
 }

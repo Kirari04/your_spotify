@@ -237,8 +237,10 @@ func TestTopAndCollaborative(t *testing.T) {
 	}
 
 	queryC := CollaborativeQuery{UserIDs: []int64{f.owner, f.peer, f.empty, f.owner}, Kind: Album, Mode: stats.CollaborativeAverage, Limit: 5}
-	collab := fixtureValue[[]CollaborativeItem](t)(f.repo.Collaborative(ctx, queryC))
-	if len(collab) != 3 || collab[0].SpotifyID != f.single.SpotifyID || collab[0].Average != 0.5 ||
+	shared := fixtureValue[CollaborativeRanking](t)(f.repo.Collaborative(ctx, queryC))
+	collab := shared.Items
+	// The empty account played nothing, so no album is shared by all three.
+	if shared.Shared != 0 || len(collab) != 3 || collab[0].SpotifyID != f.single.SpotifyID || collab[0].Average != 0.5 ||
 		collab[0].Counts != (stats.Counts{Plays: 3, DurationMS: 680}) ||
 		collab[0].Minimum != 0 || collab[0].Users[f.owner] != (stats.UserShare{Plays: 2, Share: .5}) ||
 		collab[0].Users[f.peer] != (stats.UserShare{Plays: 1, Share: 1}) || len(collab[0].Users) != 3 ||
@@ -247,8 +249,9 @@ func TestTopAndCollaborative(t *testing.T) {
 	}
 
 	queryC.Kind, queryC.Mode, queryC.UserIDs = Song, stats.CollaborativeMinimum, []int64{f.owner, f.peer}
-	collab = fixtureValue[[]CollaborativeItem](t)(f.repo.Collaborative(ctx, queryC))
-	if len(collab) != 2 || collab[0].SpotifyID != f.merged.SpotifyID || collab[0].Minimum != .5 || collab[1].Minimum != 0 {
+	shared = fixtureValue[CollaborativeRanking](t)(f.repo.Collaborative(ctx, queryC))
+	collab = shared.Items
+	if shared.Shared != 1 || len(collab) != 2 || collab[0].SpotifyID != f.merged.SpotifyID || collab[0].Minimum != .5 || collab[1].Minimum != 0 {
 		t.Fatalf("minimum song ranking = %+v", collab)
 	}
 	err := f.store.Write(ctx, func(tx *storage.Tx) error {

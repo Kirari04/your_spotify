@@ -446,6 +446,7 @@ function act(action: Action, id: string) {
             pendingAction?.id === job.id ? pendingAction.action : undefined
           "
           :queued-behind="queuedBehind(job, jobs)"
+          :admin="props.user.admin"
           @pause="act('pause', job.id)"
           @retry="act('retry', job.id)"
           @clear="act('clear', job.id)" />

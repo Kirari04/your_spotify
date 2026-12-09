@@ -25,6 +25,7 @@ import { computed, ref, watch } from "vue";
 import Icon from "../components/Icon.vue";
 import type { HistoryListen } from "../gen/yourspotify/v1/app_pb";
 import { isSpotifyTrack, type TrackAction } from "../playback/actions";
+import PlayableArtwork from "../playback/PlayableArtwork.vue";
 import { duration, listenDate, listenedAt, spotifyUrl } from "./listens";
 
 const props = defineProps<{
@@ -164,7 +165,7 @@ function keydown(event: KeyboardEvent) {
     <ContextMenuTrigger as-child>
       <div
         ref="row"
-        class="history-grid history-row"
+        class="history-grid history-row playable-artwork-host"
         :data-listen-id="listen.id"
         role="row"
         :aria-selected="selected"
@@ -175,29 +176,17 @@ function keydown(event: KeyboardEvent) {
         @click="click"
         @keydown="keydown">
         <div role="gridcell" class="cover-cell">
-          <component
-            :is="coverCanPlay ? 'button' : trackUrl ? 'a' : 'span'"
+          <PlayableArtwork
             class="row-cover"
-            v-bind="
-              coverCanPlay
-                ? {
-                    type: 'button',
-                    'aria-label': `Play ${trackName} on Spotify`,
-                    'aria-disabled': playing,
-                  }
-                : {
-                    href: trackUrl,
-                    target: trackUrl ? '_blank' : undefined,
-                    rel: trackUrl ? 'noopener noreferrer' : undefined,
-                    'aria-label': trackUrl
-                      ? `Open ${trackName} in Spotify`
-                      : undefined,
-                  }
-            "
+            :name="trackName"
+            :artists="listen.artists.map((artist) => artist.name)"
+            :playable="coverCanPlay"
+            :busy="playing"
+            :href="trackUrl"
             :tabindex="
               coverCanPlay && inActions ? 0 : trackUrl ? -1 : undefined
             "
-            @click.stop="coverCanPlay && !playing && $emit('playCover')">
+            @play="$emit('playCover')">
             <img
               v-if="listen.coverUrl && !failedCover"
               :src="listen.coverUrl"
@@ -205,8 +194,7 @@ function keydown(event: KeyboardEvent) {
               loading="lazy"
               @error="failedCover = true" />
             <Icon v-else :path="mdiMusicNote" :size="18" />
-            <Icon v-if="trackUrl" class="play" :path="mdiPlay" :size="22" />
-          </component>
+          </PlayableArtwork>
         </div>
         <div role="gridcell" class="names">
           <div class="truncate track-name" :title="trackName">
@@ -391,14 +379,8 @@ function keydown(event: KeyboardEvent) {
   cursor: progress;
 }
 .row-cover {
-  position: relative;
-  display: grid;
-  place-items: center;
   height: 40px;
   width: 40px;
-  padding: 0;
-  border: 0;
-  overflow: hidden;
   border-radius: var(--radius-s);
   background: var(--line);
   color: var(--muted);
@@ -407,19 +389,6 @@ function keydown(event: KeyboardEvent) {
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-.play {
-  position: absolute;
-  color: var(--text);
-  opacity: 0;
-}
-.history-row:hover .play,
-.row-cover:focus-visible .play {
-  opacity: 1;
-}
-.history-row:hover .row-cover img,
-.row-cover:focus-visible img {
-  filter: brightness(0.55);
 }
 .history-row a {
   text-decoration: none;
@@ -448,12 +417,6 @@ function keydown(event: KeyboardEvent) {
     transition:
       background-color var(--motion-fast) ease,
       opacity var(--motion-standard) ease;
-  }
-  .play,
-  .row-cover img {
-    transition:
-      opacity var(--motion-fast) ease,
-      filter var(--motion-fast) ease;
   }
 }
 .options {

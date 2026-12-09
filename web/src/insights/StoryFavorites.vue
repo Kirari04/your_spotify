@@ -5,6 +5,10 @@ import type {
   ForgottenFavorite,
   LoyalFavorite,
 } from "../gen/yourspotify/v1/insights_pb";
+import type { RankedItem } from "../gen/yourspotify/v1/statistics_pb";
+import type { PlaybackActions } from "../playback/actions";
+import { canPlayArtwork } from "../playback/artwork";
+import PlayableArtwork from "../playback/PlayableArtwork.vue";
 import { formatPlays, itemLocation, type Catalog } from "../statistics/model";
 import StoryArtwork from "./StoryArtwork.vue";
 import { forgottenNote, loyalNote } from "./storyModel";
@@ -16,7 +20,15 @@ const props = defineProps<{
   locale?: string;
   firstMonth?: string;
   lastMonth?: string;
+  // Song artwork plays the song for the signed-in owner.
+  playback?: PlaybackActions;
 }>();
+
+function playable(item: RankedItem) {
+  return (
+    props.catalog.detail === "song" && canPlayArtwork(props.playback, item.id)
+  );
+}
 
 const rows = computed(() =>
   props.items.flatMap((row) => {
@@ -58,7 +70,21 @@ const rows = computed(() =>
 
 <template>
   <ol class="story-list">
-    <li v-for="({ item, note, years, max }, index) in rows" :key="item.id">
+    <li
+      v-for="({ item, note, years, max }, index) in rows"
+      :key="item.id"
+      :class="{ 'favorite-playable playable-artwork-host': playable(item) }">
+      <!-- The play control sits over the artwork, outside the row link. -->
+      <span v-if="playable(item)" class="story-row favorite-row favorite-play">
+        <span></span>
+        <PlayableArtwork
+          class="story-artwork favorite-play-artwork"
+          :name="item.name"
+          :artists="item.subtitle"
+          playable
+          :busy="playback?.playing.value"
+          @play="playback?.run('play', [item.id])" />
+      </span>
       <RouterLink
         class="story-row favorite-row story-link"
         :to="itemLocation(catalog, item.id)">
@@ -104,6 +130,27 @@ const rows = computed(() =>
 <style scoped>
 .favorite-row {
   grid-template-columns: 2ch auto minmax(0, 1fr) max-content;
+}
+.favorite-playable {
+  display: grid;
+}
+.favorite-playable > .story-row {
+  grid-area: 1 / 1;
+}
+.favorite-playable:hover > .story-link {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+/* The layer repeats the row grid so the button lines up with the artwork. */
+.favorite-play {
+  position: relative;
+  z-index: 1;
+  margin-inline: -4px;
+  padding-inline: 4px;
+  pointer-events: none;
+}
+.favorite-play-artwork {
+  pointer-events: auto;
+  background: transparent;
 }
 .rank,
 .favorite-count {

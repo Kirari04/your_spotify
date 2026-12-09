@@ -31,6 +31,9 @@ message SessionUser {
   // The last Spotify sign-in, independent of automatic access token refreshes.
   google.protobuf.Timestamp spotify_authorized_at = 9;
   bool spotify_oauth_available = 10;
+  // The Spotify profile picture. Empty when the account has none or the
+  // stored picture has expired.
+  string image_url = 11;
 }
 
 message LogoutRequest {}

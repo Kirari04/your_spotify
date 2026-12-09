@@ -23,10 +23,22 @@ func (s *Store) ListPollAccounts(ctx context.Context) ([]spotify.PollAccount, er
 		// An unflagged account can still have a usable refresh token when its
 		// access token is empty. The client handles an absent or expired grant.
 		if !user.SpotifyReauthRequired {
-			accounts = append(accounts, spotify.PollAccount{UserID: user.SpotifyID})
+			account := spotify.PollAccount{UserID: user.SpotifyID, ImageURL: user.SpotifyImageURL}
+			if user.SpotifyProfileCheckedAtMS.Valid {
+				account.ProfileCheckedAt = time.UnixMilli(user.SpotifyProfileCheckedAtMS.Int64).UTC()
+			}
+			accounts = append(accounts, account)
 		}
 	}
 	return accounts, nil
+}
+
+func (s *Store) SaveProfileImage(ctx context.Context, userID, imageURL string, checkedAt time.Time) error {
+	return s.db.Write(ctx, func(tx *storage.Tx) error {
+		return tx.SetSpotifyProfile(ctx, storedb.SetSpotifyProfileParams{
+			SpotifyID: userID, ImageURL: imageURL, CheckedAtMS: optionalTime(checkedAt),
+		})
+	})
 }
 
 func (s *Store) WithIngestion(ctx context.Context, fn func(spotify.IngestionTx) error) error {

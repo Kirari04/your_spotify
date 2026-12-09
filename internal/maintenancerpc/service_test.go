@@ -2,6 +2,7 @@ package maintenancerpc
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"testing"
 	"time"
@@ -47,7 +48,8 @@ func TestMaintenanceRequiresCurrentSessionAdmin(t *testing.T) {
 		_, pause := svc.PauseISRCLookup(ctx, nil)
 		_, plan := svc.PreviewISRCMerge(ctx, &yourspotifyv1.PreviewISRCMergeRequest{})
 		_, usage := svc.GetSpotifyUsage(ctx, nil)
-		check(want, status, start, pause, plan, apply(true), usage)
+		_, instance := svc.GetInstanceStatus(ctx, nil)
+		check(want, status, start, pause, plan, apply(true), usage, instance)
 	}
 	checkBoundary(connect.CodeUnauthenticated)
 	signedIn = true
@@ -122,6 +124,65 @@ func TestSpotifyUsageUsesPersistedWindowAndLatestEvents(t *testing.T) {
 	}
 	if res.Block == nil || res.Block.Kind != "ban" || len(res.Limits) != 50 || !res.Limits[0].StartedAt.AsTime().Equal(now) {
 		t.Fatalf("block or limits: %v, %d events", res.Block, len(res.Limits))
+	}
+}
+
+func TestInstanceStatusCountsEveryAccount(t *testing.T) {
+	db := testStore(t)
+	ctx := t.Context()
+	var admin int64
+	must(t, db.Write(ctx, func(tx *storage.Tx) error {
+		var users [2]int64
+		for i, name := range []string{"fixture-admin", "fixture-member"} {
+			user, err := tx.CreateUser(ctx, storedb.CreateUserParams{SpotifyID: name, Admin: i == 0})
+			if err != nil {
+				return err
+			}
+			users[i] = user.ID
+		}
+		admin = users[0]
+		artist, err := tx.UpsertArtist(ctx, storedb.UpsertArtistParams{SpotifyID: "fixture-artist"})
+		if err != nil {
+			return err
+		}
+		track, err := tx.UpsertTrack(ctx, storedb.UpsertTrackParams{SpotifyID: "fixture-track"})
+		if err != nil {
+			return err
+		}
+		for i, user := range []int64{users[0], users[1], users[1]} {
+			_, err := tx.InsertListen(ctx, storage.ListenInput{
+				UserID: user, OriginalTrackID: track.ID, PrimaryArtistID: sql.NullInt64{Int64: artist.ID, Valid: true},
+				ArtistIDs: []int64{artist.ID}, PlayedAt: time.Date(2026, 12, 8, i, 0, 0, 0, time.UTC),
+			})
+			if err != nil {
+				return err
+			}
+		}
+		for _, status := range []string{"queued", "queued", "success"} {
+			if _, err := tx.CreateImportJob(ctx, storedb.CreateImportJobParams{
+				UserID: users[1], Kind: "history", Status: status, MetadataJSON: "{}",
+			}); err != nil {
+				return err
+			}
+		}
+		return tx.PutMusicBrainzEnrichmentGenres(ctx, storedb.PutMusicBrainzEnrichmentGenresParams{
+			ArtistID: artist.ID, SpotifyID: "fixture-artist", GenresJSON: `["rock"]`,
+		})
+	}))
+	svc := New(db, enrichment.New(db, nil, nil, nil, nil), func(context.Context) (int64, error) { return admin, nil }, nil)
+	res, err := svc.GetInstanceStatus(ctx, nil)
+	must(t, err)
+	if res.Listens != 3 || res.Artists != 1 || res.MusicbrainzChecked != 1 || res.MusicbrainzEnabled || res.DatabaseBytes == 0 {
+		t.Fatalf("instance counts: %v", res)
+	}
+	if len(res.Imports) != 2 || res.Imports[0].Status != "queued" || res.Imports[0].Count != 2 ||
+		res.Imports[1].Status != "success" || res.Imports[1].Count != 1 {
+		t.Fatalf("import counts: %v", res.Imports)
+	}
+	enabled := New(db, enrichment.New(db, nil, enrichment.NewMusicBrainzClient(nil, "fixture"), nil, nil),
+		func(context.Context) (int64, error) { return admin, nil }, nil)
+	if res, err := enabled.GetInstanceStatus(ctx, nil); err != nil || !res.MusicbrainzEnabled {
+		t.Fatalf("MusicBrainz enabled: %v, %v", res, err)
 	}
 }
 

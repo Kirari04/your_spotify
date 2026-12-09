@@ -9,6 +9,9 @@ import {
   type GetOverviewResponse,
 } from "../gen/yourspotify/v1/statistics_pb";
 import { dayOf } from "../history/period";
+import { usePlaybackActions } from "../playback/actions";
+import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
+import { useEmptyPeriod } from "../statistics/emptyPeriod";
 import ListeningHeatmap from "../statistics/ListeningHeatmap.vue";
 import {
   catalog,
@@ -41,6 +44,7 @@ import "./styles.css";
 const route = useRoute();
 const context = useInsights();
 const { locale, zone, query, rankingMetric } = context;
+const playback = usePlaybackActions(() => context.user.value);
 const { data, isPending, isError, isPlaceholderData, refetch } =
   usePeriodInsight(context, "habits", (input, signal) =>
     insightsClient.getHabits(input, { signal }),
@@ -61,6 +65,7 @@ function weekendShare(row?: GetOverviewResponse) {
   return percent(weekend, duration, locale.value);
 }
 const total = computed(() => overview.value?.total?.listens ?? 0n);
+const emptyState = useEmptyPeriod(context);
 const days = computed(() => overview.value?.days ?? []);
 const busiest = computed(() => bestDay(days.value));
 const weekStartsOn = computed(
@@ -227,8 +232,8 @@ const pace = (value: number) =>
     <PageHero
       :title="title"
       :name="
-        !list && total > 0n
-          ? (leadPart?.label ?? 'Your listening rhythm')
+        !list
+          ? (total > 0n && leadPart?.label) || 'Your listening rhythm'
           : undefined
       "
       :cover="!list ? artist?.imageUrl : undefined"
@@ -250,10 +255,14 @@ const pace = (value: number) =>
     >
     <QueryState
       subject="listening habits"
-      :pending="isPending"
+      :pending="isPending || (isPlaceholderData && total === 0n)"
       :failed="isError"
       :empty="total === 0n"
+      :empty-state="emptyState"
       @retry="refetch">
+      <template v-if="!list" #summary>
+        <StatStrip :stats="stats" :locale="locale" />
+      </template>
       <template #loading>
         <div class="insight-skeleton">
           <template v-if="!list">
@@ -409,6 +418,7 @@ const pace = (value: number) =>
                     {{ formatDuration(rank.total?.durationMs ?? 0n, locale) }}
                   </p>
                   <RankRows
+                    :playback="playback"
                     :items="rank[type].slice(0, list ? undefined : 5)"
                     :catalog="catalog[type === 'artists' ? 1 : 0]"
                     :metric="rankingMetric"
@@ -584,6 +594,7 @@ const pace = (value: number) =>
         </InsightSection>
       </div>
     </QueryState>
+    <PlaybackFeedback :actions="playback" />
   </div>
 </template>
 

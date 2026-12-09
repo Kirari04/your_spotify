@@ -9,6 +9,7 @@ import (
 
 	"github.com/Kirari04/your_spotify/internal/httpserver"
 	"github.com/Kirari04/your_spotify/internal/oauthflow"
+	"github.com/Kirari04/your_spotify/internal/spotify"
 	"github.com/Kirari04/your_spotify/internal/storage"
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
 )
@@ -60,6 +61,7 @@ func (r repository) SessionUser(ctx context.Context, id int64) (httpserver.User,
 		ID: user.ID, DisplayName: user.DisplayName, Admin: user.Admin, Timezone: timezone,
 		SpotifyReauthRequired: user.SpotifyReauthRequired, DateFormat: dateFormat,
 		WeekStartsOn: weekStartsOn, SpotifyBlockedUntil: blockedUntil, SpotifyAuthorizedAt: authorizedAt,
+		ImageURL: spotify.CurrentImageURL(user.SpotifyImageURL, time.Now()),
 	}, nil
 }
 
@@ -145,6 +147,12 @@ func (r repository) SaveSpotifyLogin(ctx context.Context, account oauthflow.Acco
 			credentials.RefreshToken = previous.RefreshToken
 		}
 		if _, err := tx.PutSpotifyCredentials(ctx, credentials); err != nil {
+			return err
+		}
+		if err := tx.SetSpotifyProfile(ctx, storedb.SetSpotifyProfileParams{
+			SpotifyID: account.SpotifyID, ImageURL: account.ImageURL,
+			CheckedAtMS: sql.NullInt64{Int64: time.Now().UnixMilli(), Valid: true},
+		}); err != nil {
 			return err
 		}
 		return tx.SetSpotifyReauthRequired(ctx, storedb.SetSpotifyReauthRequiredParams{ID: id})

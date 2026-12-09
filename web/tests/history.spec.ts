@@ -313,14 +313,17 @@ test("period controls filter the list while keeping the all-time hero and suppor
   page,
 }) => {
   await installFixture(page, { failOnce: true });
-  await page.goto("/history");
+  // A link to a calendar day, as older versions made them.
+  await page.goto("/history?period=day");
   await expect(page.getByRole("alert")).toHaveText(
     "Could not load the listens.Try again",
   );
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator("[data-listen-id='42']")).toBeVisible();
   await page.getByRole("button", { name: "Previous day" }).click();
-  await expect(page.getByText("No listens in this period.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Nothing played yesterday" }),
+  ).toBeVisible();
   await expect(
     page.getByText("Last played 11:59 AM · Fixture Artist"),
   ).toBeVisible();
@@ -328,9 +331,14 @@ test("period controls filter the list while keeping the all-time hero and suppor
   await expect(page.locator("[data-listen-id='42']")).toBeVisible();
   await page.getByRole("button", { name: "Choose dates: Yesterday" }).click();
   const dialog = page.getByRole("dialog", { name: "Choose dates" });
-  await dialog.getByLabel("To").fill("2026-10-10");
+  await dialog
+    .getByRole("button", { name: "Thursday, October 8, 2026" })
+    .click();
+  await dialog
+    .getByRole("button", { name: "Saturday, October 10, 2026" })
+    .click();
   await dialog.getByRole("button", { name: "Apply" }).click();
-  await expect(page).toHaveURL(/period=custom/);
+  await expect(page).toHaveURL(/period=custom&from=2026-10-08&to=2026-10-10/);
   await expect(dialog).toHaveCount(0);
 });
 
@@ -357,11 +365,12 @@ test("phone navigation supports theme, removed listens and logout", async ({
   const logout = sheet.getByRole("button", { name: "Log out" });
   await logout.scrollIntoViewIfNeeded();
   expect((await logout.boundingBox())!.y + 48).toBeLessThanOrEqual(844);
-  await sheet.getByRole("radio", { name: "Light mode" }).click();
+  await sheet.getByRole("radio", { name: "Light" }).click();
   await expect(page.locator("body")).toHaveClass("light-vars");
-  await expect(
-    sheet.getByRole("radio", { name: "Light mode" }),
-  ).toHaveAttribute("aria-checked", "true");
+  await expect(sheet.getByRole("radio", { name: "Light" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(menu).toBeFocused();
@@ -507,7 +516,7 @@ test("clears history when a request discovers an expired session", async ({
   await page.goto("/history");
   await expect(page.locator("[data-listen-id='42']")).toBeVisible();
   expire();
-  await page.getByRole("button", { name: "Previous day" }).click();
+  await page.getByRole("button", { name: "Previous 30 days" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("grid")).toHaveCount(0);
 });
@@ -570,7 +579,7 @@ for (const [layout, width] of [
         hero.getByRole("link", { name: "Fixture Track 1" }),
       ).toHaveCSS("color", expected);
       await expect(
-        hero.getByRole("button", { name: "Choose dates: Today" }),
+        hero.getByRole("button", { name: "Choose dates: Last 30 days" }),
       ).toHaveCSS("color", expected);
       const lastPlayed = hero.getByText(/^Last played /);
       const metaColor =

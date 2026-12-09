@@ -195,6 +195,24 @@ func TestRankCollaborative(t *testing.T) {
 	assertEqual(t, inactive[2].Average, 0.25)
 }
 
+func TestCountShared(t *testing.T) {
+	counts := []UserItemPlays{
+		{UserID: "one", ItemID: "both", Plays: 2},
+		{UserID: "two", ItemID: "both", Plays: 1},
+		{UserID: "one", ItemID: "both", Plays: 1},
+		{UserID: "one", ItemID: "solo", Plays: 3},
+		{UserID: "one", ItemID: "", Plays: 1},
+		{UserID: "two", ItemID: "", Plays: 1},
+		{UserID: "one", ItemID: "skipped", Plays: 1},
+		{UserID: "two", ItemID: "skipped", Plays: 0},
+		{UserID: "outsider", ItemID: "solo", Plays: 1},
+	}
+	assertEqual(t, CountShared([]string{"one", "two", "one"}, counts), 1)
+	assertEqual(t, CountShared([]string{"one"}, counts), 3)
+	assertEqual(t, CountShared([]string{"one", "two", "inactive"}, counts), 0)
+	assertEqual(t, CountShared(nil, counts), 0)
+}
+
 func TestRankCollaborativeAverageTie(t *testing.T) {
 	ranks := RankCollaborative([]string{"u"}, map[string]int64{"u": 3}, []UserItemPlays{
 		{UserID: "u", ItemID: "a1", Plays: 1},

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { TZDate } from "@date-fns/tz";
 import {
   mdiCalendarMonthOutline,
   mdiChevronLeft,
@@ -7,26 +6,24 @@ import {
 } from "@mdi/js";
 import type { Day } from "date-fns";
 import {
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogOverlay,
-  DialogPortal,
-  DialogRoot,
-  DialogTitle,
-  DialogTrigger,
+  PopoverContent,
+  PopoverPortal,
+  PopoverRoot,
+  PopoverTrigger,
 } from "reka-ui";
 import { computed, ref } from "vue";
 
 import Icon from "../components/Icon.vue";
+import DateRangePicker from "./DateRangePicker.vue";
 import {
-  dayOf,
+  isLive,
   periodBounds,
-  presets,
   rangeLabel,
+  stepLabel,
   stepPeriod,
+  windows,
   type Period,
-  type Unit,
+  type Span,
 } from "./period";
 
 const props = defineProps<{
@@ -38,11 +35,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ "update:modelValue": [period: Period] }>();
 const open = ref(false);
-const from = ref("");
-const to = ref("");
-const today = computed(() =>
-  dayOf(new TZDate(props.now.getTime(), props.zone)),
-);
+const picker = ref<InstanceType<typeof DateRangePicker>>();
 const label = computed(() =>
   rangeLabel(
     props.modelValue,
@@ -55,70 +48,46 @@ const label = computed(() =>
 const bounds = computed(() =>
   periodBounds(props.modelValue, props.now, props.zone, props.weekStartsOn),
 );
-const custom = computed<Period>(() => ({
-  kind: "custom",
-  from: from.value,
-  to: to.value,
-}));
-const canApply = computed(() =>
-  Boolean(periodBounds(custom.value, props.now, props.zone)),
+const steppable = computed(() =>
+  props.modelValue.kind === "preset" || props.modelValue.kind === "rolling"
+    ? props.modelValue
+    : undefined,
+);
+// A live window already ends now, and a calendar period cannot step into
+// the future.
+const atEnd = computed(() =>
+  props.modelValue.kind === "rolling"
+    ? isLive(props.modelValue, props.now, props.zone)
+    : !bounds.value || bounds.value.end > props.now,
 );
 
-function pick(unit: Unit) {
-  const period = props.modelValue;
-  const end = bounds.value?.end;
-  const anchor =
-    end &&
-    end <= props.now &&
-    (period.kind !== "preset" || period.unit !== unit)
-      ? dayOf(new TZDate(end.getTime() - 1, props.zone))
-      : undefined;
-  emit("update:modelValue", { kind: "preset", unit, anchor });
+// The buttons always choose the window that ends now, as their names say.
+function pick(span: Span) {
+  emit("update:modelValue", { kind: "rolling", span });
 }
 
-// The phone layout picks the unit from one menu instead of five buttons.
-const unitChoice = computed(() =>
-  props.modelValue.kind === "preset"
-    ? props.modelValue.unit
-    : props.modelValue.kind,
-);
-
-function choose(value: string) {
-  if (value === "all") emit("update:modelValue", { kind: "all" });
-  const preset = presets.find((item) => item.id === value);
-  if (preset) pick(preset.id);
+function step(change: -1 | 1) {
+  if (!steppable.value) return;
+  emit(
+    "update:modelValue",
+    stepPeriod(
+      steppable.value,
+      change,
+      props.now,
+      props.zone,
+      props.weekStartsOn,
+    ),
+  );
 }
 
-function step(change: number) {
-  if (props.modelValue.kind === "preset") {
-    emit(
-      "update:modelValue",
-      stepPeriod(
-        props.modelValue,
-        change,
-        props.now,
-        props.zone,
-        props.weekStartsOn,
-      ),
-    );
-  }
-}
-
-function openChanged(value: boolean) {
-  if (value) {
-    from.value = bounds.value ? dayOf(bounds.value.start) : today.value;
-    to.value =
-      bounds.value && bounds.value.end <= props.now
-        ? dayOf(new TZDate(bounds.value.end.getTime() - 1, props.zone))
-        : today.value;
-  }
-  open.value = value;
-}
-
-function apply() {
-  if (!canApply.value) return;
-  emit("update:modelValue", custom.value);
+function apply(period: Period) {
   open.value = false;
+  emit("update:modelValue", period);
+}
+
+function focusPicker(event: Event) {
+  event.preventDefault();
+  picker.value?.focus();
 }
 </script>
 
@@ -126,14 +95,16 @@ function apply() {
   <div class="period-control">
     <div class="segments" role="group" aria-label="Period">
       <button
-        v-for="preset in presets"
-        :key="preset.id"
+        v-for="option in windows"
+        :key="option.id"
         type="button"
+        :aria-label="option.name"
+        :title="option.name"
         :aria-pressed="
-          modelValue.kind === 'preset' && modelValue.unit === preset.id
+          modelValue.kind === 'rolling' && modelValue.span === option.id
         "
-        @click="pick(preset.id)">
-        {{ preset.label }}
+        @click="pick(option.id)">
+        {{ option.label }}
       </button>
       <button
         type="button"
@@ -143,78 +114,53 @@ function apply() {
       </button>
     </div>
 
-    <DialogRoot :open="open" @update:open="openChanged">
+    <PopoverRoot v-model:open="open">
       <div class="date-bar">
-        <label class="unit">
-          <span class="sr-only">Period</span>
-          <select
-            :value="unitChoice"
-            @change="choose(($event.target as HTMLSelectElement).value)">
-            <option
-              v-for="preset in presets"
-              :key="preset.id"
-              :value="preset.id">
-              {{ preset.label }}
-            </option>
-            <option value="all">All time</option>
-            <option v-if="modelValue.kind === 'custom'" value="custom" disabled>
-              Custom
-            </option>
-          </select>
-        </label>
         <button
-          v-if="modelValue.kind === 'preset'"
+          v-if="steppable"
           type="button"
           class="arrow"
-          :aria-label="`Previous ${modelValue.unit}`"
+          :aria-label="stepLabel(steppable, -1)"
+          :title="stepLabel(steppable, -1)"
           @click="step(-1)">
           <Icon :path="mdiChevronLeft" />
         </button>
-        <DialogTrigger
+        <PopoverTrigger
           class="range"
           title="Choose dates"
           :aria-label="`Choose dates: ${label}`">
           <Icon :path="mdiCalendarMonthOutline" :size="15" />{{ label }}
-        </DialogTrigger>
+        </PopoverTrigger>
         <button
-          v-if="modelValue.kind === 'preset'"
+          v-if="steppable"
           type="button"
           class="arrow"
-          :disabled="!bounds || bounds.end > now"
-          :aria-label="`Next ${modelValue.unit}`"
+          :disabled="atEnd"
+          :aria-label="stepLabel(steppable, 1)"
+          :title="stepLabel(steppable, 1)"
           @click="step(1)">
           <Icon :path="mdiChevronRight" />
         </button>
       </div>
-      <DialogPortal>
-        <DialogOverlay class="dialog-overlay" />
-        <DialogContent class="date-dialog">
-          <DialogTitle>Choose dates</DialogTitle>
-          <DialogDescription class="sr-only"
-            >Filter listens by a custom date range.</DialogDescription
-          >
-          <form @submit.prevent="apply">
-            <label
-              >From
-              <input v-model="from" type="date" :max="to || today" required
-            /></label>
-            <label
-              >To
-              <input v-model="to" type="date" :min="from" :max="today" required
-            /></label>
-            <div class="dialog-actions">
-              <DialogClose class="button">Cancel</DialogClose>
-              <button
-                type="submit"
-                class="button primary"
-                :disabled="!canApply">
-                Apply
-              </button>
-            </div>
-          </form>
-        </DialogContent>
-      </DialogPortal>
-    </DialogRoot>
+      <PopoverPortal>
+        <PopoverContent
+          class="date-popover"
+          align="end"
+          :side-offset="6"
+          :collision-padding="8"
+          @open-auto-focus="focusPicker">
+          <DateRangePicker
+            ref="picker"
+            :period="modelValue"
+            :now="now"
+            :zone="zone"
+            :week-starts-on="weekStartsOn"
+            :locale="locale"
+            @apply="apply"
+            @cancel="open = false" />
+        </PopoverContent>
+      </PopoverPortal>
+    </PopoverRoot>
   </div>
 </template>
 
@@ -225,9 +171,6 @@ function apply() {
   justify-content: flex-end;
   gap: 6px 8px;
   max-width: 100%;
-}
-.unit {
-  display: none;
 }
 .segments,
 .date-bar {
@@ -253,7 +196,8 @@ function apply() {
 .segments button {
   padding: 4px 12px;
   line-height: 1.4;
-  flex: 1;
+  /* Shares spare room by content, so "All time" keeps its padding. */
+  flex: 1 1 auto;
   white-space: nowrap;
 }
 .segments button:first-child,
@@ -301,106 +245,16 @@ function apply() {
   opacity: 0.75;
   flex: none;
 }
-.dialog-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  background: #0008;
-}
-.date-dialog {
-  position: fixed;
-  z-index: 21;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: min(390px, calc(100vw - 32px));
-  padding: 20px;
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-.date-dialog h2 {
-  font-size: 17px;
-}
-.date-dialog form {
-  display: grid;
-  gap: 12px;
-  margin-top: 16px;
-}
-.date-dialog label {
-  display: grid;
-  gap: 4px;
-}
-.date-dialog input {
-  color: var(--text);
-  background: var(--bg);
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-}
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
 @media (max-width: 900px) {
+  /* The buttons stay buttons on phones, with the dates on their own row. */
   .period-control {
-    flex-wrap: nowrap;
     width: 100%;
   }
-  .segments {
-    display: none;
-  }
+  .segments,
   .date-bar {
-    flex: 1;
+    flex: 1 1 100%;
     min-width: 0;
-    min-height: 34px;
-  }
-  .unit {
-    position: relative;
-    display: flex;
-    flex: none;
-    border-right: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-  }
-  .unit select {
-    appearance: none;
-    height: 100%;
-    padding: 0 26px 0 12px;
-    border: 0;
-    border-radius: 5px 0 0 5px;
-    color: inherit;
-    background: transparent;
-    font: inherit;
-    cursor: pointer;
-  }
-  .unit::after {
-    content: "";
-    position: absolute;
-    top: 50%;
-    right: 11px;
-    width: 6px;
-    height: 6px;
-    border: solid currentColor;
-    border-width: 0 1.5px 1.5px 0;
-    translate: 0 -70%;
-    rotate: 45deg;
-    pointer-events: none;
-    opacity: 0.75;
-  }
-  .unit select:focus-visible {
-    outline-offset: -2px;
-  }
-  .unit option {
-    color: var(--text);
-    background: var(--surface);
-  }
-  .date-bar > .unit + button {
-    border-left: 0;
-  }
-  .date-bar button:first-of-type {
-    border-start-start-radius: 0;
-    border-end-start-radius: 0;
+    min-height: 36px;
   }
   .range {
     min-width: 0;
@@ -409,12 +263,40 @@ function apply() {
     text-overflow: ellipsis;
   }
   .arrow {
-    width: 40px;
+    width: 44px;
   }
 }
-@media (max-width: 340px) {
+@media (max-width: 360px) {
   .segments button {
-    padding-inline: 8px;
+    padding-inline: 6px;
+  }
+}
+</style>
+
+<style>
+/* Teleported out of this component, so the scoped styles miss it. */
+.date-popover {
+  z-index: 20;
+  max-width: calc(100vw - 16px);
+  max-height: var(--reka-popover-content-available-height, 80vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--overlay-shadow);
+  transform-origin: var(--reka-popover-content-transform-origin);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .date-popover[data-state="open"] {
+    animation: date-popover-in var(--motion-standard) var(--ease-out);
+  }
+}
+@keyframes date-popover-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
   }
 }
 </style>
