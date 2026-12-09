@@ -1076,6 +1076,11 @@ test("the cover tint holds while the next page loads and clears without a cover"
         ? waitForArtists
         : undefined,
   });
+  // Affinity compares without a cover, so its hero settles on the neutral
+  // tint instead of briefly passing through it.
+  await page.route("**/GetCollaborativeTop", (route) =>
+    route.fulfill({ json: { items: [] } }),
+  );
   const tint = () =>
     page.evaluate(() =>
       document.documentElement.style.getPropertyValue("--tint"),
