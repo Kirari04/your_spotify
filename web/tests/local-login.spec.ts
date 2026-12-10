@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
 test.use({ locale: "en-US", timezoneId: "UTC" });
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-10T12:00:00Z"));
+});
 
 const blockedUntil = "2026-12-12T12:00:00Z";
 const token = "A".repeat(43);
@@ -148,6 +151,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     page,
   }) => {
     await page.emulateMedia({ colorScheme });
+    await page.setViewportSize({ width: 1280, height: 720 });
     const { calls } = await fakeServer(page);
     await page.goto("/login?error=spotify_rate_limited&until=" + blockedUntil);
     await expect(page.getByRole("alert")).toContainText(
@@ -156,6 +160,9 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(
       page.getByRole("link", { name: "Log in with Spotify" }),
     ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Log in with password" }),
+    ).toBeInViewport({ ratio: 1 });
     const username = page.getByLabel("Username");
     const password = page.getByLabel("Password", { exact: true });
     await expect(username).toHaveAttribute("autocomplete", "username");

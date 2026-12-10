@@ -66,7 +66,7 @@ async function signIn() {
 </script>
 
 <template>
-  <main class="centered auth-screen">
+  <main class="centered">
     <h1 class="wordmark">
       <BrandMark />
       {{ registrationsClosed ? "Registrations are closed" : "Your Spotify" }}

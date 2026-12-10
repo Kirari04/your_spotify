@@ -252,7 +252,7 @@ If the status is `Restarting` or `Exited`, run `docker compose logs app` and see
 
 Open your `PUBLIC_URL`, for example `http://127.0.0.1:8080`, and select **Log in with Spotify**. Sign in with a Spotify account you added in [step 3](#allow-each-spotify-account) and agree to the permissions YourSpotify asks for.
 
-![The YourSpotify sign-in page in dark mode. A callout marks the Log in with Spotify button below the text "Your complete listening history, on your own server."](/screenshots/guide/login.png)
+![YourSpotify sign-in page with the Log in with Spotify button above the username and password form.](/screenshots/guide/login.png)
 
 The **first account that signs in becomes the administrator**. The administrator can close registrations and manage settings for everyone in the [admin panel](./dashboard.md#admin-panel), under **Admin** in the sidebar. Others can sign in the same way once you add them to your Spotify app. Afterwards, anyone can also set a password under **Settings → Account** to [log in without Spotify](./dashboard.md#password-sign-in).
 

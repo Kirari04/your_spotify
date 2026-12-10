@@ -256,18 +256,30 @@ func TestAuthenticateThrottlesFailures(t *testing.T) {
 	}
 }
 
+func TestTakenSpotifyUsernameLeavesSuggestionEmpty(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	_, err := f.auth.SetOwn(ctx, f.user, f.session, "admin.spotify", "member password")
+	must(t, err)
+	status, err := f.auth.Status(ctx, f.admin)
+	must(t, err)
+	if status.Suggested != "" {
+		t.Fatalf("taken suggestion returned %q", status.Suggested)
+	}
+}
+
 func TestResetLinkIsAdminOnlySingleUseAndRevokesSessions(t *testing.T) {
 	f := setup(t)
 	ctx := t.Context()
-	if _, _, err := f.auth.CreateResetLink(ctx, f.user, f.admin); !errors.Is(err, ErrAdminRequired) {
+	if _, _, err := f.auth.CreateResetLink(ctx, f.session, f.admin); !errors.Is(err, ErrAdminRequired) {
 		t.Fatalf("member created a reset link: %v", err)
 	}
-	if _, _, err := f.auth.CreateResetLink(ctx, f.admin, 999); !errors.Is(err, ErrAccountNotFound) {
+	if _, _, err := f.auth.CreateResetLink(ctx, f.adminSession, 999); !errors.Is(err, ErrAccountNotFound) {
 		t.Fatalf("reset link for a missing account: %v", err)
 	}
-	older, _, err := f.auth.CreateResetLink(ctx, f.admin, f.user)
+	older, _, err := f.auth.CreateResetLink(ctx, f.adminSession, f.user)
 	must(t, err)
-	token, expires, err := f.auth.CreateResetLink(ctx, f.admin, f.user)
+	token, expires, err := f.auth.CreateResetLink(ctx, f.adminSession, f.user)
 	must(t, err)
 	if !expires.Equal(f.clock.Add(ResetLinkLifetime)) || len(token) != 43 {
 		t.Fatalf("token %q expires %s", token, expires)
@@ -313,7 +325,7 @@ func TestResetLinkIsAdminOnlySingleUseAndRevokesSessions(t *testing.T) {
 	}
 
 	// A second reset keeps the existing username and ignores a new one.
-	token, _, err = f.auth.CreateResetLink(ctx, f.admin, f.user)
+	token, _, err = f.auth.CreateResetLink(ctx, f.adminSession, f.user)
 	must(t, err)
 	account, err = f.auth.InspectReset(ctx, token)
 	must(t, err)
@@ -342,7 +354,7 @@ func TestResetLinkIsAdminOnlySingleUseAndRevokesSessions(t *testing.T) {
 func TestConcurrentResetsConsumeTheLinkOnce(t *testing.T) {
 	f := setup(t)
 	ctx := t.Context()
-	token, _, err := f.auth.CreateResetLink(ctx, f.admin, f.user)
+	token, _, err := f.auth.CreateResetLink(ctx, f.adminSession, f.user)
 	must(t, err)
 	var wg sync.WaitGroup
 	results := make(chan error, 4)
@@ -371,7 +383,7 @@ func TestConcurrentResetsConsumeTheLinkOnce(t *testing.T) {
 func TestOperatorResetForAccountWithoutLocalLogin(t *testing.T) {
 	f := setup(t)
 	ctx := t.Context()
-	token, _, err := f.auth.CreateResetLink(ctx, f.admin, f.admin)
+	token, _, err := f.auth.CreateResetLink(ctx, f.adminSession, f.admin)
 	must(t, err)
 	if _, err := f.auth.OperatorReset(ctx, f.admin, "", "operator password"); !errors.Is(err, ErrUsernameRequired) {
 		t.Fatalf("first-time operator reset without username: %v", err)
@@ -382,6 +394,9 @@ func TestOperatorResetForAccountWithoutLocalLogin(t *testing.T) {
 	}
 	if _, err := f.auth.InspectReset(ctx, token); !errors.Is(err, ErrResetLinkInvalid) {
 		t.Fatal("operator reset kept the reset link")
+	}
+	if _, _, err := f.auth.CreateResetLink(ctx, f.adminSession, f.user); !errors.Is(err, ErrAdminRequired) {
+		t.Fatalf("revoked admin session created a reset link: %v", err)
 	}
 	if id, err := f.auth.Authenticate(ctx, "owner", "operator password"); err != nil || id != f.admin {
 		t.Fatalf("sign-in returned %d, %v", id, err)
@@ -441,7 +456,7 @@ func TestSignInRacingResetLeavesNoSession(t *testing.T) {
 			return err
 		},
 		"reset link": func(f *fixture) error {
-			token, _, err := f.auth.CreateResetLink(t.Context(), f.admin, f.user)
+			token, _, err := f.auth.CreateResetLink(t.Context(), f.adminSession, f.user)
 			if err != nil {
 				return err
 			}

@@ -32,7 +32,7 @@ func resetPasswordCommand(dataDirectory *string) *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !term.IsTerminal(int(os.Stdin.Fd())) {
-				return errors.New("reset-password needs an interactive terminal; with Docker, use docker compose run --rm -it")
+				return errors.New("reset-password needs an interactive terminal; with Docker, use docker compose run --rm app reset-password")
 			}
 			ctx := cmd.Context()
 			path := filepath.Join(*dataDirectory, application.DatabaseName)

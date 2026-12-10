@@ -107,20 +107,18 @@ func (s *Service) Suggest(ctx context.Context, userID int64) (string, error) {
 }
 
 func suggest(ctx context.Context, q *storedb.Queries, user storedb.User) (string, error) {
-	for _, source := range []string{user.SpotifyID, user.DisplayName} {
-		candidate := suggestion(source)
-		if candidate == "" {
-			continue
-		}
-		owner, err := q.GetLocalCredentialsByUsername(ctx, candidate)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && owner.UserID == user.ID) {
-			return candidate, nil
-		}
-		if err != nil {
-			return "", err
-		}
+	candidate := suggestion(user.SpotifyID)
+	if candidate == "" {
+		candidate = suggestion(user.DisplayName)
 	}
-	return "", nil
+	if candidate == "" {
+		return "", nil
+	}
+	owner, err := q.GetLocalCredentialsByUsername(ctx, candidate)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && owner.UserID == user.ID) {
+		return candidate, nil
+	}
+	return "", err
 }
 
 // Accounts lists every account with its local username for operator tools.
@@ -276,7 +274,7 @@ func (s *Service) OperatorReset(ctx context.Context, userID int64, username, pas
 // CreateResetLink lets an admin create a single-use reset token for an
 // account. It replaces the account's earlier reset links. Only a digest of
 // the token is stored.
-func (s *Service) CreateResetLink(ctx context.Context, actorID, targetID int64) (string, time.Time, error) {
+func (s *Service) CreateResetLink(ctx context.Context, session [32]byte, targetID int64) (string, time.Time, error) {
 	var token [resetTokenBytes]byte
 	if _, err := rand.Read(token[:]); err != nil {
 		return "", time.Time{}, err
@@ -285,7 +283,9 @@ func (s *Service) CreateResetLink(ctx context.Context, actorID, targetID int64) 
 	now := s.now()
 	expires := now.Add(ResetLinkLifetime)
 	err := s.db.Write(ctx, func(tx *storage.Tx) error {
-		actor, err := tx.GetUser(ctx, actorID)
+		actor, err := tx.GetSessionUser(ctx, storedb.GetSessionUserParams{
+			TokenHash: session[:], NowMS: s.now().UnixMilli(),
+		})
 		if errors.Is(err, sql.ErrNoRows) || (err == nil && !actor.Admin) {
 			return ErrAdminRequired
 		}

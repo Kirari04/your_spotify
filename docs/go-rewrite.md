@@ -26,13 +26,13 @@ If nobody can log in to the admin panel, for example because the only administra
 
 ```bash [Docker Compose]
 docker compose stop app
-docker compose run --rm -it app reset-password
+docker compose run --rm app reset-password
 docker compose start app
 ```
 
 The command asks you to search by display name or username and lists the matching accounts with their username and role. Accounts with the same display name also show their Spotify username. Type the number of the account and confirm. An account that has never used [password sign-in](./dashboard.md#password-sign-in) needs a username first: press <kbd>Enter</kbd> to accept the suggestion in brackets or type another. Then enter the new password twice; it is not shown as you type. The account is signed out everywhere, and its reset links stop working.
 
-To skip the search, pass the account's username, as in `docker compose run --rm -it app reset-password --username alice`. When running the binary directly, stop the server and use the same `--data-dir` or `DATA_DIR` as the server.
+To skip the search, pass the account's username, as in `docker compose run --rm app reset-password --username alice`. When running the binary directly, stop the server and use the same `--data-dir` or `DATA_DIR` as the server.
 
 ## Reverse proxy
 

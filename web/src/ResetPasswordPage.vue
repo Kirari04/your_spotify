@@ -86,7 +86,7 @@ async function save() {
 </script>
 
 <template>
-  <main class="centered auth-screen">
+  <main class="centered">
     <h1 class="wordmark">
       <BrandMark />
       Set a new password

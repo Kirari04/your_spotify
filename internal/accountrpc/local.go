@@ -41,15 +41,18 @@ func (s *service) SetLocalLogin(ctx context.Context, req *v1.SetLocalLoginReques
 }
 
 func (s *service) CreatePasswordResetLink(ctx context.Context, req *v1.CreatePasswordResetLinkRequest) (*v1.CreatePasswordResetLinkResponse, error) {
-	actor, err := s.owner(ctx)
-	if err != nil {
+	if _, err := s.owner(ctx); err != nil {
 		return nil, err
+	}
+	session, ok := s.session(ctx)
+	if !ok {
+		return nil, signInRequired()
 	}
 	target, err := strconv.ParseInt(req.GetId(), 10, 64)
 	if err != nil || target <= 0 || strconv.FormatInt(target, 10) != req.GetId() {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "id must be a positive decimal account ID")
 	}
-	token, expires, err := s.local.CreateResetLink(ctx, actor, target)
+	token, expires, err := s.local.CreateResetLink(ctx, session, target)
 	if errors.Is(err, localauth.ErrAccountNotFound) {
 		return nil, connect.NewError(connect.CodeNotFound, "account not found")
 	}
