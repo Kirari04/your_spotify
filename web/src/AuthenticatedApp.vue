@@ -17,6 +17,7 @@ import RouteContent from "./components/RouteContent.vue";
 import SpotifyReconnectReminder from "./components/SpotifyReconnectReminder.vue";
 import StartupState from "./components/StartupState.vue";
 import UpdateReminder from "./components/UpdateReminder.vue";
+import OnboardingHost from "./onboarding/OnboardingHost.vue";
 import NowPlaying from "./playback/NowPlaying.vue";
 import { rememberReturn, takeReturn } from "./router";
 import { syncAccountTheme } from "./settings/account";
@@ -106,6 +107,7 @@ const logout = useMutation({
     </RouteContent>
     <NowPlaying :user="user" />
     <UpdateReminder v-if="showsAdmin(user)" :user-id="user.id" />
+    <OnboardingHost :user="user" />
   </AppShell>
   <StartupState
     v-else

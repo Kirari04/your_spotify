@@ -159,6 +159,8 @@ func sourceFixture(t *testing.T, edition mongomigrate.Edition) *fixture {
 	f.add(t, mongomigrate.Imports, 36, importRow)
 	f.add(t, mongomigrate.Imports, 37, bson.M{"user": objectID(1), "type": "full-privacy", "status": "waiting", "current": 0, "total": 2,
 		"metadata": bson.A{"/tmp/imports/../outside", "/tmp/imports/escape", "/tmp/imports/absent"}})
+	f.add(t, mongomigrate.Imports, 38, bson.M{"user": objectID(2), "type": "privacy", "status": "success", "current": 1, "total": 1,
+		"createdAt": date, "updatedAt": date})
 	return f
 }
 
@@ -298,6 +300,14 @@ func checkMigratedFixture(t *testing.T, db *storage.Store, sink *Sink, opts Opti
 	user, err := q.GetUserByShareToken(ctx, nonempty("synthetic-share"))
 	if err != nil || !user.Admin || !user.SpotifyReauthRequired || user.LastImport.String != "retained-marker" {
 		t.Fatalf("migrated account differs, err %v", err)
+	}
+	// Only a finished legacy import counts as history the account already saw arrive.
+	if _, err := q.GetAccountOnboarding(ctx, user.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("account with an unfinished legacy import has onboarding state, err %v", err)
+	}
+	finished, err := q.GetAccountOnboarding(ctx, lookupMapping(t, db, mongomigrate.Users, 2).DestinationID.Int64)
+	if err != nil || finished.HistoryReadyState != "seen" || finished.GettingStartedPending || finished.HistoryReadyAdded.Valid {
+		t.Fatalf("account with a finished legacy import = %+v, %v", finished, err)
 	}
 	settings, err := q.GetUserSettings(ctx, user.ID)
 	if err != nil || settings.DarkMode != "light" || settings.NbElements != 7 || settings.Timezone.String != "Europe/Helsinki" || settings.WeekStartsOn != 0 {

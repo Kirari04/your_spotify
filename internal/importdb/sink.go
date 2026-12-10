@@ -189,6 +189,9 @@ func insertCandidate(ctx context.Context, tx *storage.Tx, job storedb.ImportJob,
 	if err := tx.MarkHistoryImportedListen(ctx, id); err != nil {
 		return err
 	}
+	if err := tx.TrackImportJobListen(ctx, storedb.TrackImportJobListenParams{JobID: job.ID, ListenID: id}); err != nil {
+		return err
+	}
 	return recordFirstListen(ctx, tx, job.UserID, c.PlayedAtMS)
 }
 

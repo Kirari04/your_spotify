@@ -110,6 +110,10 @@ func writeImport(ctx context.Context, tx *storage.Tx, row *mongomigrate.Import, 
 	// Keep the exact legacy checkpoint and wait state in metadata.
 	id, err := tx.UpsertMongoImport(ctx, args)
 	p.id = key(id)
+	if err == nil && row.Status == mongomigrate.ImportSuccess {
+		// The account already saw this history arrive in the legacy app.
+		err = tx.MarkLegacyHistoryReadySeen(ctx, owner.DestinationID.Int64)
+	}
 	return p, err
 }
 

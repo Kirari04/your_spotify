@@ -1,0 +1,131 @@
+/* Shared by the getting-started and welcome dialogs. */
+.onboarding-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgb(0 0 0 / 55%);
+}
+.onboarding-dialog {
+  position: fixed;
+  z-index: 31;
+  top: 50%;
+  left: 50%;
+  width: min(30rem, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  transform: translate(-50%, -50%);
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 14px 40px rgb(0 0 0 / 40%);
+}
+.onboarding-dialog h2 {
+  margin: 0 32px 8px 0;
+  font-size: 20px;
+}
+.onboarding-dialog h2:focus {
+  outline: none;
+}
+.onboarding-dialog p {
+  line-height: 1.5;
+}
+.onboarding-step {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.onboarding-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+.onboarding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+.onboarding-actions .button {
+  min-height: 40px;
+}
+.onboarding-payoff {
+  margin: 12px 0;
+  font-size: 17px;
+}
+.onboarding-payoff strong {
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .onboarding-overlay[data-state="open"] {
+    animation: onboarding-fade var(--motion-standard) ease-out both;
+  }
+  .onboarding-dialog[data-state="open"] {
+    animation: onboarding-rise var(--motion-standard) var(--ease-out) both;
+  }
+}
+@keyframes onboarding-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes onboarding-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 6px));
+  }
+}
+
+/* The stats tour points at a control without blocking the page. */
+.tour-callout {
+  position: fixed;
+  z-index: 29;
+  top: auto;
+  left: 50%;
+  bottom: 24px;
+  width: min(22rem, calc(100% - 32px));
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--overlay-shadow, 0 14px 40px rgb(0 0 0 / 40%));
+  transform: translateX(-50%);
+}
+.tour-callout[style*="top"] {
+  bottom: auto;
+  transform: none;
+}
+.tour-callout h2 {
+  margin: 0 32px 6px 0;
+  font-size: 17px;
+}
+.tour-callout h2:focus {
+  outline: none;
+}
+.tour-callout p {
+  margin: 0;
+  line-height: 1.5;
+}
+.tour-callout .onboarding-actions {
+  margin-top: 14px;
+}
+.tour-target {
+  outline: 2px solid var(--text);
+  outline-offset: 4px;
+  border-radius: var(--radius);
+}
+@media (max-width: 900px) {
+  .tour-callout {
+    /* Above the phone navigation bar. */
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tour-callout {
+    animation: onboarding-fade var(--motion-standard) ease-out both;
+  }
+}

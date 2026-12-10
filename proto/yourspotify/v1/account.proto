@@ -22,6 +22,10 @@ service AccountService {
   // Admin only. Creates a single-use link that sets a new password for an
   // account. It replaces the account's earlier links.
   rpc CreatePasswordResetLink(CreatePasswordResetLinkRequest) returns (CreatePasswordResetLinkResponse);
+  // Automatic onboarding progress for the signed-in account.
+  rpc GetOnboarding(GetOnboardingRequest) returns (GetOnboardingResponse);
+  // Records that an automatic onboarding screen was shown and closed.
+  rpc FinishOnboardingStep(FinishOnboardingStepRequest) returns (FinishOnboardingStepResponse);
 }
 
 message Preferences {
@@ -160,4 +164,48 @@ message CreatePasswordResetLinkRequest {
 message CreatePasswordResetLinkResponse {
   string url = 1;
   google.protobuf.Timestamp expires_at = 2;
+}
+
+// The first Spotify export import that added visible plays.
+message HistoryReady {
+  // Plays the import added that were visible when it finished. Without
+  // finished_at, every visible imported play the account had when progress
+  // was first recorded, or zero when unknown.
+  uint64 added_plays = 1;
+  google.protobuf.Timestamp oldest_play = 2;
+  // Unset when the counts were not recorded by a finishing import.
+  google.protobuf.Timestamp finished_at = 3;
+}
+
+message Onboarding {
+  // The getting-started flow is due on the History page.
+  bool getting_started_pending = 1;
+  // The History page may suggest the statistics pages.
+  bool stats_hint_pending = 2;
+  // The post-import welcome is due.
+  bool history_ready_pending = 3;
+  // Set once an import has added visible plays, including history the
+  // account had imported before onboarding was recorded.
+  HistoryReady history_ready = 4;
+}
+
+message GetOnboardingRequest {}
+
+message GetOnboardingResponse {
+  Onboarding onboarding = 1;
+}
+
+enum OnboardingStep {
+  ONBOARDING_STEP_UNSPECIFIED = 0;
+  ONBOARDING_STEP_GETTING_STARTED = 1;
+  ONBOARDING_STEP_STATS_HINT = 2;
+  ONBOARDING_STEP_HISTORY_READY = 3;
+}
+
+message FinishOnboardingStepRequest {
+  OnboardingStep step = 1;
+}
+
+message FinishOnboardingStepResponse {
+  Onboarding onboarding = 1;
 }

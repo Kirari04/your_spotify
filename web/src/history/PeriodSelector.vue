@@ -92,7 +92,7 @@ function focusPicker(event: Event) {
 </script>
 
 <template>
-  <div class="period-control">
+  <div class="period-control" data-tour="period">
     <div class="segments" role="group" aria-label="Period">
       <button
         v-for="option in windows"
