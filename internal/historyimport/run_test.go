@@ -439,10 +439,12 @@ func TestInvalidInputNeverStartsIngestion(t *testing.T) {
 		{Privacy, `[{"endTime":"2024-01-03 04:20","artistName":"Fake","trackName":"A","msPlayed":30000}]`, `[] [1]`},
 		{Privacy, `[]`, `[{"endTime":"2024-01-03 04:20","artistName":"Fake","msPlayed":30000}]`},
 		{Privacy, `[]`, `[{"endTime":"2024-01-03 04:20","podcastName":"Show"}]`},
+		{Privacy, `[]`, `[{"endTime":"2024-01-03 04:20","podcastName":" ","msPlayed":30000}]`},
 		{Extended, "[" + extendedFixture("2024-01-03T00:00:00Z", "a", 30_000) + "]", "[null]"},
 		{Extended, `[]`, `[{"ts":"2024-01-03T00:00:00Z","spotify_track_uri":null,"ms_played":100}]`},
 		{Extended, `[]`, `[{"ts":"2024-01-03T00:00:00Z","spotify_track_uri":"spotify:track:","ms_played":30000}]`},
 		{Extended, `[]`, `[{"ts":"2024-01-03T00:00:00Z","spotify_episode_uri":"spotify:episode:b"}]`},
+		{Extended, `[]`, `[{"ts":"2024-01-03T00:00:00Z","episode_name":" ","ms_played":30000}]`},
 	} {
 		var store memoryStore
 		var spotify fakeSpotify

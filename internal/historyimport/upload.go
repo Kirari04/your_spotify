@@ -130,7 +130,7 @@ func (row privacyRow) play() (int64, bool, error) {
 		return 0, false, fmt.Errorf("%w: missing required Privacy field", ErrInvalidImport)
 	}
 	if row.ArtistName == nil || row.TrackName == nil {
-		if row.PodcastName != "" || row.EpisodeName != "" {
+		if hasMediaMetadata(row.PodcastName, row.EpisodeName) {
 			return 0, false, nil
 		}
 		return 0, false, fmt.Errorf("%w: missing required Privacy field", ErrInvalidImport)
@@ -153,14 +153,16 @@ func (row extendedRow) play(index int64) (ExportPlay, bool, error) {
 		return ExportPlay{}, false, fmt.Errorf("%w: missing required Extended field", ErrInvalidImport)
 	}
 	uri := strings.SplitN(row.TrackURI.value, ":", 4)
-	spotifyURI := len(uri) >= 3 && uri[0] == "spotify" && uri[1] != "" && uri[2] != ""
-	if !spotifyURI || uri[1] != "track" || len(uri) != 3 {
-		hasNonTrackURI := spotifyURI && uri[1] != "track"
-		hasMusicFields := row.TrackURI.present && row.TrackName.present && row.ArtistName.present
-		hasEpisode := row.EpisodeURI != "" || row.EpisodeName != "" || row.EpisodeShowName != ""
-		hasAudiobook := row.AudiobookURI != "" || row.AudiobookTitle != "" ||
-			row.AudiobookChapterURI != "" || row.AudiobookChapterTitle != ""
-		if hasNonTrackURI || hasMusicFields || hasEpisode || hasAudiobook {
+	hasSpotifyURI := len(uri) >= 3 && uri[0] == "spotify" && uri[1] != "" && uri[2] != ""
+	hasTrackID := hasSpotifyURI && uri[1] == "track" && len(uri) == 3
+	if !hasTrackID {
+		hasNonTrackURI := hasSpotifyURI && uri[1] != "track"
+		// Older exports include every track key even for rows with null values.
+		hasLegacyShape := row.TrackURI.present && row.TrackName.present && row.ArtistName.present
+		if hasNonTrackURI || hasLegacyShape || hasMediaMetadata(
+			row.EpisodeURI, row.EpisodeName, row.EpisodeShowName,
+			row.AudiobookURI, row.AudiobookTitle, row.AudiobookChapterURI, row.AudiobookChapterTitle,
+		) {
 			return ExportPlay{}, false, nil
 		}
 		return ExportPlay{}, false, fmt.Errorf("%w: missing required Extended field", ErrInvalidImport)
@@ -183,6 +185,15 @@ func (row extendedRow) play(index int64) (ExportPlay, bool, error) {
 		play.StoppedMS = offlineStoppedAt(play.ReportedMS, *row.OfflineTimestamp, play.MSPlayed)
 	}
 	return play, true, nil
+}
+
+func hasMediaMetadata(values ...string) bool {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func offlineStoppedAt(reported int64, start, duration float64) int64 {
