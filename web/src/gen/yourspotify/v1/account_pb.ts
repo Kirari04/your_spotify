@@ -4,13 +4,15 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file yourspotify/v1/account.proto.
  */
 export const file_yourspotify_v1_account: GenFile = /*@__PURE__*/
-  fileDesc("Chx5b3Vyc3BvdGlmeS92MS9hY2NvdW50LnByb3RvEg55b3Vyc3BvdGlmeS52MSKrAQoLUHJlZmVyZW5jZXMSDQoFdGhlbWUYASABKAkSEAoIdGltZXpvbmUYAiABKAkSEwoLZGF0ZV9mb3JtYXQYAyABKAkSFgoOd2Vla19zdGFydHNfb24YBCABKA0SDgoGbWV0cmljGAUgASgJEhQKDHN0YXRzX3BlcmlvZBgGIAEoCRIRCgl0b3BfaXRlbXMYByABKA0SFQoNZ3JvdXBfaGlzdG9yeRgIIAEoCCIXChVHZXRQcmVmZXJlbmNlc1JlcXVlc3QidQoWR2V0UHJlZmVyZW5jZXNSZXNwb25zZRIwCgtwcmVmZXJlbmNlcxgBIAEoCzIbLnlvdXJzcG90aWZ5LnYxLlByZWZlcmVuY2VzEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtzaGFyZV90b2tlbhgDIAEoCSLWAgoYVXBkYXRlUHJlZmVyZW5jZXNSZXF1ZXN0EhIKBXRoZW1lGAEgASgJSACIAQESFQoIdGltZXpvbmUYAiABKAlIAYgBARIYCgtkYXRlX2Zvcm1hdBgDIAEoCUgCiAEBEhsKDndlZWtfc3RhcnRzX29uGAQgASgNSAOIAQESEwoGbWV0cmljGAUgASgJSASIAQESGQoMc3RhdHNfcGVyaW9kGAYgASgJSAWIAQESFgoJdG9wX2l0ZW1zGAcgASgNSAaIAQESGgoNZ3JvdXBfaGlzdG9yeRgIIAEoCEgHiAEBQggKBl90aGVtZUILCglfdGltZXpvbmVCDgoMX2RhdGVfZm9ybWF0QhEKD193ZWVrX3N0YXJ0c19vbkIJCgdfbWV0cmljQg8KDV9zdGF0c19wZXJpb2RCDAoKX3RvcF9pdGVtc0IQCg5fZ3JvdXBfaGlzdG9yeSJNChlVcGRhdGVQcmVmZXJlbmNlc1Jlc3BvbnNlEjAKC3ByZWZlcmVuY2VzGAEgASgLMhsueW91cnNwb3RpZnkudjEuUHJlZmVyZW5jZXMiMAoYQ2hhbmdlRGlzcGxheU5hbWVSZXF1ZXN0EhQKDGRpc3BsYXlfbmFtZRgBIAEoCSIxChlDaGFuZ2VEaXNwbGF5TmFtZVJlc3BvbnNlEhQKDGRpc3BsYXlfbmFtZRgBIAEoCSKfAQoWTWFuYWdlU2hhcmVMaW5rUmVxdWVzdBI9CgZhY3Rpb24YASABKA4yLS55b3Vyc3BvdGlmeS52MS5NYW5hZ2VTaGFyZUxpbmtSZXF1ZXN0LkFjdGlvbiJGCgZBY3Rpb24SFgoSQUNUSU9OX1VOU1BFQ0lGSUVEEAASEQoNQUNUSU9OX1JPVEFURRABEhEKDUFDVElPTl9SRVZPS0UQAiIuChdNYW5hZ2VTaGFyZUxpbmtSZXNwb25zZRITCgtzaGFyZV90b2tlbhgBIAEoCSKBAQoNQWRtaW5TZXR0aW5ncxIbChNhbGxvd19yZWdpc3RyYXRpb25zGAEgASgIEhYKDmFsbG93X2FmZmluaXR5GAIgASgIEhwKFHNwb3RpZnlfZGFpbHlfYnVkZ2V0GAMgASgNEh0KFXNwb3RpZnlfaG91cmx5X2J1ZGdldBgEIAEoDSIZChdHZXRBZG1pblNldHRpbmdzUmVxdWVzdCJLChhHZXRBZG1pblNldHRpbmdzUmVzcG9uc2USLwoIc2V0dGluZ3MYASABKAsyHS55b3Vyc3BvdGlmeS52MS5BZG1pblNldHRpbmdzIoACChpVcGRhdGVBZG1pblNldHRpbmdzUmVxdWVzdBIgChNhbGxvd19yZWdpc3RyYXRpb25zGAEgASgISACIAQESGwoOYWxsb3dfYWZmaW5pdHkYAiABKAhIAYgBARIhChRzcG90aWZ5X2RhaWx5X2J1ZGdldBgDIAEoDUgCiAEBEiIKFXNwb3RpZnlfaG91cmx5X2J1ZGdldBgEIAEoDUgDiAEBQhYKFF9hbGxvd19yZWdpc3RyYXRpb25zQhEKD19hbGxvd19hZmZpbml0eUIXChVfc3BvdGlmeV9kYWlseV9idWRnZXRCGAoWX3Nwb3RpZnlfaG91cmx5X2J1ZGdldCJOChtVcGRhdGVBZG1pblNldHRpbmdzUmVzcG9uc2USLwoIc2V0dGluZ3MYASABKAsyHS55b3Vyc3BvdGlmeS52MS5BZG1pblNldHRpbmdzIhIKEExpc3RVc2Vyc1JlcXVlc3QiXgoKTGlzdGVkVXNlchIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSDQoFYWRtaW4YAyABKAgSHwoXc3BvdGlmeV9yZWF1dGhfcmVxdWlyZWQYBCABKAgiPgoRTGlzdFVzZXJzUmVzcG9uc2USKQoFdXNlcnMYASADKAsyGi55b3Vyc3BvdGlmeS52MS5MaXN0ZWRVc2VyIjAKE1NldFVzZXJBZG1pblJlcXVlc3QSCgoCaWQYASABKAkSDQoFYWRtaW4YAiABKAgiFgoUU2V0VXNlckFkbWluUmVzcG9uc2UiHwoRRGVsZXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkiFAoSRGVsZXRlVXNlclJlc3BvbnNlMoIHCg5BY2NvdW50U2VydmljZRJfCg5HZXRQcmVmZXJlbmNlcxIlLnlvdXJzcG90aWZ5LnYxLkdldFByZWZlcmVuY2VzUmVxdWVzdBomLnlvdXJzcG90aWZ5LnYxLkdldFByZWZlcmVuY2VzUmVzcG9uc2USaAoRVXBkYXRlUHJlZmVyZW5jZXMSKC55b3Vyc3BvdGlmeS52MS5VcGRhdGVQcmVmZXJlbmNlc1JlcXVlc3QaKS55b3Vyc3BvdGlmeS52MS5VcGRhdGVQcmVmZXJlbmNlc1Jlc3BvbnNlEmgKEUNoYW5nZURpc3BsYXlOYW1lEigueW91cnNwb3RpZnkudjEuQ2hhbmdlRGlzcGxheU5hbWVSZXF1ZXN0GikueW91cnNwb3RpZnkudjEuQ2hhbmdlRGlzcGxheU5hbWVSZXNwb25zZRJiCg9NYW5hZ2VTaGFyZUxpbmsSJi55b3Vyc3BvdGlmeS52MS5NYW5hZ2VTaGFyZUxpbmtSZXF1ZXN0GicueW91cnNwb3RpZnkudjEuTWFuYWdlU2hhcmVMaW5rUmVzcG9uc2USZQoQR2V0QWRtaW5TZXR0aW5ncxInLnlvdXJzcG90aWZ5LnYxLkdldEFkbWluU2V0dGluZ3NSZXF1ZXN0GigueW91cnNwb3RpZnkudjEuR2V0QWRtaW5TZXR0aW5nc1Jlc3BvbnNlEm4KE1VwZGF0ZUFkbWluU2V0dGluZ3MSKi55b3Vyc3BvdGlmeS52MS5VcGRhdGVBZG1pblNldHRpbmdzUmVxdWVzdBorLnlvdXJzcG90aWZ5LnYxLlVwZGF0ZUFkbWluU2V0dGluZ3NSZXNwb25zZRJQCglMaXN0VXNlcnMSIC55b3Vyc3BvdGlmeS52MS5MaXN0VXNlcnNSZXF1ZXN0GiEueW91cnNwb3RpZnkudjEuTGlzdFVzZXJzUmVzcG9uc2USWQoMU2V0VXNlckFkbWluEiMueW91cnNwb3RpZnkudjEuU2V0VXNlckFkbWluUmVxdWVzdBokLnlvdXJzcG90aWZ5LnYxLlNldFVzZXJBZG1pblJlc3BvbnNlElMKCkRlbGV0ZVVzZXISIS55b3Vyc3BvdGlmeS52MS5EZWxldGVVc2VyUmVxdWVzdBoiLnlvdXJzcG90aWZ5LnYxLkRlbGV0ZVVzZXJSZXNwb25zZUJMWkpnaXRodWIuY29tL0tpcmFyaTA0L3lvdXJfc3BvdGlmeS9pbnRlcm5hbC9nZW4veW91cnNwb3RpZnkvdjE7eW91cnNwb3RpZnl2MWIGcHJvdG8z");
+  fileDesc("Chx5b3Vyc3BvdGlmeS92MS9hY2NvdW50LnByb3RvEg55b3Vyc3BvdGlmeS52MSKrAQoLUHJlZmVyZW5jZXMSDQoFdGhlbWUYASABKAkSEAoIdGltZXpvbmUYAiABKAkSEwoLZGF0ZV9mb3JtYXQYAyABKAkSFgoOd2Vla19zdGFydHNfb24YBCABKA0SDgoGbWV0cmljGAUgASgJEhQKDHN0YXRzX3BlcmlvZBgGIAEoCRIRCgl0b3BfaXRlbXMYByABKA0SFQoNZ3JvdXBfaGlzdG9yeRgIIAEoCCIXChVHZXRQcmVmZXJlbmNlc1JlcXVlc3QidQoWR2V0UHJlZmVyZW5jZXNSZXNwb25zZRIwCgtwcmVmZXJlbmNlcxgBIAEoCzIbLnlvdXJzcG90aWZ5LnYxLlByZWZlcmVuY2VzEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtzaGFyZV90b2tlbhgDIAEoCSLWAgoYVXBkYXRlUHJlZmVyZW5jZXNSZXF1ZXN0EhIKBXRoZW1lGAEgASgJSACIAQESFQoIdGltZXpvbmUYAiABKAlIAYgBARIYCgtkYXRlX2Zvcm1hdBgDIAEoCUgCiAEBEhsKDndlZWtfc3RhcnRzX29uGAQgASgNSAOIAQESEwoGbWV0cmljGAUgASgJSASIAQESGQoMc3RhdHNfcGVyaW9kGAYgASgJSAWIAQESFgoJdG9wX2l0ZW1zGAcgASgNSAaIAQESGgoNZ3JvdXBfaGlzdG9yeRgIIAEoCEgHiAEBQggKBl90aGVtZUILCglfdGltZXpvbmVCDgoMX2RhdGVfZm9ybWF0QhEKD193ZWVrX3N0YXJ0c19vbkIJCgdfbWV0cmljQg8KDV9zdGF0c19wZXJpb2RCDAoKX3RvcF9pdGVtc0IQCg5fZ3JvdXBfaGlzdG9yeSJNChlVcGRhdGVQcmVmZXJlbmNlc1Jlc3BvbnNlEjAKC3ByZWZlcmVuY2VzGAEgASgLMhsueW91cnNwb3RpZnkudjEuUHJlZmVyZW5jZXMiMAoYQ2hhbmdlRGlzcGxheU5hbWVSZXF1ZXN0EhQKDGRpc3BsYXlfbmFtZRgBIAEoCSIxChlDaGFuZ2VEaXNwbGF5TmFtZVJlc3BvbnNlEhQKDGRpc3BsYXlfbmFtZRgBIAEoCSKfAQoWTWFuYWdlU2hhcmVMaW5rUmVxdWVzdBI9CgZhY3Rpb24YASABKA4yLS55b3Vyc3BvdGlmeS52MS5NYW5hZ2VTaGFyZUxpbmtSZXF1ZXN0LkFjdGlvbiJGCgZBY3Rpb24SFgoSQUNUSU9OX1VOU1BFQ0lGSUVEEAASEQoNQUNUSU9OX1JPVEFURRABEhEKDUFDVElPTl9SRVZPS0UQAiIuChdNYW5hZ2VTaGFyZUxpbmtSZXNwb25zZRITCgtzaGFyZV90b2tlbhgBIAEoCSKBAQoNQWRtaW5TZXR0aW5ncxIbChNhbGxvd19yZWdpc3RyYXRpb25zGAEgASgIEhYKDmFsbG93X2FmZmluaXR5GAIgASgIEhwKFHNwb3RpZnlfZGFpbHlfYnVkZ2V0GAMgASgNEh0KFXNwb3RpZnlfaG91cmx5X2J1ZGdldBgEIAEoDSIZChdHZXRBZG1pblNldHRpbmdzUmVxdWVzdCJLChhHZXRBZG1pblNldHRpbmdzUmVzcG9uc2USLwoIc2V0dGluZ3MYASABKAsyHS55b3Vyc3BvdGlmeS52MS5BZG1pblNldHRpbmdzIoACChpVcGRhdGVBZG1pblNldHRpbmdzUmVxdWVzdBIgChNhbGxvd19yZWdpc3RyYXRpb25zGAEgASgISACIAQESGwoOYWxsb3dfYWZmaW5pdHkYAiABKAhIAYgBARIhChRzcG90aWZ5X2RhaWx5X2J1ZGdldBgDIAEoDUgCiAEBEiIKFXNwb3RpZnlfaG91cmx5X2J1ZGdldBgEIAEoDUgDiAEBQhYKFF9hbGxvd19yZWdpc3RyYXRpb25zQhEKD19hbGxvd19hZmZpbml0eUIXChVfc3BvdGlmeV9kYWlseV9idWRnZXRCGAoWX3Nwb3RpZnlfaG91cmx5X2J1ZGdldCJOChtVcGRhdGVBZG1pblNldHRpbmdzUmVzcG9uc2USLwoIc2V0dGluZ3MYASABKAsyHS55b3Vyc3BvdGlmeS52MS5BZG1pblNldHRpbmdzIhIKEExpc3RVc2Vyc1JlcXVlc3QidgoKTGlzdGVkVXNlchIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSDQoFYWRtaW4YAyABKAgSHwoXc3BvdGlmeV9yZWF1dGhfcmVxdWlyZWQYBCABKAgSFgoObG9jYWxfdXNlcm5hbWUYBSABKAkiPgoRTGlzdFVzZXJzUmVzcG9uc2USKQoFdXNlcnMYASADKAsyGi55b3Vyc3BvdGlmeS52MS5MaXN0ZWRVc2VyIjAKE1NldFVzZXJBZG1pblJlcXVlc3QSCgoCaWQYASABKAkSDQoFYWRtaW4YAiABKAgiFgoUU2V0VXNlckFkbWluUmVzcG9uc2UiHwoRRGVsZXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkiFAoSRGVsZXRlVXNlclJlc3BvbnNlIhYKFEdldExvY2FsTG9naW5SZXF1ZXN0IkUKFUdldExvY2FsTG9naW5SZXNwb25zZRIQCgh1c2VybmFtZRgBIAEoCRIaChJzdWdnZXN0ZWRfdXNlcm5hbWUYAiABKAkiOgoUU2V0TG9jYWxMb2dpblJlcXVlc3QSEAoIdXNlcm5hbWUYASABKAkSEAoIcGFzc3dvcmQYAiABKAkiKQoVU2V0TG9jYWxMb2dpblJlc3BvbnNlEhAKCHVzZXJuYW1lGAEgASgJIiwKHkNyZWF0ZVBhc3N3b3JkUmVzZXRMaW5rUmVxdWVzdBIKCgJpZBgBIAEoCSJeCh9DcmVhdGVQYXNzd29yZFJlc2V0TGlua1Jlc3BvbnNlEgsKA3VybBgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcDK6CQoOQWNjb3VudFNlcnZpY2USXwoOR2V0UHJlZmVyZW5jZXMSJS55b3Vyc3BvdGlmeS52MS5HZXRQcmVmZXJlbmNlc1JlcXVlc3QaJi55b3Vyc3BvdGlmeS52MS5HZXRQcmVmZXJlbmNlc1Jlc3BvbnNlEmgKEVVwZGF0ZVByZWZlcmVuY2VzEigueW91cnNwb3RpZnkudjEuVXBkYXRlUHJlZmVyZW5jZXNSZXF1ZXN0GikueW91cnNwb3RpZnkudjEuVXBkYXRlUHJlZmVyZW5jZXNSZXNwb25zZRJoChFDaGFuZ2VEaXNwbGF5TmFtZRIoLnlvdXJzcG90aWZ5LnYxLkNoYW5nZURpc3BsYXlOYW1lUmVxdWVzdBopLnlvdXJzcG90aWZ5LnYxLkNoYW5nZURpc3BsYXlOYW1lUmVzcG9uc2USYgoPTWFuYWdlU2hhcmVMaW5rEiYueW91cnNwb3RpZnkudjEuTWFuYWdlU2hhcmVMaW5rUmVxdWVzdBonLnlvdXJzcG90aWZ5LnYxLk1hbmFnZVNoYXJlTGlua1Jlc3BvbnNlEmUKEEdldEFkbWluU2V0dGluZ3MSJy55b3Vyc3BvdGlmeS52MS5HZXRBZG1pblNldHRpbmdzUmVxdWVzdBooLnlvdXJzcG90aWZ5LnYxLkdldEFkbWluU2V0dGluZ3NSZXNwb25zZRJuChNVcGRhdGVBZG1pblNldHRpbmdzEioueW91cnNwb3RpZnkudjEuVXBkYXRlQWRtaW5TZXR0aW5nc1JlcXVlc3QaKy55b3Vyc3BvdGlmeS52MS5VcGRhdGVBZG1pblNldHRpbmdzUmVzcG9uc2USUAoJTGlzdFVzZXJzEiAueW91cnNwb3RpZnkudjEuTGlzdFVzZXJzUmVxdWVzdBohLnlvdXJzcG90aWZ5LnYxLkxpc3RVc2Vyc1Jlc3BvbnNlElkKDFNldFVzZXJBZG1pbhIjLnlvdXJzcG90aWZ5LnYxLlNldFVzZXJBZG1pblJlcXVlc3QaJC55b3Vyc3BvdGlmeS52MS5TZXRVc2VyQWRtaW5SZXNwb25zZRJTCgpEZWxldGVVc2VyEiEueW91cnNwb3RpZnkudjEuRGVsZXRlVXNlclJlcXVlc3QaIi55b3Vyc3BvdGlmeS52MS5EZWxldGVVc2VyUmVzcG9uc2USXAoNR2V0TG9jYWxMb2dpbhIkLnlvdXJzcG90aWZ5LnYxLkdldExvY2FsTG9naW5SZXF1ZXN0GiUueW91cnNwb3RpZnkudjEuR2V0TG9jYWxMb2dpblJlc3BvbnNlElwKDVNldExvY2FsTG9naW4SJC55b3Vyc3BvdGlmeS52MS5TZXRMb2NhbExvZ2luUmVxdWVzdBolLnlvdXJzcG90aWZ5LnYxLlNldExvY2FsTG9naW5SZXNwb25zZRJ6ChdDcmVhdGVQYXNzd29yZFJlc2V0TGluaxIuLnlvdXJzcG90aWZ5LnYxLkNyZWF0ZVBhc3N3b3JkUmVzZXRMaW5rUmVxdWVzdBovLnlvdXJzcG90aWZ5LnYxLkNyZWF0ZVBhc3N3b3JkUmVzZXRMaW5rUmVzcG9uc2VCTFpKZ2l0aHViLmNvbS9LaXJhcmkwNC95b3VyX3Nwb3RpZnkvaW50ZXJuYWwvZ2VuL3lvdXJzcG90aWZ5L3YxO3lvdXJzcG90aWZ5djFiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message yourspotify.v1.Preferences
@@ -416,6 +418,13 @@ export type ListedUser = Message<"yourspotify.v1.ListedUser"> & {
    * @generated from field: bool spotify_reauth_required = 4;
    */
   spotifyReauthRequired: boolean;
+
+  /**
+   * Empty when the account has not set up local sign-in.
+   *
+   * @generated from field: string local_username = 5;
+   */
+  localUsername: string;
 };
 
 /**
@@ -508,6 +517,128 @@ export const DeleteUserResponseSchema: GenMessage<DeleteUserResponse> = /*@__PUR
   messageDesc(file_yourspotify_v1_account, 20);
 
 /**
+ * @generated from message yourspotify.v1.GetLocalLoginRequest
+ */
+export type GetLocalLoginRequest = Message<"yourspotify.v1.GetLocalLoginRequest"> & {
+};
+
+/**
+ * Describes the message yourspotify.v1.GetLocalLoginRequest.
+ * Use `create(GetLocalLoginRequestSchema)` to create a new message.
+ */
+export const GetLocalLoginRequestSchema: GenMessage<GetLocalLoginRequest> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_account, 21);
+
+/**
+ * @generated from message yourspotify.v1.GetLocalLoginResponse
+ */
+export type GetLocalLoginResponse = Message<"yourspotify.v1.GetLocalLoginResponse"> & {
+  /**
+   * Empty until local sign-in is set up.
+   *
+   * @generated from field: string username = 1;
+   */
+  username: string;
+
+  /**
+   * A free username derived from the Spotify username or display name, offered
+   * when the account has no local username. Empty when neither gives one.
+   *
+   * @generated from field: string suggested_username = 2;
+   */
+  suggestedUsername: string;
+};
+
+/**
+ * Describes the message yourspotify.v1.GetLocalLoginResponse.
+ * Use `create(GetLocalLoginResponseSchema)` to create a new message.
+ */
+export const GetLocalLoginResponseSchema: GenMessage<GetLocalLoginResponse> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_account, 22);
+
+/**
+ * @generated from message yourspotify.v1.SetLocalLoginRequest
+ */
+export type SetLocalLoginRequest = Message<"yourspotify.v1.SetLocalLoginRequest"> & {
+  /**
+   * Empty keeps the current username.
+   *
+   * @generated from field: string username = 1;
+   */
+  username: string;
+
+  /**
+   * Empty keeps the current password. Required the first time.
+   *
+   * @generated from field: string password = 2;
+   */
+  password: string;
+};
+
+/**
+ * Describes the message yourspotify.v1.SetLocalLoginRequest.
+ * Use `create(SetLocalLoginRequestSchema)` to create a new message.
+ */
+export const SetLocalLoginRequestSchema: GenMessage<SetLocalLoginRequest> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_account, 23);
+
+/**
+ * @generated from message yourspotify.v1.SetLocalLoginResponse
+ */
+export type SetLocalLoginResponse = Message<"yourspotify.v1.SetLocalLoginResponse"> & {
+  /**
+   * @generated from field: string username = 1;
+   */
+  username: string;
+};
+
+/**
+ * Describes the message yourspotify.v1.SetLocalLoginResponse.
+ * Use `create(SetLocalLoginResponseSchema)` to create a new message.
+ */
+export const SetLocalLoginResponseSchema: GenMessage<SetLocalLoginResponse> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_account, 24);
+
+/**
+ * @generated from message yourspotify.v1.CreatePasswordResetLinkRequest
+ */
+export type CreatePasswordResetLinkRequest = Message<"yourspotify.v1.CreatePasswordResetLinkRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message yourspotify.v1.CreatePasswordResetLinkRequest.
+ * Use `create(CreatePasswordResetLinkRequestSchema)` to create a new message.
+ */
+export const CreatePasswordResetLinkRequestSchema: GenMessage<CreatePasswordResetLinkRequest> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_account, 25);
+
+/**
+ * @generated from message yourspotify.v1.CreatePasswordResetLinkResponse
+ */
+export type CreatePasswordResetLinkResponse = Message<"yourspotify.v1.CreatePasswordResetLinkResponse"> & {
+  /**
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp expires_at = 2;
+   */
+  expiresAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message yourspotify.v1.CreatePasswordResetLinkResponse.
+ * Use `create(CreatePasswordResetLinkResponseSchema)` to create a new message.
+ */
+export const CreatePasswordResetLinkResponseSchema: GenMessage<CreatePasswordResetLinkResponse> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_account, 26);
+
+/**
  * @generated from service yourspotify.v1.AccountService
  */
 export const AccountService: GenService<{
@@ -582,6 +713,35 @@ export const AccountService: GenService<{
     methodKind: "unary";
     input: typeof DeleteUserRequestSchema;
     output: typeof DeleteUserResponseSchema;
+  },
+  /**
+   * @generated from rpc yourspotify.v1.AccountService.GetLocalLogin
+   */
+  getLocalLogin: {
+    methodKind: "unary";
+    input: typeof GetLocalLoginRequestSchema;
+    output: typeof GetLocalLoginResponseSchema;
+  },
+  /**
+   * Sets or changes the signed-in account's local username and password.
+   *
+   * @generated from rpc yourspotify.v1.AccountService.SetLocalLogin
+   */
+  setLocalLogin: {
+    methodKind: "unary";
+    input: typeof SetLocalLoginRequestSchema;
+    output: typeof SetLocalLoginResponseSchema;
+  },
+  /**
+   * Admin only. Creates a single-use link that sets a new password for an
+   * account. It replaces the account's earlier links.
+   *
+   * @generated from rpc yourspotify.v1.AccountService.CreatePasswordResetLink
+   */
+  createPasswordResetLink: {
+    methodKind: "unary";
+    input: typeof CreatePasswordResetLinkRequestSchema;
+    output: typeof CreatePasswordResetLinkResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_yourspotify_v1_account, 0);

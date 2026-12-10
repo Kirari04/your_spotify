@@ -254,7 +254,7 @@ Open your `PUBLIC_URL`, for example `http://127.0.0.1:8080`, and select **Log in
 
 ![The YourSpotify sign-in page in dark mode. A callout marks the Log in with Spotify button below the text "Your complete listening history, on your own server."](/screenshots/guide/login.png)
 
-The **first account that signs in becomes the administrator**. The administrator can close registrations and manage settings for everyone in the [admin panel](./dashboard.md#admin-panel), under **Admin** in the sidebar. Others can sign in the same way once you add them to your Spotify app.
+The **first account that signs in becomes the administrator**. The administrator can close registrations and manage settings for everyone in the [admin panel](./dashboard.md#admin-panel), under **Admin** in the sidebar. Others can sign in the same way once you add them to your Spotify app. Afterwards, anyone can also set a password under **Settings → Account** to [log in without Spotify](./dashboard.md#password-sign-in).
 
 ## Step 7: See your first play
 
@@ -341,4 +341,4 @@ The administrator has turned off new accounts under **Admin → Features**. Exis
 
 ### "Spotify is blocking requests from this server until …"
 
-Spotify has temporarily limited requests from your app. YourSpotify waits and continues on its own. Administrators can see details under **Admin → Spotify & limits**.
+Spotify has temporarily limited requests from your app. YourSpotify waits and continues on its own. Administrators can see details under **Admin → Spotify & limits**. Accounts with [password sign-in](./dashboard.md#password-sign-in) can still log in and see their statistics in the meantime.

@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package yourspotify.v1;
 
+import "google/protobuf/timestamp.proto";
+
 option go_package = "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1";
 
 service AccountService {
@@ -14,6 +16,12 @@ service AccountService {
   rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
   rpc SetUserAdmin(SetUserAdminRequest) returns (SetUserAdminResponse);
   rpc DeleteUser(DeleteUserRequest) returns (DeleteUserResponse);
+  rpc GetLocalLogin(GetLocalLoginRequest) returns (GetLocalLoginResponse);
+  // Sets or changes the signed-in account's local username and password.
+  rpc SetLocalLogin(SetLocalLoginRequest) returns (SetLocalLoginResponse);
+  // Admin only. Creates a single-use link that sets a new password for an
+  // account. It replaces the account's earlier links.
+  rpc CreatePasswordResetLink(CreatePasswordResetLinkRequest) returns (CreatePasswordResetLinkResponse);
 }
 
 message Preferences {
@@ -103,6 +111,8 @@ message ListedUser {
   string display_name = 2;
   bool admin = 3;
   bool spotify_reauth_required = 4;
+  // Empty when the account has not set up local sign-in.
+  string local_username = 5;
 }
 
 message ListUsersResponse {
@@ -121,3 +131,33 @@ message DeleteUserRequest {
 }
 
 message DeleteUserResponse {}
+
+message GetLocalLoginRequest {}
+
+message GetLocalLoginResponse {
+  // Empty until local sign-in is set up.
+  string username = 1;
+  // A free username derived from the Spotify username or display name, offered
+  // when the account has no local username. Empty when neither gives one.
+  string suggested_username = 2;
+}
+
+message SetLocalLoginRequest {
+  // Empty keeps the current username.
+  string username = 1;
+  // Empty keeps the current password. Required the first time.
+  string password = 2;
+}
+
+message SetLocalLoginResponse {
+  string username = 1;
+}
+
+message CreatePasswordResetLinkRequest {
+  string id = 1;
+}
+
+message CreatePasswordResetLinkResponse {
+  string url = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}

@@ -49,6 +49,15 @@ const (
 	AccountServiceSetUserAdminProcedure = "/yourspotify.v1.AccountService/SetUserAdmin"
 	// AccountServiceDeleteUserProcedure is the procedure name of the AccountService's DeleteUser RPC.
 	AccountServiceDeleteUserProcedure = "/yourspotify.v1.AccountService/DeleteUser"
+	// AccountServiceGetLocalLoginProcedure is the procedure name of the AccountService's GetLocalLogin
+	// RPC.
+	AccountServiceGetLocalLoginProcedure = "/yourspotify.v1.AccountService/GetLocalLogin"
+	// AccountServiceSetLocalLoginProcedure is the procedure name of the AccountService's SetLocalLogin
+	// RPC.
+	AccountServiceSetLocalLoginProcedure = "/yourspotify.v1.AccountService/SetLocalLogin"
+	// AccountServiceCreatePasswordResetLinkProcedure is the procedure name of the AccountService's
+	// CreatePasswordResetLink RPC.
+	AccountServiceCreatePasswordResetLinkProcedure = "/yourspotify.v1.AccountService/CreatePasswordResetLink"
 )
 
 var (
@@ -115,6 +124,27 @@ var (
 			Procedure:  AccountServiceDeleteUserProcedure,
 		}
 	})
+	accountServiceGetLocalLoginSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_yourspotify_v1_account_proto.Services().ByName("AccountService").Methods().ByName("GetLocalLogin"),
+			Procedure:  AccountServiceGetLocalLoginProcedure,
+		}
+	})
+	accountServiceSetLocalLoginSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_yourspotify_v1_account_proto.Services().ByName("AccountService").Methods().ByName("SetLocalLogin"),
+			Procedure:  AccountServiceSetLocalLoginProcedure,
+		}
+	})
+	accountServiceCreatePasswordResetLinkSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_yourspotify_v1_account_proto.Services().ByName("AccountService").Methods().ByName("CreatePasswordResetLink"),
+			Procedure:  AccountServiceCreatePasswordResetLinkProcedure,
+		}
+	})
 )
 
 // AccountServiceClient is a client for the yourspotify.v1.AccountService service.
@@ -128,6 +158,12 @@ type AccountServiceClient interface {
 	ListUsers(context.Context, *v1.ListUsersRequest) (*v1.ListUsersResponse, error)
 	SetUserAdmin(context.Context, *v1.SetUserAdminRequest) (*v1.SetUserAdminResponse, error)
 	DeleteUser(context.Context, *v1.DeleteUserRequest) (*v1.DeleteUserResponse, error)
+	GetLocalLogin(context.Context, *v1.GetLocalLoginRequest) (*v1.GetLocalLoginResponse, error)
+	// Sets or changes the signed-in account's local username and password.
+	SetLocalLogin(context.Context, *v1.SetLocalLoginRequest) (*v1.SetLocalLoginResponse, error)
+	// Admin only. Creates a single-use link that sets a new password for an
+	// account. It replaces the account's earlier links.
+	CreatePasswordResetLink(context.Context, *v1.CreatePasswordResetLinkRequest) (*v1.CreatePasswordResetLinkResponse, error)
 }
 
 // NewAccountServiceClient constructs a client for the yourspotify.v1.AccountService service.
@@ -147,6 +183,12 @@ type AccountServiceHandler interface {
 	ListUsers(context.Context, *v1.ListUsersRequest) (*v1.ListUsersResponse, error)
 	SetUserAdmin(context.Context, *v1.SetUserAdminRequest) (*v1.SetUserAdminResponse, error)
 	DeleteUser(context.Context, *v1.DeleteUserRequest) (*v1.DeleteUserResponse, error)
+	GetLocalLogin(context.Context, *v1.GetLocalLoginRequest) (*v1.GetLocalLoginResponse, error)
+	// Sets or changes the signed-in account's local username and password.
+	SetLocalLogin(context.Context, *v1.SetLocalLoginRequest) (*v1.SetLocalLoginResponse, error)
+	// Admin only. Creates a single-use link that sets a new password for an
+	// account. It replaces the account's earlier links.
+	CreatePasswordResetLink(context.Context, *v1.CreatePasswordResetLinkRequest) (*v1.CreatePasswordResetLinkResponse, error)
 }
 
 // RegisterAccountServiceHandler registers svc as the yourspotify.v1.AccountService implementation
@@ -163,6 +205,9 @@ func RegisterAccountServiceHandler(server *connect.Server, svc AccountServiceHan
 		connect.Method{Spec: accountServiceListUsersSpec(), Handler: adapter.listUsers},
 		connect.Method{Spec: accountServiceSetUserAdminSpec(), Handler: adapter.setUserAdmin},
 		connect.Method{Spec: accountServiceDeleteUserSpec(), Handler: adapter.deleteUser},
+		connect.Method{Spec: accountServiceGetLocalLoginSpec(), Handler: adapter.getLocalLogin},
+		connect.Method{Spec: accountServiceSetLocalLoginSpec(), Handler: adapter.setLocalLogin},
+		connect.Method{Spec: accountServiceCreatePasswordResetLinkSpec(), Handler: adapter.createPasswordResetLink},
 	)
 }
 
@@ -203,6 +248,18 @@ func (UnimplementedAccountServiceHandler) SetUserAdmin(context.Context, *v1.SetU
 
 func (UnimplementedAccountServiceHandler) DeleteUser(context.Context, *v1.DeleteUserRequest) (*v1.DeleteUserResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.AccountService.DeleteUser is not implemented")
+}
+
+func (UnimplementedAccountServiceHandler) GetLocalLogin(context.Context, *v1.GetLocalLoginRequest) (*v1.GetLocalLoginResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.AccountService.GetLocalLogin is not implemented")
+}
+
+func (UnimplementedAccountServiceHandler) SetLocalLogin(context.Context, *v1.SetLocalLoginRequest) (*v1.SetLocalLoginResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.AccountService.SetLocalLogin is not implemented")
+}
+
+func (UnimplementedAccountServiceHandler) CreatePasswordResetLink(context.Context, *v1.CreatePasswordResetLinkRequest) (*v1.CreatePasswordResetLinkResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.AccountService.CreatePasswordResetLink is not implemented")
 }
 
 type accountServiceClient struct {
@@ -276,6 +333,30 @@ func (c *accountServiceClient) SetUserAdmin(ctx context.Context, req *v1.SetUser
 func (c *accountServiceClient) DeleteUser(ctx context.Context, req *v1.DeleteUserRequest) (*v1.DeleteUserResponse, error) {
 	var res v1.DeleteUserResponse
 	if err := c.client.CallUnary(ctx, accountServiceDeleteUserSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *accountServiceClient) GetLocalLogin(ctx context.Context, req *v1.GetLocalLoginRequest) (*v1.GetLocalLoginResponse, error) {
+	var res v1.GetLocalLoginResponse
+	if err := c.client.CallUnary(ctx, accountServiceGetLocalLoginSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *accountServiceClient) SetLocalLogin(ctx context.Context, req *v1.SetLocalLoginRequest) (*v1.SetLocalLoginResponse, error) {
+	var res v1.SetLocalLoginResponse
+	if err := c.client.CallUnary(ctx, accountServiceSetLocalLoginSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *accountServiceClient) CreatePasswordResetLink(ctx context.Context, req *v1.CreatePasswordResetLinkRequest) (*v1.CreatePasswordResetLinkResponse, error) {
+	var res v1.CreatePasswordResetLinkResponse
+	if err := c.client.CallUnary(ctx, accountServiceCreatePasswordResetLinkSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -385,6 +466,42 @@ func (h accountServiceHandler) deleteUser(ctx context.Context, _ connect.Spec, s
 		return err
 	}
 	res, err := h.svc.DeleteUser(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h accountServiceHandler) getLocalLogin(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetLocalLoginRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetLocalLogin(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h accountServiceHandler) setLocalLogin(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SetLocalLoginRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SetLocalLogin(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h accountServiceHandler) createPasswordResetLink(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreatePasswordResetLinkRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.CreatePasswordResetLink(ctx, &req)
 	if err != nil {
 		return err
 	}

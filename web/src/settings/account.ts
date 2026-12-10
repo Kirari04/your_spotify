@@ -1,7 +1,8 @@
 import { create } from "@bufbuild/protobuf";
+import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { useMutation, useQuery, type QueryKey } from "@tanstack/vue-query";
-import { computed, watch } from "vue";
+import { computed, ref, watch } from "vue";
 
 import {
   expireSessionOn,
@@ -16,6 +17,7 @@ import {
   GetAdminSettingsResponseSchema,
   ManageShareLinkRequest_Action,
   type GetAdminSettingsResponse,
+  type GetLocalLoginResponse,
   type GetPreferencesResponse,
   type ListUsersResponse,
   type UpdateAdminSettingsRequest,
@@ -28,6 +30,7 @@ const client = createClient(AccountService, transport);
 
 const accountKey = (id: string) => ["account", id] as const;
 const preferencesKey = (id: string) => [...accountKey(id), "preferences"];
+const localLoginKey = (id: string) => [...accountKey(id), "local-login"];
 export const adminKey = (id: string) => [...accountKey(id), "admin"];
 const adminSettingsKey = (id: string) => [...adminKey(id), "settings"];
 const usersKey = (id: string) => [...adminKey(id), "users"];
@@ -101,6 +104,29 @@ export function useAccountQuery<T>(
 export function useAccountPreferences() {
   return useAccountQuery(preferencesKey, (signal) =>
     client.getPreferences({}, { signal }),
+  );
+}
+
+export function useLocalLogin() {
+  return useAccountQuery(localLoginKey, (signal) =>
+    client.getLocalLogin({}, { signal }),
+  );
+}
+
+export function useSetLocalLogin() {
+  return useAccountMutation(
+    async (input: { username: string; password: string }, id, signal) => {
+      const { username } = await client.setLocalLogin(input, { signal });
+      signal.throwIfAborted();
+      await commitCache<GetLocalLoginResponse>(
+        localLoginKey(id),
+        signal,
+        (data) =>
+          data ? { ...data, username, suggestedUsername: "" } : undefined,
+      );
+      if (currentUser()?.admin)
+        void queryClient.invalidateQueries({ queryKey: usersKey(id) });
+    },
   );
 }
 
@@ -346,6 +372,22 @@ export function useManageUsers() {
   }, true);
 }
 
+export function useCreateResetLink() {
+  const result = ref<{ url: string; expiresAt?: Date }>();
+  const mutation = useAccountMutation(async (account: string, _id, signal) => {
+    const { url, expiresAt } = await client.createPasswordResetLink(
+      { id: account },
+      { signal },
+    );
+    signal.throwIfAborted();
+    result.value = {
+      url,
+      expiresAt: expiresAt ? timestampDate(expiresAt) : undefined,
+    };
+  }, true);
+  return { ...mutation, result };
+}
+
 export function settingsError(error: unknown, fallback: string) {
   const rpc = ConnectError.from(error);
   if (rpc.code === Code.Unauthenticated)
@@ -353,9 +395,12 @@ export function settingsError(error: unknown, fallback: string) {
   if (rpc.code === Code.PermissionDenied)
     return "You no longer have permission to make this change.";
   if (
-    [Code.InvalidArgument, Code.FailedPrecondition, Code.NotFound].includes(
-      rpc.code,
-    ) &&
+    [
+      Code.InvalidArgument,
+      Code.FailedPrecondition,
+      Code.NotFound,
+      Code.AlreadyExists,
+    ].includes(rpc.code) &&
     rpc.rawMessage
   ) {
     return rpc.rawMessage;

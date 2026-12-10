@@ -303,6 +303,307 @@ func (*LogoutResponse) Descriptor() ([]byte, []int) {
 	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{4}
 }
 
+type SignInRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Compared without regard to case.
+	Username      string `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
+	Password      string `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignInRequest) Reset() {
+	*x = SignInRequest{}
+	mi := &file_yourspotify_v1_app_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignInRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignInRequest) ProtoMessage() {}
+
+func (x *SignInRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_app_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignInRequest.ProtoReflect.Descriptor instead.
+func (*SignInRequest) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *SignInRequest) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *SignInRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+type SignInResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignInResponse) Reset() {
+	*x = SignInResponse{}
+	mi := &file_yourspotify_v1_app_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignInResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignInResponse) ProtoMessage() {}
+
+func (x *SignInResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_app_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignInResponse.ProtoReflect.Descriptor instead.
+func (*SignInResponse) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{6}
+}
+
+type GetPasswordResetRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPasswordResetRequest) Reset() {
+	*x = GetPasswordResetRequest{}
+	mi := &file_yourspotify_v1_app_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPasswordResetRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPasswordResetRequest) ProtoMessage() {}
+
+func (x *GetPasswordResetRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_app_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPasswordResetRequest.ProtoReflect.Descriptor instead.
+func (*GetPasswordResetRequest) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *GetPasswordResetRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+type GetPasswordResetResponse struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	DisplayName string                 `protobuf:"bytes,1,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	// Empty when the account has no local username yet.
+	Username string `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
+	// A free username to offer when the account has none, or empty.
+	SuggestedUsername string `protobuf:"bytes,3,opt,name=suggested_username,json=suggestedUsername,proto3" json:"suggested_username,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *GetPasswordResetResponse) Reset() {
+	*x = GetPasswordResetResponse{}
+	mi := &file_yourspotify_v1_app_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPasswordResetResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPasswordResetResponse) ProtoMessage() {}
+
+func (x *GetPasswordResetResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_app_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPasswordResetResponse.ProtoReflect.Descriptor instead.
+func (*GetPasswordResetResponse) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *GetPasswordResetResponse) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *GetPasswordResetResponse) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *GetPasswordResetResponse) GetSuggestedUsername() string {
+	if x != nil {
+		return x.SuggestedUsername
+	}
+	return ""
+}
+
+type ResetPasswordRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Token string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	// Required when the account has no local username yet, ignored otherwise.
+	Username      string `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
+	Password      string `protobuf:"bytes,3,opt,name=password,proto3" json:"password,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResetPasswordRequest) Reset() {
+	*x = ResetPasswordRequest{}
+	mi := &file_yourspotify_v1_app_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResetPasswordRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResetPasswordRequest) ProtoMessage() {}
+
+func (x *ResetPasswordRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_app_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResetPasswordRequest.ProtoReflect.Descriptor instead.
+func (*ResetPasswordRequest) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ResetPasswordRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+func (x *ResetPasswordRequest) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *ResetPasswordRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+type ResetPasswordResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The username to sign in with.
+	Username      string `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResetPasswordResponse) Reset() {
+	*x = ResetPasswordResponse{}
+	mi := &file_yourspotify_v1_app_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResetPasswordResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResetPasswordResponse) ProtoMessage() {}
+
+func (x *ResetPasswordResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_app_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResetPasswordResponse.ProtoReflect.Descriptor instead.
+func (*ResetPasswordResponse) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ResetPasswordResponse) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
 type ListHistoryRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Defaults to 50. The maximum is 100.
@@ -320,7 +621,7 @@ type ListHistoryRequest struct {
 
 func (x *ListHistoryRequest) Reset() {
 	*x = ListHistoryRequest{}
-	mi := &file_yourspotify_v1_app_proto_msgTypes[5]
+	mi := &file_yourspotify_v1_app_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -332,7 +633,7 @@ func (x *ListHistoryRequest) String() string {
 func (*ListHistoryRequest) ProtoMessage() {}
 
 func (x *ListHistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_app_proto_msgTypes[5]
+	mi := &file_yourspotify_v1_app_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -345,7 +646,7 @@ func (x *ListHistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHistoryRequest.ProtoReflect.Descriptor instead.
 func (*ListHistoryRequest) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{5}
+	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListHistoryRequest) GetPageSize() uint32 {
@@ -394,7 +695,7 @@ type ListHistoryResponse struct {
 
 func (x *ListHistoryResponse) Reset() {
 	*x = ListHistoryResponse{}
-	mi := &file_yourspotify_v1_app_proto_msgTypes[6]
+	mi := &file_yourspotify_v1_app_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -406,7 +707,7 @@ func (x *ListHistoryResponse) String() string {
 func (*ListHistoryResponse) ProtoMessage() {}
 
 func (x *ListHistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_app_proto_msgTypes[6]
+	mi := &file_yourspotify_v1_app_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -419,7 +720,7 @@ func (x *ListHistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHistoryResponse.ProtoReflect.Descriptor instead.
 func (*ListHistoryResponse) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{6}
+	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListHistoryResponse) GetListens() []*HistoryListen {
@@ -454,7 +755,7 @@ type HistoryListen struct {
 
 func (x *HistoryListen) Reset() {
 	*x = HistoryListen{}
-	mi := &file_yourspotify_v1_app_proto_msgTypes[7]
+	mi := &file_yourspotify_v1_app_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -466,7 +767,7 @@ func (x *HistoryListen) String() string {
 func (*HistoryListen) ProtoMessage() {}
 
 func (x *HistoryListen) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_app_proto_msgTypes[7]
+	mi := &file_yourspotify_v1_app_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -479,7 +780,7 @@ func (x *HistoryListen) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryListen.ProtoReflect.Descriptor instead.
 func (*HistoryListen) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{7}
+	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *HistoryListen) GetId() string {
@@ -562,7 +863,7 @@ type ArtistCredit struct {
 
 func (x *ArtistCredit) Reset() {
 	*x = ArtistCredit{}
-	mi := &file_yourspotify_v1_app_proto_msgTypes[8]
+	mi := &file_yourspotify_v1_app_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -574,7 +875,7 @@ func (x *ArtistCredit) String() string {
 func (*ArtistCredit) ProtoMessage() {}
 
 func (x *ArtistCredit) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_app_proto_msgTypes[8]
+	mi := &file_yourspotify_v1_app_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -587,7 +888,7 @@ func (x *ArtistCredit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArtistCredit.ProtoReflect.Descriptor instead.
 func (*ArtistCredit) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{8}
+	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ArtistCredit) GetId() string {
@@ -614,7 +915,7 @@ type RemoveListensRequest struct {
 
 func (x *RemoveListensRequest) Reset() {
 	*x = RemoveListensRequest{}
-	mi := &file_yourspotify_v1_app_proto_msgTypes[9]
+	mi := &file_yourspotify_v1_app_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -626,7 +927,7 @@ func (x *RemoveListensRequest) String() string {
 func (*RemoveListensRequest) ProtoMessage() {}
 
 func (x *RemoveListensRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_app_proto_msgTypes[9]
+	mi := &file_yourspotify_v1_app_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -639,7 +940,7 @@ func (x *RemoveListensRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveListensRequest.ProtoReflect.Descriptor instead.
 func (*RemoveListensRequest) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{9}
+	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RemoveListensRequest) GetListenIds() []string {
@@ -657,7 +958,7 @@ type RemoveListensResponse struct {
 
 func (x *RemoveListensResponse) Reset() {
 	*x = RemoveListensResponse{}
-	mi := &file_yourspotify_v1_app_proto_msgTypes[10]
+	mi := &file_yourspotify_v1_app_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -669,7 +970,7 @@ func (x *RemoveListensResponse) String() string {
 func (*RemoveListensResponse) ProtoMessage() {}
 
 func (x *RemoveListensResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_app_proto_msgTypes[10]
+	mi := &file_yourspotify_v1_app_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -682,7 +983,7 @@ func (x *RemoveListensResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveListensResponse.ProtoReflect.Descriptor instead.
 func (*RemoveListensResponse) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{10}
+	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{16}
 }
 
 type RestoreListensRequest struct {
@@ -695,7 +996,7 @@ type RestoreListensRequest struct {
 
 func (x *RestoreListensRequest) Reset() {
 	*x = RestoreListensRequest{}
-	mi := &file_yourspotify_v1_app_proto_msgTypes[11]
+	mi := &file_yourspotify_v1_app_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -707,7 +1008,7 @@ func (x *RestoreListensRequest) String() string {
 func (*RestoreListensRequest) ProtoMessage() {}
 
 func (x *RestoreListensRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_app_proto_msgTypes[11]
+	mi := &file_yourspotify_v1_app_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -720,7 +1021,7 @@ func (x *RestoreListensRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreListensRequest.ProtoReflect.Descriptor instead.
 func (*RestoreListensRequest) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{11}
+	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RestoreListensRequest) GetListenIds() []string {
@@ -738,7 +1039,7 @@ type RestoreListensResponse struct {
 
 func (x *RestoreListensResponse) Reset() {
 	*x = RestoreListensResponse{}
-	mi := &file_yourspotify_v1_app_proto_msgTypes[12]
+	mi := &file_yourspotify_v1_app_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -750,7 +1051,7 @@ func (x *RestoreListensResponse) String() string {
 func (*RestoreListensResponse) ProtoMessage() {}
 
 func (x *RestoreListensResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_yourspotify_v1_app_proto_msgTypes[12]
+	mi := &file_yourspotify_v1_app_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -763,7 +1064,7 @@ func (x *RestoreListensResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreListensResponse.ProtoReflect.Descriptor instead.
 func (*RestoreListensResponse) Descriptor() ([]byte, []int) {
-	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{12}
+	return file_yourspotify_v1_app_proto_rawDescGZIP(), []int{18}
 }
 
 var File_yourspotify_v1_app_proto protoreflect.FileDescriptor
@@ -790,7 +1091,23 @@ const file_yourspotify_v1_app_proto_rawDesc = "" +
 	"\timage_url\x18\v \x01(\tR\bimageUrlB\x11\n" +
 	"\x0f_week_starts_on\"\x0f\n" +
 	"\rLogoutRequest\"\x10\n" +
-	"\x0eLogoutResponse\"\xdc\x01\n" +
+	"\x0eLogoutResponse\"[\n" +
+	"\rSignInRequest\x12$\n" +
+	"\busername\x18\x01 \x01(\tB\b\xbaH\x05r\x03(\x80\x01R\busername\x12$\n" +
+	"\bpassword\x18\x02 \x01(\tB\b\xbaH\x05r\x03(\x80\bR\bpassword\"\x10\n" +
+	"\x0eSignInResponse\"9\n" +
+	"\x17GetPasswordResetRequest\x12\x1e\n" +
+	"\x05token\x18\x01 \x01(\tB\b\xbaH\x05r\x03(\x80\x01R\x05token\"\x88\x01\n" +
+	"\x18GetPasswordResetResponse\x12!\n" +
+	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\x12\x1a\n" +
+	"\busername\x18\x02 \x01(\tR\busername\x12-\n" +
+	"\x12suggested_username\x18\x03 \x01(\tR\x11suggestedUsername\"\x82\x01\n" +
+	"\x14ResetPasswordRequest\x12\x1e\n" +
+	"\x05token\x18\x01 \x01(\tB\b\xbaH\x05r\x03(\x80\x01R\x05token\x12$\n" +
+	"\busername\x18\x02 \x01(\tB\b\xbaH\x05r\x03(\x80\x01R\busername\x12$\n" +
+	"\bpassword\x18\x03 \x01(\tB\b\xbaH\x05r\x03(\x80\bR\bpassword\"3\n" +
+	"\x15ResetPasswordResponse\x12\x1a\n" +
+	"\busername\x18\x01 \x01(\tR\busername\"\xdc\x01\n" +
 	"\x12ListHistoryRequest\x12$\n" +
 	"\tpage_size\x18\x01 \x01(\rB\a\xbaH\x04*\x02\x18dR\bpageSize\x12\x1d\n" +
 	"\n" +
@@ -826,11 +1143,14 @@ const file_yourspotify_v1_app_proto_rawDesc = "" +
 	"\x15RestoreListensRequest\x12*\n" +
 	"\n" +
 	"listen_ids\x18\x01 \x03(\tB\v\xbaH\b\x92\x01\x05\b\x01\x10\xc8\x01R\tlistenIds\"\x18\n" +
-	"\x16RestoreListensResponse2\xae\x01\n" +
+	"\x16RestoreListensResponse2\xbc\x03\n" +
 	"\x0eSessionService\x12S\n" +
 	"\n" +
 	"GetSession\x12!.yourspotify.v1.GetSessionRequest\x1a\".yourspotify.v1.GetSessionResponse\x12G\n" +
-	"\x06Logout\x12\x1d.yourspotify.v1.LogoutRequest\x1a\x1e.yourspotify.v1.LogoutResponse2\xa7\x02\n" +
+	"\x06Logout\x12\x1d.yourspotify.v1.LogoutRequest\x1a\x1e.yourspotify.v1.LogoutResponse\x12G\n" +
+	"\x06SignIn\x12\x1d.yourspotify.v1.SignInRequest\x1a\x1e.yourspotify.v1.SignInResponse\x12e\n" +
+	"\x10GetPasswordReset\x12'.yourspotify.v1.GetPasswordResetRequest\x1a(.yourspotify.v1.GetPasswordResetResponse\x12\\\n" +
+	"\rResetPassword\x12$.yourspotify.v1.ResetPasswordRequest\x1a%.yourspotify.v1.ResetPasswordResponse2\xa7\x02\n" +
 	"\x0eHistoryService\x12V\n" +
 	"\vListHistory\x12\".yourspotify.v1.ListHistoryRequest\x1a#.yourspotify.v1.ListHistoryResponse\x12\\\n" +
 	"\rRemoveListens\x12$.yourspotify.v1.RemoveListensRequest\x1a%.yourspotify.v1.RemoveListensResponse\x12_\n" +
@@ -848,44 +1168,56 @@ func file_yourspotify_v1_app_proto_rawDescGZIP() []byte {
 	return file_yourspotify_v1_app_proto_rawDescData
 }
 
-var file_yourspotify_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_yourspotify_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_yourspotify_v1_app_proto_goTypes = []any{
-	(*GetSessionRequest)(nil),      // 0: yourspotify.v1.GetSessionRequest
-	(*GetSessionResponse)(nil),     // 1: yourspotify.v1.GetSessionResponse
-	(*SessionUser)(nil),            // 2: yourspotify.v1.SessionUser
-	(*LogoutRequest)(nil),          // 3: yourspotify.v1.LogoutRequest
-	(*LogoutResponse)(nil),         // 4: yourspotify.v1.LogoutResponse
-	(*ListHistoryRequest)(nil),     // 5: yourspotify.v1.ListHistoryRequest
-	(*ListHistoryResponse)(nil),    // 6: yourspotify.v1.ListHistoryResponse
-	(*HistoryListen)(nil),          // 7: yourspotify.v1.HistoryListen
-	(*ArtistCredit)(nil),           // 8: yourspotify.v1.ArtistCredit
-	(*RemoveListensRequest)(nil),   // 9: yourspotify.v1.RemoveListensRequest
-	(*RemoveListensResponse)(nil),  // 10: yourspotify.v1.RemoveListensResponse
-	(*RestoreListensRequest)(nil),  // 11: yourspotify.v1.RestoreListensRequest
-	(*RestoreListensResponse)(nil), // 12: yourspotify.v1.RestoreListensResponse
-	(*timestamppb.Timestamp)(nil),  // 13: google.protobuf.Timestamp
+	(*GetSessionRequest)(nil),        // 0: yourspotify.v1.GetSessionRequest
+	(*GetSessionResponse)(nil),       // 1: yourspotify.v1.GetSessionResponse
+	(*SessionUser)(nil),              // 2: yourspotify.v1.SessionUser
+	(*LogoutRequest)(nil),            // 3: yourspotify.v1.LogoutRequest
+	(*LogoutResponse)(nil),           // 4: yourspotify.v1.LogoutResponse
+	(*SignInRequest)(nil),            // 5: yourspotify.v1.SignInRequest
+	(*SignInResponse)(nil),           // 6: yourspotify.v1.SignInResponse
+	(*GetPasswordResetRequest)(nil),  // 7: yourspotify.v1.GetPasswordResetRequest
+	(*GetPasswordResetResponse)(nil), // 8: yourspotify.v1.GetPasswordResetResponse
+	(*ResetPasswordRequest)(nil),     // 9: yourspotify.v1.ResetPasswordRequest
+	(*ResetPasswordResponse)(nil),    // 10: yourspotify.v1.ResetPasswordResponse
+	(*ListHistoryRequest)(nil),       // 11: yourspotify.v1.ListHistoryRequest
+	(*ListHistoryResponse)(nil),      // 12: yourspotify.v1.ListHistoryResponse
+	(*HistoryListen)(nil),            // 13: yourspotify.v1.HistoryListen
+	(*ArtistCredit)(nil),             // 14: yourspotify.v1.ArtistCredit
+	(*RemoveListensRequest)(nil),     // 15: yourspotify.v1.RemoveListensRequest
+	(*RemoveListensResponse)(nil),    // 16: yourspotify.v1.RemoveListensResponse
+	(*RestoreListensRequest)(nil),    // 17: yourspotify.v1.RestoreListensRequest
+	(*RestoreListensResponse)(nil),   // 18: yourspotify.v1.RestoreListensResponse
+	(*timestamppb.Timestamp)(nil),    // 19: google.protobuf.Timestamp
 }
 var file_yourspotify_v1_app_proto_depIdxs = []int32{
 	2,  // 0: yourspotify.v1.GetSessionResponse.user:type_name -> yourspotify.v1.SessionUser
-	13, // 1: yourspotify.v1.SessionUser.spotify_blocked_until:type_name -> google.protobuf.Timestamp
-	13, // 2: yourspotify.v1.SessionUser.spotify_authorized_at:type_name -> google.protobuf.Timestamp
-	13, // 3: yourspotify.v1.ListHistoryRequest.start:type_name -> google.protobuf.Timestamp
-	13, // 4: yourspotify.v1.ListHistoryRequest.end:type_name -> google.protobuf.Timestamp
-	7,  // 5: yourspotify.v1.ListHistoryResponse.listens:type_name -> yourspotify.v1.HistoryListen
-	8,  // 6: yourspotify.v1.HistoryListen.artists:type_name -> yourspotify.v1.ArtistCredit
-	13, // 7: yourspotify.v1.HistoryListen.played_at:type_name -> google.protobuf.Timestamp
+	19, // 1: yourspotify.v1.SessionUser.spotify_blocked_until:type_name -> google.protobuf.Timestamp
+	19, // 2: yourspotify.v1.SessionUser.spotify_authorized_at:type_name -> google.protobuf.Timestamp
+	19, // 3: yourspotify.v1.ListHistoryRequest.start:type_name -> google.protobuf.Timestamp
+	19, // 4: yourspotify.v1.ListHistoryRequest.end:type_name -> google.protobuf.Timestamp
+	13, // 5: yourspotify.v1.ListHistoryResponse.listens:type_name -> yourspotify.v1.HistoryListen
+	14, // 6: yourspotify.v1.HistoryListen.artists:type_name -> yourspotify.v1.ArtistCredit
+	19, // 7: yourspotify.v1.HistoryListen.played_at:type_name -> google.protobuf.Timestamp
 	0,  // 8: yourspotify.v1.SessionService.GetSession:input_type -> yourspotify.v1.GetSessionRequest
 	3,  // 9: yourspotify.v1.SessionService.Logout:input_type -> yourspotify.v1.LogoutRequest
-	5,  // 10: yourspotify.v1.HistoryService.ListHistory:input_type -> yourspotify.v1.ListHistoryRequest
-	9,  // 11: yourspotify.v1.HistoryService.RemoveListens:input_type -> yourspotify.v1.RemoveListensRequest
-	11, // 12: yourspotify.v1.HistoryService.RestoreListens:input_type -> yourspotify.v1.RestoreListensRequest
-	1,  // 13: yourspotify.v1.SessionService.GetSession:output_type -> yourspotify.v1.GetSessionResponse
-	4,  // 14: yourspotify.v1.SessionService.Logout:output_type -> yourspotify.v1.LogoutResponse
-	6,  // 15: yourspotify.v1.HistoryService.ListHistory:output_type -> yourspotify.v1.ListHistoryResponse
-	10, // 16: yourspotify.v1.HistoryService.RemoveListens:output_type -> yourspotify.v1.RemoveListensResponse
-	12, // 17: yourspotify.v1.HistoryService.RestoreListens:output_type -> yourspotify.v1.RestoreListensResponse
-	13, // [13:18] is the sub-list for method output_type
-	8,  // [8:13] is the sub-list for method input_type
+	5,  // 10: yourspotify.v1.SessionService.SignIn:input_type -> yourspotify.v1.SignInRequest
+	7,  // 11: yourspotify.v1.SessionService.GetPasswordReset:input_type -> yourspotify.v1.GetPasswordResetRequest
+	9,  // 12: yourspotify.v1.SessionService.ResetPassword:input_type -> yourspotify.v1.ResetPasswordRequest
+	11, // 13: yourspotify.v1.HistoryService.ListHistory:input_type -> yourspotify.v1.ListHistoryRequest
+	15, // 14: yourspotify.v1.HistoryService.RemoveListens:input_type -> yourspotify.v1.RemoveListensRequest
+	17, // 15: yourspotify.v1.HistoryService.RestoreListens:input_type -> yourspotify.v1.RestoreListensRequest
+	1,  // 16: yourspotify.v1.SessionService.GetSession:output_type -> yourspotify.v1.GetSessionResponse
+	4,  // 17: yourspotify.v1.SessionService.Logout:output_type -> yourspotify.v1.LogoutResponse
+	6,  // 18: yourspotify.v1.SessionService.SignIn:output_type -> yourspotify.v1.SignInResponse
+	8,  // 19: yourspotify.v1.SessionService.GetPasswordReset:output_type -> yourspotify.v1.GetPasswordResetResponse
+	10, // 20: yourspotify.v1.SessionService.ResetPassword:output_type -> yourspotify.v1.ResetPasswordResponse
+	12, // 21: yourspotify.v1.HistoryService.ListHistory:output_type -> yourspotify.v1.ListHistoryResponse
+	16, // 22: yourspotify.v1.HistoryService.RemoveListens:output_type -> yourspotify.v1.RemoveListensResponse
+	18, // 23: yourspotify.v1.HistoryService.RestoreListens:output_type -> yourspotify.v1.RestoreListensResponse
+	16, // [16:24] is the sub-list for method output_type
+	8,  // [8:16] is the sub-list for method input_type
 	8,  // [8:8] is the sub-list for extension type_name
 	8,  // [8:8] is the sub-list for extension extendee
 	0,  // [0:8] is the sub-list for field type_name
@@ -903,7 +1235,7 @@ func file_yourspotify_v1_app_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_yourspotify_v1_app_proto_rawDesc), len(file_yourspotify_v1_app_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

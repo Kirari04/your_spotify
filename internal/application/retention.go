@@ -22,6 +22,9 @@ func pruneExpiredState(ctx context.Context, db *storage.Store, logger *slog.Logg
 			if _, err := tx.DeleteExpiredSessions(deadline, now.UnixMilli()); err != nil {
 				return err
 			}
+			if _, err := tx.DeleteExpiredPasswordResetTokens(deadline, now.UnixMilli()); err != nil {
+				return err
+			}
 			if err := tx.DeleteExpiredSpotifyBlock(deadline, now.UnixMilli()); err != nil {
 				return err
 			}

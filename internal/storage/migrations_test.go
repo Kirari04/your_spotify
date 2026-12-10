@@ -9,6 +9,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/Kirari04/your_spotify/internal/storage/storedb"
 	"github.com/pressly/goose/v3"
 )
 
@@ -213,4 +214,57 @@ func TestRecentRequestMigrationKeepsPreUpgradeAttemptsInRollingHour(t *testing.T
 		}
 		return
 	}
+}
+
+func TestLocalLoginMigrationKeepsAccountsAndSessions(t *testing.T) {
+	db, _ := openTestStore(t)
+	ctx := t.Context()
+	schema, err := fs.Sub(migrations, "migrations")
+	must(t, err)
+	provider, err := goose.NewProvider(goose.DialectSQLite3, db.writer, schema)
+	must(t, err)
+	_, err = provider.DownTo(ctx, 19)
+	must(t, err)
+	expires := time.Now().Add(time.Hour).UnixMilli()
+	_, err = db.writer.ExecContext(ctx, `
+		INSERT INTO users (id, spotify_id, display_name, admin) VALUES (4, 'owner', 'Owner', TRUE);
+		INSERT INTO sessions (token_hash, user_id, expires_at_ms) VALUES (zeroblob(32), 4, ?);
+	`, expires)
+	must(t, err)
+	_, err = provider.Up(ctx)
+	must(t, err)
+	user, err := db.Read().GetSessionUser(ctx, storedb.GetSessionUserParams{TokenHash: make([]byte, 32), NowMS: time.Now().UnixMilli()})
+	must(t, err)
+	if user.ID != 4 || !user.Admin || user.DisplayName != "Owner" {
+		t.Fatalf("session user after upgrade = %+v", user)
+	}
+	// Usernames are unique without regard to case and stored in lower case.
+	must(t, db.Write(ctx, func(tx *Tx) error {
+		return tx.PutLocalCredentials(ctx, storedb.PutLocalCredentialsParams{UserID: 4, Username: "owner", PasswordHash: "x"})
+	}))
+	_, err = db.writer.ExecContext(ctx, `INSERT INTO users (id, spotify_id, display_name) VALUES (5, 'member', 'Member')`)
+	must(t, err)
+	for _, username := range []string{"OWNER", "Owner"} {
+		_, err = db.writer.ExecContext(ctx, `INSERT INTO local_credentials (user_id, username, password_hash, updated_at_ms) VALUES (5, ?, 'x', 0)`, username)
+		if err == nil {
+			t.Fatalf("stored the username %q twice", username)
+		}
+	}
+	_, err = db.writer.ExecContext(ctx, `INSERT INTO local_credentials (user_id, username, password_hash, updated_at_ms) VALUES (5, 'owner', 'x', 0)`)
+	if err == nil {
+		t.Fatal("stored a duplicate username")
+	}
+	// Deleting an account removes its credentials and reset links.
+	must(t, db.Write(ctx, func(tx *Tx) error {
+		return tx.CreatePasswordResetToken(ctx, storedb.CreatePasswordResetTokenParams{TokenHash: make([]byte, 32), UserID: 4, ExpiresAtMS: expires})
+	}))
+	_, err = db.writer.ExecContext(ctx, `DELETE FROM users WHERE id = 4`)
+	must(t, err)
+	var remaining int
+	must(t, db.writer.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM local_credentials) + (SELECT COUNT(*) FROM password_reset_tokens)`).Scan(&remaining))
+	if remaining != 0 {
+		t.Fatalf("%d credential rows outlived their account", remaining)
+	}
+	_, err = provider.DownTo(ctx, 19)
+	must(t, err)
 }

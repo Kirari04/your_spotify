@@ -20,6 +20,7 @@ import (
 	"connectrpc.com/validate"
 	"github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1"
 	"github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1/yourspotifyv1connect"
+	"github.com/Kirari04/your_spotify/internal/localauth"
 	"github.com/Kirari04/your_spotify/internal/session"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
@@ -64,7 +65,17 @@ type Config struct {
 	// RegisterRPC mounts additional services with the same session check.
 	RegisterRPC  func(*connect.Server, func(context.Context) (int64, error))
 	UploadImport func(http.ResponseWriter, *http.Request, int64)
-	Logger       *slog.Logger
+	// LocalLogin enables username and password sign-in and reset links.
+	LocalLogin LocalLogin
+	Logger     *slog.Logger
+}
+
+// LocalLogin checks local credentials and applies reset links. It returns the
+// localauth errors.
+type LocalLogin interface {
+	Authenticate(ctx context.Context, username, password string) (int64, error)
+	InspectReset(ctx context.Context, token string) (localauth.ResetAccount, error)
+	Reset(ctx context.Context, token, username, password string) (string, error)
 }
 
 type requestContextKey struct{}
@@ -72,6 +83,7 @@ type requestContextKey struct{}
 type api struct {
 	repo                  Repository
 	sessions              *session.Manager
+	local                 LocalLogin
 	logger                *slog.Logger
 	spotifyOAuthAvailable bool
 }
@@ -93,7 +105,7 @@ func New(config Config) (http.Handler, error) {
 	}
 
 	a := &api{
-		repo: config.Repository, sessions: config.Sessions, logger: config.Logger,
+		repo: config.Repository, sessions: config.Sessions, logger: config.Logger, local: config.LocalLogin,
 		spotifyOAuthAvailable: config.OAuthStart != nil && config.OAuthReturn != nil,
 	}
 	rpc := connect.NewServer(validate.NewServerInterceptor())

@@ -15,11 +15,11 @@ Keep this file about current behavior.
 
 ## Go application
 
-- `cmd/yourspotify` provides Cobra commands for serving, migrating a frozen MongoDB copy, and creating a SQLite backup. The app holds one local application lock and applies Goose migrations before starting workers.
+- `cmd/yourspotify` provides Cobra commands for serving, migrating a frozen MongoDB copy, creating a SQLite backup, and resetting an account's local password. The app holds one local application lock and applies Goose migrations before starting workers.
 - Keep writes on the serialized SQLite writer in `storage.Store.Write`. Commit import checkpoints with their data. Keep external requests out of write transactions. Use a single read snapshot for multi-query statistics and set a request deadline.
 - Overall history and statistics omit removed, artist-blacklisted and legacy-hidden plays. Item details omit removed plays and retain recorded album, artist and duration facts. Duplicate detection considers every stored listen.
 - Send outbound Spotify requests through the shared queue with a request source. Honor persisted blocks, budget limits, and credential revisions. Keep OAuth refresh and worker cleanup ordered during shutdown.
-- User identity comes from the signed-in session. Shared statistics use an explicit read-only share token. Route all Connect calls through the same-origin `/api` handler.
+- User identity comes from the signed-in session. Spotify OAuth and local password sign-in issue the same session. Change local credentials only through `localauth.Service`, which hashes outside the write transaction and saves credentials with reset-link and session revocation in one transaction. Shared statistics use an explicit read-only share token. Route all Connect calls through the same-origin `/api` handler.
 
 ## Vue application
 

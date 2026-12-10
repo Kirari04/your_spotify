@@ -20,6 +20,20 @@ Set these in the `.env` file next to `compose.yml`, then run `docker compose up 
 | `DATA_DIR` | Application data directory when running the binary directly. Defaults to `/data`. |
 | `LISTEN_ADDR` | HTTP bind address when running the binary directly. Defaults to `:8080`. |
 
+## Reset a password from the command line
+
+If nobody can log in to the admin panel, for example because the only administrator forgot their password while Spotify blocks the server, reset the password with the `reset-password` command. It works without Spotify and keeps the account's role and Spotify connection. It needs the same data volume as the app and its application lock, so stop the app first. Run it in the folder that contains your `compose.yml`:
+
+```bash [Docker Compose]
+docker compose stop app
+docker compose run --rm -it app reset-password
+docker compose start app
+```
+
+The command asks you to search by display name or username and lists the matching accounts with their username and role. Accounts with the same display name also show their Spotify username. Type the number of the account and confirm. An account that has never used [password sign-in](./dashboard.md#password-sign-in) needs a username first: press <kbd>Enter</kbd> to accept the suggestion in brackets or type another. Then enter the new password twice; it is not shown as you type. The account is signed out everywhere, and its reset links stop working.
+
+To skip the search, pass the account's username, as in `docker compose run --rm -it app reset-password --username alice`. When running the binary directly, stop the server and use the same `--data-dir` or `DATA_DIR` as the server.
+
 ## Reverse proxy
 
 A [reverse proxy](./glossary.md#reverse-proxy) lets you open YourSpotify at your own domain over HTTPS. You need a domain name pointing to your server and a web server such as Nginx or Caddy with a TLS certificate. Visitors open the HTTPS address and the proxy forwards those requests to YourSpotify.

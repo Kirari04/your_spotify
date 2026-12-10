@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file yourspotify/v1/app.proto.
  */
 export const file_yourspotify_v1_app: GenFile = /*@__PURE__*/
-  fileDesc("Chh5b3Vyc3BvdGlmeS92MS9hcHAucHJvdG8SDnlvdXJzcG90aWZ5LnYxIhMKEUdldFNlc3Npb25SZXF1ZXN0Ij8KEkdldFNlc3Npb25SZXNwb25zZRIpCgR1c2VyGAEgASgLMhsueW91cnNwb3RpZnkudjEuU2Vzc2lvblVzZXIi4AIKC1Nlc3Npb25Vc2VyEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRINCgVhZG1pbhgDIAEoCBIQCgh0aW1lem9uZRgEIAEoCRIfChdzcG90aWZ5X3JlYXV0aF9yZXF1aXJlZBgFIAEoCBITCgtkYXRlX2Zvcm1hdBgGIAEoCRIbCg53ZWVrX3N0YXJ0c19vbhgHIAEoDUgAiAEBEjkKFXNwb3RpZnlfYmxvY2tlZF91bnRpbBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASOQoVc3BvdGlmeV9hdXRob3JpemVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIfChdzcG90aWZ5X29hdXRoX2F2YWlsYWJsZRgKIAEoCBIRCglpbWFnZV91cmwYCyABKAlCEQoPX3dlZWtfc3RhcnRzX29uIg8KDUxvZ291dFJlcXVlc3QiEAoOTG9nb3V0UmVzcG9uc2UipQEKEkxpc3RIaXN0b3J5UmVxdWVzdBIRCglwYWdlX3NpemUYASABKA0SEgoKcGFnZV90b2tlbhgCIAEoCRIpCgVzdGFydBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoDZW5kGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxyZW1vdmVkX29ubHkYBSABKAgiXgoTTGlzdEhpc3RvcnlSZXNwb25zZRIuCgdsaXN0ZW5zGAEgAygLMh0ueW91cnNwb3RpZnkudjEuSGlzdG9yeUxpc3RlbhIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAki/gEKDUhpc3RvcnlMaXN0ZW4SCgoCaWQYASABKAkSEAoIdHJhY2tfaWQYAiABKAkSEgoKdHJhY2tfbmFtZRgDIAEoCRIQCghhbGJ1bV9pZBgEIAEoCRISCgphbGJ1bV9uYW1lGAUgASgJEhEKCWNvdmVyX3VybBgGIAEoCRItCgdhcnRpc3RzGAcgAygLMhwueW91cnNwb3RpZnkudjEuQXJ0aXN0Q3JlZGl0Ei0KCXBsYXllZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLZHVyYXRpb25fbXMYCSABKA0SDwoHcmVtb3ZlZBgKIAEoCCIoCgxBcnRpc3RDcmVkaXQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCSIqChRSZW1vdmVMaXN0ZW5zUmVxdWVzdBISCgpsaXN0ZW5faWRzGAEgAygJIhcKFVJlbW92ZUxpc3RlbnNSZXNwb25zZSIrChVSZXN0b3JlTGlzdGVuc1JlcXVlc3QSEgoKbGlzdGVuX2lkcxgBIAMoCSIYChZSZXN0b3JlTGlzdGVuc1Jlc3BvbnNlMq4BCg5TZXNzaW9uU2VydmljZRJTCgpHZXRTZXNzaW9uEiEueW91cnNwb3RpZnkudjEuR2V0U2Vzc2lvblJlcXVlc3QaIi55b3Vyc3BvdGlmeS52MS5HZXRTZXNzaW9uUmVzcG9uc2USRwoGTG9nb3V0Eh0ueW91cnNwb3RpZnkudjEuTG9nb3V0UmVxdWVzdBoeLnlvdXJzcG90aWZ5LnYxLkxvZ291dFJlc3BvbnNlMqcCCg5IaXN0b3J5U2VydmljZRJWCgtMaXN0SGlzdG9yeRIiLnlvdXJzcG90aWZ5LnYxLkxpc3RIaXN0b3J5UmVxdWVzdBojLnlvdXJzcG90aWZ5LnYxLkxpc3RIaXN0b3J5UmVzcG9uc2USXAoNUmVtb3ZlTGlzdGVucxIkLnlvdXJzcG90aWZ5LnYxLlJlbW92ZUxpc3RlbnNSZXF1ZXN0GiUueW91cnNwb3RpZnkudjEuUmVtb3ZlTGlzdGVuc1Jlc3BvbnNlEl8KDlJlc3RvcmVMaXN0ZW5zEiUueW91cnNwb3RpZnkudjEuUmVzdG9yZUxpc3RlbnNSZXF1ZXN0GiYueW91cnNwb3RpZnkudjEuUmVzdG9yZUxpc3RlbnNSZXNwb25zZUJMWkpnaXRodWIuY29tL0tpcmFyaTA0L3lvdXJfc3BvdGlmeS9pbnRlcm5hbC9nZW4veW91cnNwb3RpZnkvdjE7eW91cnNwb3RpZnl2MWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("Chh5b3Vyc3BvdGlmeS92MS9hcHAucHJvdG8SDnlvdXJzcG90aWZ5LnYxIhMKEUdldFNlc3Npb25SZXF1ZXN0Ij8KEkdldFNlc3Npb25SZXNwb25zZRIpCgR1c2VyGAEgASgLMhsueW91cnNwb3RpZnkudjEuU2Vzc2lvblVzZXIi4AIKC1Nlc3Npb25Vc2VyEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRINCgVhZG1pbhgDIAEoCBIQCgh0aW1lem9uZRgEIAEoCRIfChdzcG90aWZ5X3JlYXV0aF9yZXF1aXJlZBgFIAEoCBITCgtkYXRlX2Zvcm1hdBgGIAEoCRIbCg53ZWVrX3N0YXJ0c19vbhgHIAEoDUgAiAEBEjkKFXNwb3RpZnlfYmxvY2tlZF91bnRpbBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASOQoVc3BvdGlmeV9hdXRob3JpemVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIfChdzcG90aWZ5X29hdXRoX2F2YWlsYWJsZRgKIAEoCBIRCglpbWFnZV91cmwYCyABKAlCEQoPX3dlZWtfc3RhcnRzX29uIg8KDUxvZ291dFJlcXVlc3QiEAoOTG9nb3V0UmVzcG9uc2UiMwoNU2lnbkluUmVxdWVzdBIQCgh1c2VybmFtZRgBIAEoCRIQCghwYXNzd29yZBgCIAEoCSIQCg5TaWduSW5SZXNwb25zZSIoChdHZXRQYXNzd29yZFJlc2V0UmVxdWVzdBINCgV0b2tlbhgBIAEoCSJeChhHZXRQYXNzd29yZFJlc2V0UmVzcG9uc2USFAoMZGlzcGxheV9uYW1lGAEgASgJEhAKCHVzZXJuYW1lGAIgASgJEhoKEnN1Z2dlc3RlZF91c2VybmFtZRgDIAEoCSJJChRSZXNldFBhc3N3b3JkUmVxdWVzdBINCgV0b2tlbhgBIAEoCRIQCgh1c2VybmFtZRgCIAEoCRIQCghwYXNzd29yZBgDIAEoCSIpChVSZXNldFBhc3N3b3JkUmVzcG9uc2USEAoIdXNlcm5hbWUYASABKAkipQEKEkxpc3RIaXN0b3J5UmVxdWVzdBIRCglwYWdlX3NpemUYASABKA0SEgoKcGFnZV90b2tlbhgCIAEoCRIpCgVzdGFydBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoDZW5kGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxyZW1vdmVkX29ubHkYBSABKAgiXgoTTGlzdEhpc3RvcnlSZXNwb25zZRIuCgdsaXN0ZW5zGAEgAygLMh0ueW91cnNwb3RpZnkudjEuSGlzdG9yeUxpc3RlbhIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAki/gEKDUhpc3RvcnlMaXN0ZW4SCgoCaWQYASABKAkSEAoIdHJhY2tfaWQYAiABKAkSEgoKdHJhY2tfbmFtZRgDIAEoCRIQCghhbGJ1bV9pZBgEIAEoCRISCgphbGJ1bV9uYW1lGAUgASgJEhEKCWNvdmVyX3VybBgGIAEoCRItCgdhcnRpc3RzGAcgAygLMhwueW91cnNwb3RpZnkudjEuQXJ0aXN0Q3JlZGl0Ei0KCXBsYXllZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLZHVyYXRpb25fbXMYCSABKA0SDwoHcmVtb3ZlZBgKIAEoCCIoCgxBcnRpc3RDcmVkaXQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCSIqChRSZW1vdmVMaXN0ZW5zUmVxdWVzdBISCgpsaXN0ZW5faWRzGAEgAygJIhcKFVJlbW92ZUxpc3RlbnNSZXNwb25zZSIrChVSZXN0b3JlTGlzdGVuc1JlcXVlc3QSEgoKbGlzdGVuX2lkcxgBIAMoCSIYChZSZXN0b3JlTGlzdGVuc1Jlc3BvbnNlMrwDCg5TZXNzaW9uU2VydmljZRJTCgpHZXRTZXNzaW9uEiEueW91cnNwb3RpZnkudjEuR2V0U2Vzc2lvblJlcXVlc3QaIi55b3Vyc3BvdGlmeS52MS5HZXRTZXNzaW9uUmVzcG9uc2USRwoGTG9nb3V0Eh0ueW91cnNwb3RpZnkudjEuTG9nb3V0UmVxdWVzdBoeLnlvdXJzcG90aWZ5LnYxLkxvZ291dFJlc3BvbnNlEkcKBlNpZ25JbhIdLnlvdXJzcG90aWZ5LnYxLlNpZ25JblJlcXVlc3QaHi55b3Vyc3BvdGlmeS52MS5TaWduSW5SZXNwb25zZRJlChBHZXRQYXNzd29yZFJlc2V0EicueW91cnNwb3RpZnkudjEuR2V0UGFzc3dvcmRSZXNldFJlcXVlc3QaKC55b3Vyc3BvdGlmeS52MS5HZXRQYXNzd29yZFJlc2V0UmVzcG9uc2USXAoNUmVzZXRQYXNzd29yZBIkLnlvdXJzcG90aWZ5LnYxLlJlc2V0UGFzc3dvcmRSZXF1ZXN0GiUueW91cnNwb3RpZnkudjEuUmVzZXRQYXNzd29yZFJlc3BvbnNlMqcCCg5IaXN0b3J5U2VydmljZRJWCgtMaXN0SGlzdG9yeRIiLnlvdXJzcG90aWZ5LnYxLkxpc3RIaXN0b3J5UmVxdWVzdBojLnlvdXJzcG90aWZ5LnYxLkxpc3RIaXN0b3J5UmVzcG9uc2USXAoNUmVtb3ZlTGlzdGVucxIkLnlvdXJzcG90aWZ5LnYxLlJlbW92ZUxpc3RlbnNSZXF1ZXN0GiUueW91cnNwb3RpZnkudjEuUmVtb3ZlTGlzdGVuc1Jlc3BvbnNlEl8KDlJlc3RvcmVMaXN0ZW5zEiUueW91cnNwb3RpZnkudjEuUmVzdG9yZUxpc3RlbnNSZXF1ZXN0GiYueW91cnNwb3RpZnkudjEuUmVzdG9yZUxpc3RlbnNSZXNwb25zZUJMWkpnaXRodWIuY29tL0tpcmFyaTA0L3lvdXJfc3BvdGlmeS9pbnRlcm5hbC9nZW4veW91cnNwb3RpZnkvdjE7eW91cnNwb3RpZnl2MWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message yourspotify.v1.GetSessionRequest
@@ -145,6 +145,139 @@ export const LogoutResponseSchema: GenMessage<LogoutResponse> = /*@__PURE__*/
   messageDesc(file_yourspotify_v1_app, 4);
 
 /**
+ * @generated from message yourspotify.v1.SignInRequest
+ */
+export type SignInRequest = Message<"yourspotify.v1.SignInRequest"> & {
+  /**
+   * Compared without regard to case.
+   *
+   * @generated from field: string username = 1;
+   */
+  username: string;
+
+  /**
+   * @generated from field: string password = 2;
+   */
+  password: string;
+};
+
+/**
+ * Describes the message yourspotify.v1.SignInRequest.
+ * Use `create(SignInRequestSchema)` to create a new message.
+ */
+export const SignInRequestSchema: GenMessage<SignInRequest> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_app, 5);
+
+/**
+ * @generated from message yourspotify.v1.SignInResponse
+ */
+export type SignInResponse = Message<"yourspotify.v1.SignInResponse"> & {
+};
+
+/**
+ * Describes the message yourspotify.v1.SignInResponse.
+ * Use `create(SignInResponseSchema)` to create a new message.
+ */
+export const SignInResponseSchema: GenMessage<SignInResponse> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_app, 6);
+
+/**
+ * @generated from message yourspotify.v1.GetPasswordResetRequest
+ */
+export type GetPasswordResetRequest = Message<"yourspotify.v1.GetPasswordResetRequest"> & {
+  /**
+   * @generated from field: string token = 1;
+   */
+  token: string;
+};
+
+/**
+ * Describes the message yourspotify.v1.GetPasswordResetRequest.
+ * Use `create(GetPasswordResetRequestSchema)` to create a new message.
+ */
+export const GetPasswordResetRequestSchema: GenMessage<GetPasswordResetRequest> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_app, 7);
+
+/**
+ * @generated from message yourspotify.v1.GetPasswordResetResponse
+ */
+export type GetPasswordResetResponse = Message<"yourspotify.v1.GetPasswordResetResponse"> & {
+  /**
+   * @generated from field: string display_name = 1;
+   */
+  displayName: string;
+
+  /**
+   * Empty when the account has no local username yet.
+   *
+   * @generated from field: string username = 2;
+   */
+  username: string;
+
+  /**
+   * A free username to offer when the account has none, or empty.
+   *
+   * @generated from field: string suggested_username = 3;
+   */
+  suggestedUsername: string;
+};
+
+/**
+ * Describes the message yourspotify.v1.GetPasswordResetResponse.
+ * Use `create(GetPasswordResetResponseSchema)` to create a new message.
+ */
+export const GetPasswordResetResponseSchema: GenMessage<GetPasswordResetResponse> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_app, 8);
+
+/**
+ * @generated from message yourspotify.v1.ResetPasswordRequest
+ */
+export type ResetPasswordRequest = Message<"yourspotify.v1.ResetPasswordRequest"> & {
+  /**
+   * @generated from field: string token = 1;
+   */
+  token: string;
+
+  /**
+   * Required when the account has no local username yet, ignored otherwise.
+   *
+   * @generated from field: string username = 2;
+   */
+  username: string;
+
+  /**
+   * @generated from field: string password = 3;
+   */
+  password: string;
+};
+
+/**
+ * Describes the message yourspotify.v1.ResetPasswordRequest.
+ * Use `create(ResetPasswordRequestSchema)` to create a new message.
+ */
+export const ResetPasswordRequestSchema: GenMessage<ResetPasswordRequest> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_app, 9);
+
+/**
+ * @generated from message yourspotify.v1.ResetPasswordResponse
+ */
+export type ResetPasswordResponse = Message<"yourspotify.v1.ResetPasswordResponse"> & {
+  /**
+   * The username to sign in with.
+   *
+   * @generated from field: string username = 1;
+   */
+  username: string;
+};
+
+/**
+ * Describes the message yourspotify.v1.ResetPasswordResponse.
+ * Use `create(ResetPasswordResponseSchema)` to create a new message.
+ */
+export const ResetPasswordResponseSchema: GenMessage<ResetPasswordResponse> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_app, 10);
+
+/**
  * @generated from message yourspotify.v1.ListHistoryRequest
  */
 export type ListHistoryRequest = Message<"yourspotify.v1.ListHistoryRequest"> & {
@@ -187,7 +320,7 @@ export type ListHistoryRequest = Message<"yourspotify.v1.ListHistoryRequest"> & 
  * Use `create(ListHistoryRequestSchema)` to create a new message.
  */
 export const ListHistoryRequestSchema: GenMessage<ListHistoryRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_app, 5);
+  messageDesc(file_yourspotify_v1_app, 11);
 
 /**
  * @generated from message yourspotify.v1.ListHistoryResponse
@@ -211,7 +344,7 @@ export type ListHistoryResponse = Message<"yourspotify.v1.ListHistoryResponse"> 
  * Use `create(ListHistoryResponseSchema)` to create a new message.
  */
 export const ListHistoryResponseSchema: GenMessage<ListHistoryResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_app, 6);
+  messageDesc(file_yourspotify_v1_app, 12);
 
 /**
  * @generated from message yourspotify.v1.HistoryListen
@@ -273,7 +406,7 @@ export type HistoryListen = Message<"yourspotify.v1.HistoryListen"> & {
  * Use `create(HistoryListenSchema)` to create a new message.
  */
 export const HistoryListenSchema: GenMessage<HistoryListen> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_app, 7);
+  messageDesc(file_yourspotify_v1_app, 13);
 
 /**
  * @generated from message yourspotify.v1.ArtistCredit
@@ -295,7 +428,7 @@ export type ArtistCredit = Message<"yourspotify.v1.ArtistCredit"> & {
  * Use `create(ArtistCreditSchema)` to create a new message.
  */
 export const ArtistCreditSchema: GenMessage<ArtistCredit> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_app, 8);
+  messageDesc(file_yourspotify_v1_app, 14);
 
 /**
  * @generated from message yourspotify.v1.RemoveListensRequest
@@ -314,7 +447,7 @@ export type RemoveListensRequest = Message<"yourspotify.v1.RemoveListensRequest"
  * Use `create(RemoveListensRequestSchema)` to create a new message.
  */
 export const RemoveListensRequestSchema: GenMessage<RemoveListensRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_app, 9);
+  messageDesc(file_yourspotify_v1_app, 15);
 
 /**
  * @generated from message yourspotify.v1.RemoveListensResponse
@@ -327,7 +460,7 @@ export type RemoveListensResponse = Message<"yourspotify.v1.RemoveListensRespons
  * Use `create(RemoveListensResponseSchema)` to create a new message.
  */
 export const RemoveListensResponseSchema: GenMessage<RemoveListensResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_app, 10);
+  messageDesc(file_yourspotify_v1_app, 16);
 
 /**
  * @generated from message yourspotify.v1.RestoreListensRequest
@@ -346,7 +479,7 @@ export type RestoreListensRequest = Message<"yourspotify.v1.RestoreListensReques
  * Use `create(RestoreListensRequestSchema)` to create a new message.
  */
 export const RestoreListensRequestSchema: GenMessage<RestoreListensRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_app, 11);
+  messageDesc(file_yourspotify_v1_app, 17);
 
 /**
  * @generated from message yourspotify.v1.RestoreListensResponse
@@ -359,7 +492,7 @@ export type RestoreListensResponse = Message<"yourspotify.v1.RestoreListensRespo
  * Use `create(RestoreListensResponseSchema)` to create a new message.
  */
 export const RestoreListensResponseSchema: GenMessage<RestoreListensResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_app, 12);
+  messageDesc(file_yourspotify_v1_app, 18);
 
 /**
  * @generated from service yourspotify.v1.SessionService
@@ -380,6 +513,36 @@ export const SessionService: GenService<{
     methodKind: "unary";
     input: typeof LogoutRequestSchema;
     output: typeof LogoutResponseSchema;
+  },
+  /**
+   * Signs in with a local username and password and sets the session cookie.
+   *
+   * @generated from rpc yourspotify.v1.SessionService.SignIn
+   */
+  signIn: {
+    methodKind: "unary";
+    input: typeof SignInRequestSchema;
+    output: typeof SignInResponseSchema;
+  },
+  /**
+   * Describes the account a password reset link belongs to.
+   *
+   * @generated from rpc yourspotify.v1.SessionService.GetPasswordReset
+   */
+  getPasswordReset: {
+    methodKind: "unary";
+    input: typeof GetPasswordResetRequestSchema;
+    output: typeof GetPasswordResetResponseSchema;
+  },
+  /**
+   * Uses a reset link to set a new password. Signs the account out everywhere.
+   *
+   * @generated from rpc yourspotify.v1.SessionService.ResetPassword
+   */
+  resetPassword: {
+    methodKind: "unary";
+    input: typeof ResetPasswordRequestSchema;
+    output: typeof ResetPasswordResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_yourspotify_v1_app, 0);

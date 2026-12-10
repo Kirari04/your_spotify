@@ -18,6 +18,7 @@ import (
 	"github.com/Kirari04/your_spotify/internal/importrpc"
 	"github.com/Kirari04/your_spotify/internal/importservice"
 	"github.com/Kirari04/your_spotify/internal/insightsrpc"
+	"github.com/Kirari04/your_spotify/internal/localauth"
 	"github.com/Kirari04/your_spotify/internal/maintenancerpc"
 	"github.com/Kirari04/your_spotify/internal/playbackrpc"
 	"github.com/Kirari04/your_spotify/internal/spotify"
@@ -39,14 +40,15 @@ func newImports(db *storage.Store, client *spotify.Client, directory string, log
 	return service, store.ProcessedRows, err
 }
 
-func configureRPC(config *httpserver.Config, db *storage.Store, location *time.Location, client *spotify.Client, imports *importservice.Service, enrichmentWorker *enrichment.Service, updates *updatecheck.Checker) {
+func configureRPC(config *httpserver.Config, db *storage.Store, local *localauth.Service, location *time.Location, client *spotify.Client, imports *importservice.Service, enrichmentWorker *enrichment.Service, updates *updatecheck.Checker) {
 	var importAPI *importrpc.Service
 	if imports != nil {
 		importAPI = importrpc.New(imports, config.Logger)
 		config.UploadImport = importAPI.Upload
 	}
+	config.LocalLogin = local
 	config.RegisterRPC = func(rpc *connect.Server, requireUser func(context.Context) (int64, error)) {
-		yourspotifyv1connect.RegisterAccountServiceHandler(rpc, accountrpc.New(db, requireUser))
+		yourspotifyv1connect.RegisterAccountServiceHandler(rpc, accountrpc.New(db, requireUser, local, config.PublicURL))
 		yourspotifyv1connect.RegisterCatalogServiceHandler(rpc, catalogrpc.New(db, requireUser, config.Logger))
 		statsOptions := []statisticsrpc.Option{statisticsrpc.WithInstanceTimezone(location)}
 		if client != nil {

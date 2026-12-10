@@ -24,6 +24,7 @@ onBeforeUnmount(() => keepsGutter.removeEventListener("change", gutterChanged));
     <RouterView
       v-if="route.meta.sharedStatistics"
       :key="String(route.params.token)" />
+    <RouterView v-else-if="route.meta.standalone" />
     <AuthenticatedApp v-else-if="route.name" />
     <StartupState
       v-else
