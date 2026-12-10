@@ -22,6 +22,8 @@ Spotify sends a `.zip` file. Unzip it and look for the JSON files with your play
 | Extended streaming history | `Streaming_History_Audio_….json` | `Streaming_History_Video_…`, PDFs and other files |
 | Account data | `StreamingHistory_music_….json` | `StreamingHistory_podcast_…` and the other files |
 
+YourSpotify skips podcast and audiobook entries it recognizes inside the uploaded history files.
+
 ## 3. Upload the files
 
 1. In YourSpotify, open the account menu at the bottom of the sidebar. On a phone, select **More** in the bottom bar. Choose **Settings**, then open the **Imports** tab.

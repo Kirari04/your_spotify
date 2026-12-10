@@ -12,10 +12,12 @@ import (
 )
 
 type privacyRow struct {
-	EndTime    *string  `json:"endTime"`
-	ArtistName *string  `json:"artistName"`
-	TrackName  *string  `json:"trackName"`
-	MSPlayed   *float64 `json:"msPlayed"`
+	EndTime     *string  `json:"endTime"`
+	ArtistName  *string  `json:"artistName"`
+	TrackName   *string  `json:"trackName"`
+	MSPlayed    *float64 `json:"msPlayed"`
+	PodcastName string   `json:"podcastName"`
+	EpisodeName string   `json:"episodeName"`
 }
 
 type nullableString struct {
@@ -30,14 +32,21 @@ func (s *nullableString) UnmarshalJSON(data []byte) error {
 }
 
 type extendedRow struct {
-	TS               *string        `json:"ts"`
-	MSPlayed         *float64       `json:"ms_played"`
-	TrackURI         nullableString `json:"spotify_track_uri"`
-	TrackName        nullableString `json:"master_metadata_track_name"`
-	ArtistName       nullableString `json:"master_metadata_album_artist_name"`
-	ReasonEnd        *string        `json:"reason_end"`
-	Offline          *bool          `json:"offline"`
-	OfflineTimestamp *float64       `json:"offline_timestamp"`
+	TS                    *string        `json:"ts"`
+	MSPlayed              *float64       `json:"ms_played"`
+	TrackURI              nullableString `json:"spotify_track_uri"`
+	TrackName             nullableString `json:"master_metadata_track_name"`
+	ArtistName            nullableString `json:"master_metadata_album_artist_name"`
+	EpisodeURI            string         `json:"spotify_episode_uri"`
+	EpisodeName           string         `json:"episode_name"`
+	EpisodeShowName       string         `json:"episode_show_name"`
+	AudiobookURI          string         `json:"audiobook_uri"`
+	AudiobookTitle        string         `json:"audiobook_title"`
+	AudiobookChapterURI   string         `json:"audiobook_chapter_uri"`
+	AudiobookChapterTitle string         `json:"audiobook_chapter_title"`
+	ReasonEnd             *string        `json:"reason_end"`
+	Offline               *bool          `json:"offline"`
+	OfflineTimestamp      *float64       `json:"offline_timestamp"`
 }
 
 func scanUploads[T any](ctx context.Context, uploads fs.FS, paths []string, visit func(int64, T) error) (int64, error) {
@@ -117,7 +126,13 @@ func classifyJSONError(err error) error {
 }
 
 func (row privacyRow) play() (int64, bool, error) {
-	if row.EndTime == nil || row.ArtistName == nil || row.TrackName == nil || row.MSPlayed == nil {
+	if row.EndTime == nil || row.MSPlayed == nil {
+		return 0, false, fmt.Errorf("%w: missing required Privacy field", ErrInvalidImport)
+	}
+	if row.ArtistName == nil || row.TrackName == nil {
+		if hasMediaMetadata(row.PodcastName, row.EpisodeName) {
+			return 0, false, nil
+		}
 		return 0, false, fmt.Errorf("%w: missing required Privacy field", ErrInvalidImport)
 	}
 	if *row.MSPlayed < MinPlayMS {
@@ -134,13 +149,23 @@ func (row privacyRow) play() (int64, bool, error) {
 }
 
 func (row extendedRow) play(index int64) (ExportPlay, bool, error) {
-	if row.TS == nil || row.MSPlayed == nil || !row.TrackURI.present ||
-		!row.TrackName.present || !row.ArtistName.present {
+	if row.TS == nil || row.MSPlayed == nil {
 		return ExportPlay{}, false, fmt.Errorf("%w: missing required Extended field", ErrInvalidImport)
 	}
 	uri := strings.SplitN(row.TrackURI.value, ":", 4)
-	if len(uri) != 3 || uri[0] != "spotify" || uri[1] != "track" || uri[2] == "" {
-		return ExportPlay{}, false, nil
+	hasSpotifyURI := len(uri) >= 3 && uri[0] == "spotify" && uri[1] != "" && uri[2] != ""
+	hasTrackID := hasSpotifyURI && uri[1] == "track" && len(uri) == 3
+	if !hasTrackID {
+		hasNonTrackURI := hasSpotifyURI && uri[1] != "track"
+		// Older exports include every track key even for rows with null values.
+		hasLegacyShape := row.TrackURI.present && row.TrackName.present && row.ArtistName.present
+		if hasNonTrackURI || hasLegacyShape || hasMediaMetadata(
+			row.EpisodeURI, row.EpisodeName, row.EpisodeShowName,
+			row.AudiobookURI, row.AudiobookTitle, row.AudiobookChapterURI, row.AudiobookChapterTitle,
+		) {
+			return ExportPlay{}, false, nil
+		}
+		return ExportPlay{}, false, fmt.Errorf("%w: missing required Extended field", ErrInvalidImport)
 	}
 	if len(uri[2]) > 128 {
 		return ExportPlay{}, false, fmt.Errorf("%w: invalid Spotify track ID", ErrInvalidImport)
@@ -160,6 +185,15 @@ func (row extendedRow) play(index int64) (ExportPlay, bool, error) {
 		play.StoppedMS = offlineStoppedAt(play.ReportedMS, *row.OfflineTimestamp, play.MSPlayed)
 	}
 	return play, true, nil
+}
+
+func hasMediaMetadata(values ...string) bool {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func offlineStoppedAt(reported int64, start, duration float64) int64 {
