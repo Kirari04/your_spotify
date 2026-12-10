@@ -256,10 +256,10 @@ type SpotifyRecentRequest struct {
 
 type SpotifyTracking struct {
 	UserID            int64
-	LastCheckedAtMS   sql.NullInt64
-	InterruptionCount int64
 	RecordedSinceMS   int64
+	LastCheckedAtMS   sql.NullInt64
 	LastRejectedAtMS  sql.NullInt64
+	InterruptionCount int64
 }
 
 type SpotifyTrackingInterruption struct {

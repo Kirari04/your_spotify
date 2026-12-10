@@ -64,7 +64,7 @@ func (q *Queries) EnsureSpotifyTracking(ctx context.Context, arg EnsureSpotifyTr
 }
 
 const getSpotifyTracking = `-- name: GetSpotifyTracking :one
-SELECT user_id, last_checked_at_ms, interruption_count, recorded_since_ms, last_rejected_at_ms FROM spotify_tracking WHERE user_id = ?
+SELECT user_id, recorded_since_ms, last_checked_at_ms, last_rejected_at_ms, interruption_count FROM spotify_tracking WHERE user_id = ?
 `
 
 func (q *Queries) GetSpotifyTracking(ctx context.Context, userID int64) (SpotifyTracking, error) {
@@ -72,10 +72,10 @@ func (q *Queries) GetSpotifyTracking(ctx context.Context, userID int64) (Spotify
 	var i SpotifyTracking
 	err := row.Scan(
 		&i.UserID,
-		&i.LastCheckedAtMS,
-		&i.InterruptionCount,
 		&i.RecordedSinceMS,
+		&i.LastCheckedAtMS,
 		&i.LastRejectedAtMS,
+		&i.InterruptionCount,
 	)
 	return i, err
 }

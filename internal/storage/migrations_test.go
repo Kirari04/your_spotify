@@ -327,41 +327,38 @@ func TestOnboardingMigrationSkipsExistingAccounts(t *testing.T) {
 	}
 }
 
-func TestSpotifyTrackingHistoryMigrationPreservesTheLastRecordedGaps(t *testing.T) {
+func TestSpotifyTrackingMigrationKeepsExistingAccountsAndImports(t *testing.T) {
 	db, _ := openTestStore(t)
 	ctx := t.Context()
 	schema, err := fs.Sub(migrations, "migrations")
 	must(t, err)
 	provider, err := goose.NewProvider(goose.DialectSQLite3, db.writer, schema)
 	must(t, err)
-	_, err = provider.DownTo(ctx, 23)
+	_, err = provider.DownTo(ctx, 22)
 	must(t, err)
 	_, err = db.writer.ExecContext(ctx, `
-		INSERT INTO users (id, spotify_id, display_name) VALUES
-		  (1, 'resolved', 'Resolved'), (2, 'ongoing', 'Ongoing'), (3, 'no-check', 'No check');
-		INSERT INTO spotify_tracking (user_id, last_checked_at_ms, interruption_count, interruption_started_at_ms, interruption_ended_at_ms)
-		VALUES (1, 2000, 3, 1000, 2000), (2, 3000, 1, 3200, NULL), (3, NULL, 1, 4000, NULL);
+		INSERT INTO users (id, spotify_id, display_name, spotify_reauth_required)
+		VALUES (1, 'listener', 'Listener', TRUE);
+		INSERT INTO import_jobs (id, user_id, kind, status, position, checkpoint, metadata_json, created_at_ms, updated_at_ms)
+		VALUES (1, 1, 'privacy', 'success', 12, '{}', '{}', 1000, 1000);
 	`)
 	must(t, err)
 	_, err = provider.Up(ctx)
 	must(t, err)
 
-	for _, row := range []struct {
-		id, count, since, start int64
-		checked, end            sql.NullInt64
-	}{
-		{1, 3, 1000, 1000, sql.NullInt64{Int64: 2000, Valid: true}, sql.NullInt64{Int64: 2000, Valid: true}},
-		{2, 1, 3000, 3200, sql.NullInt64{Int64: 3000, Valid: true}, sql.NullInt64{}},
-		{3, 1, 4000, 4000, sql.NullInt64{}, sql.NullInt64{}},
-	} {
-		status, err := db.Read().GetSpotifyTracking(ctx, row.id)
-		must(t, err)
-		gap, err := db.Read().LatestSpotifyTrackingInterruption(ctx, row.id)
-		must(t, err)
-		if status.RecordedSinceMS != row.since || status.InterruptionCount != row.count ||
-			status.LastCheckedAtMS != row.checked || status.LastRejectedAtMS.Valid ||
-			gap.Cause != "unknown" || gap.StartedAtMS != row.start || gap.EndedAtMS != row.end {
-			t.Errorf("account %d migrated to tracking %+v, latest interruption %+v", row.id, status, gap)
-		}
+	user, err := db.Read().GetUser(ctx, 1)
+	must(t, err)
+	job, err := db.Read().GetImportJob(ctx, 1)
+	must(t, err)
+	if !user.SpotifyReauthRequired || job.Status != "success" || job.Position != 12 {
+		t.Fatal("migration changed existing reconnection or import state")
+	}
+	if _, err := db.Read().GetSpotifyTracking(ctx, user.ID); err != sql.ErrNoRows {
+		t.Fatalf("migration should leave the unrecorded account without tracking history, got %v", err)
+	}
+	ranges, err := db.Read().ListSpotifyTrackingImportRanges(ctx, user.ID)
+	must(t, err)
+	if len(ranges) != 0 {
+		t.Fatalf("migration inferred import dates for an old job: %+v", ranges)
 	}
 }
