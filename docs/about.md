@@ -34,7 +34,7 @@ RAM and CPU are 26-minute averages from one installation on December 8, 2026. Th
 - A sign-in prompt when Spotify revokes the grant used to collect listens.
 - Optional [password sign-in](./dashboard.md#password-sign-in) for accounts created with Spotify, which works while Spotify blocks the server, with single-use reset links from administrators and a [`reset-password` command](./go-rewrite.md#reset-a-password-from-the-command-line) for the server operator.
 - A short getting-started guide for new accounts, a one-time welcome when the first import adds plays, and replays of both under **Settings → Account**. Progress is saved per account, not per browser.
-- Whole-export uploads in resumable parts, queued per account and run one at a time. Imports save progress and retain their original uploads so failed jobs can be retried.
+- Whole-export uploads resume from the last saved chunk, even after reloading the page and selecting the same files. Imports are queued per account and run one at a time. They save progress and retain their original uploads for retries.
 
 The software comes with no warranty. [Back up your data](./backup.md) before upgrading.
 

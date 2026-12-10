@@ -84,7 +84,17 @@ func scanUploads[T any](ctx context.Context, uploads fs.FS, paths []string, visi
 }
 
 func scanArray[T any](ctx context.Context, file io.Reader, visit func(T) error) error {
-	decoder := json.NewDecoder(file)
+	// Total file size can exceed this window. Bound decoder buffering between
+	// records, including whitespace, to keep a single value from using it all.
+	const window = 20 << 20
+	reader := &io.LimitedReader{R: file, N: window}
+	decoder := json.NewDecoder(reader)
+	limit := int64(window)
+	advanceWindow := func() {
+		read := limit - reader.N
+		limit = decoder.InputOffset() + window
+		reader.N = limit - read
+	}
 	start, err := decoder.Token()
 	if err != nil {
 		return classifyJSONError(err)
@@ -92,6 +102,7 @@ func scanArray[T any](ctx context.Context, file io.Reader, visit func(T) error) 
 	if start != json.Delim('[') {
 		return fmt.Errorf("%w: expected a JSON array", ErrInvalidImport)
 	}
+	advanceWindow()
 	for decoder.More() {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -100,6 +111,7 @@ func scanArray[T any](ctx context.Context, file io.Reader, visit func(T) error) 
 		if err := decoder.Decode(&row); err != nil {
 			return classifyJSONError(err)
 		}
+		advanceWindow()
 		if err := visit(row); err != nil {
 			return err
 		}
@@ -107,11 +119,15 @@ func scanArray[T any](ctx context.Context, file io.Reader, visit func(T) error) 
 	if _, err := decoder.Token(); err != nil { // closing bracket
 		return classifyJSONError(err)
 	}
+	advanceWindow()
 	if _, err := decoder.Token(); err != io.EOF {
 		if err != nil {
 			return classifyJSONError(err)
 		}
 		return fmt.Errorf("%w: unexpected content after the JSON array", ErrInvalidImport)
+	}
+	if reader.N == 0 {
+		return fmt.Errorf("%w: trailing whitespace exceeds the JSON read limit", ErrInvalidImport)
 	}
 	return nil
 }

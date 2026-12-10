@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
@@ -63,6 +64,17 @@ type UploadTarget struct {
 	Offset   int
 	// Key makes a retried start return the same job and identifies its appends.
 	Key string
+	// fileSizes is set for a tus export, in the order files will be uploaded.
+	fileSizes []int64
+}
+
+func validUploadKey(key string) bool {
+	if len(key) != 32 {
+		return false
+	}
+	var decoded [16]byte
+	_, err := hex.Decode(decoded[:], []byte(key))
+	return err == nil
 }
 
 // Upload streams one bounded batch of export files in submission order. Only
@@ -82,14 +94,8 @@ func (s *Service) Upload(ctx context.Context, ownerID int64, target UploadTarget
 		}
 		return storedb.ImportJob{}, err
 	}
-	if target.Key != "" {
-		var key [16]byte
-		if len(target.Key) != hex.EncodedLen(len(key)) {
-			return storedb.ImportJob{}, ErrInvalidUpload
-		}
-		if _, err := hex.Decode(key[:], []byte(target.Key)); err != nil {
-			return storedb.ImportJob{}, ErrInvalidUpload
-		}
+	if target.Key != "" && !validUploadKey(target.Key) {
+		return storedb.ImportJob{}, ErrInvalidUpload
 	}
 	reserve := int64(0)
 	if target.ImportID == 0 {
@@ -246,7 +252,7 @@ func (s *Service) uploadingJob(ctx context.Context, ownerID int64, target Upload
 		return storedb.ImportJob{}, metadata{}, err
 	}
 	meta, managed := jobMetadata(row)
-	if meta.UploadKey != target.Key {
+	if meta.UploadKey != target.Key || len(meta.FileSizes) != 0 {
 		return storedb.ImportJob{}, metadata{}, ErrNotFound
 	}
 	if !managed || row.Status != StatusUploading || meta.Files != target.Offset {
@@ -256,7 +262,10 @@ func (s *Service) uploadingJob(ctx context.Context, ownerID int64, target Upload
 }
 
 func (s *Service) createUpload(ctx context.Context, owner storedb.User, target UploadTarget, dir string, count int, received int64) (storedb.ImportJob, error) {
-	meta := metadata{Files: count, Expected: target.Files, Bytes: target.Bytes, Received: received, UploadKey: target.Key}
+	meta := metadata{
+		Files: count, Expected: target.Files, Bytes: target.Bytes, Received: received,
+		UploadKey: target.Key, FileSizes: target.fileSizes,
+	}
 	status := StatusUploading
 	if target.Files == 0 || count == target.Files {
 		status, meta.Expected = StatusQueued, count
@@ -328,7 +337,8 @@ func (s *Service) findUploadStart(ctx context.Context, ownerID int64, target Upl
 			continue
 		}
 		if target.Key != "" && meta.UploadKey == target.Key {
-			if row.Kind != string(target.Format) || meta.Expected != target.Files || meta.Bytes != target.Bytes {
+			if row.Kind != string(target.Format) || meta.Expected != target.Files || meta.Bytes != target.Bytes ||
+				!slices.Equal(meta.FileSizes, target.fileSizes) {
 				return storedb.ImportJob{}, ErrInvalidUpload
 			}
 			return row, ErrUploadOffset

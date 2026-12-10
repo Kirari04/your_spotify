@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"slices"
 	"strings"
@@ -11,6 +12,37 @@ import (
 	"testing/fstest"
 	"time"
 )
+
+func TestScanArrayBoundsOneEntryRatherThanTheWholeFile(t *testing.T) {
+	field := strings.Repeat("x", 1<<20)
+	entries := make([]io.Reader, 0, 43)
+	entries = append(entries, strings.NewReader(`["`))
+	for i := range 21 {
+		if i > 0 {
+			entries = append(entries, strings.NewReader(`","`))
+		}
+		entries = append(entries, strings.NewReader(field))
+	}
+	entries = append(entries, strings.NewReader(`"]`))
+	rows := 0
+	err := scanArray(t.Context(), io.MultiReader(entries...), func(value string) error {
+		rows++
+		if value != field {
+			t.Fatal("decoded value differs from input")
+		}
+		return nil
+	})
+	if err != nil || rows != 21 {
+		t.Fatalf("scan large file = %d rows, %v", rows, err)
+	}
+	bigEntry := strings.NewReader(`["` + strings.Repeat("x", 20<<20) + `"]`)
+	if err := scanArray(t.Context(), bigEntry, func(string) error {
+		t.Fatal("decoded an oversized entry")
+		return nil
+	}); !errors.Is(err, ErrInvalidImport) {
+		t.Fatalf("scan large entry = %v", err)
+	}
+}
 
 type memoryListen struct {
 	StoredListen

@@ -265,7 +265,7 @@ func (s *Service) claimJob(ctx context.Context, row storedb.ImportJob, meta meta
 
 	meta = metadata{
 		Files: meta.Files, Expected: meta.Expected, Bytes: meta.Bytes, UploadKey: meta.UploadKey,
-		Claim: rand.Text(), Attempts: meta.Attempts,
+		FileSizes: meta.FileSizes, Claim: rand.Text(), Attempts: meta.Attempts,
 	}
 	var claimed storedb.ImportJob
 	err = s.db.Write(ctx, func(tx *storage.Tx) error {

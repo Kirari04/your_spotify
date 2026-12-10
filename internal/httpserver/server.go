@@ -125,7 +125,7 @@ func New(config Config) (http.Handler, error) {
 	e.GET("/oauth/spotify/callback", optionalHandler(config.OAuthReturn, http.StatusServiceUnavailable))
 	e.GET("/metrics", metricsHandler(config))
 	if config.UploadImport != nil {
-		e.POST("/api/history-import/upload", echo.WrapHandler(rpcBoundary(config.PublicURL, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upload := echo.WrapHandler(rpcBoundary(config.PublicURL, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			owner, err := a.requireUser(r.Context())
 			if err != nil {
 				status := http.StatusInternalServerError
@@ -139,7 +139,11 @@ func New(config Config) (http.Handler, error) {
 				return
 			}
 			config.UploadImport(w, r, owner)
-		}))))
+		})))
+		e.POST("/api/history-import/upload", upload)
+		e.GET("/api/history-import/upload", upload)
+		e.HEAD("/api/history-import/upload/tus/:import/:file", upload)
+		e.PATCH("/api/history-import/upload/tus/:import/:file", upload)
 	}
 	e.Any("/api", echo.WrapHandler(rpcBoundary(config.PublicURL, http.NotFoundHandler())))
 	e.Any("/api/*", echo.WrapHandler(rpcBoundary(config.PublicURL, http.StripPrefix("/api", mux))))

@@ -28,10 +28,10 @@ YourSpotify skips podcast and audiobook entries it recognizes inside the uploade
 
 1. In YourSpotify, open the account menu at the bottom of the sidebar. On a phone, select **More** in the bottom bar. Choose **Settings**, then open the **Imports** tab.
 2. Under **Spotify export format**, select the export you downloaded.
-3. Under **Spotify JSON files**, select all the JSON files in the unzipped export. YourSpotify keeps the audio history files for the selected format. You can upload up to 200 history files of up to 20 MiB each and 1 GiB total.
+3. Under **Spotify JSON files**, select all the JSON files in the unzipped export. YourSpotify keeps the audio history files for the selected format. You can upload up to 200 history files totaling 1 GiB.
 4. Select **Upload files**.
 
-You can start an upload while another import is running. Your browser sends the export in parts and shows how many files the server has received. If a part fails, select **Resume upload** while the page is open to continue from the files already received. If you leave the page before the upload finishes, clear the unfinished upload in **Import history** before selecting the files again. An upload expires after a day without a new part.
+You can start an upload while another import is running. Your browser sends each file in chunks and shows upload progress. If the connection drops, the browser retries from the last saved chunk. If retries stop, select **Resume upload**. If you closed or reloaded the page, select the same export files again in the same browser and submit the upload. An upload expires after a day without a new chunk.
 
 If you renamed the history files, select those files on their own and confirm that they match the chosen export format.
 
@@ -65,7 +65,7 @@ Each account's imports run one at a time in upload order. An import waiting for 
 
 YourSpotify keeps the uploaded files on the server's data volume so an unfinished import can continue or be retried without uploading again. A [full backup](./backup.md) includes them.
 
-If you use a reverse proxy, set the request body limit to at least 33 MiB. See [Reverse proxy](./go-rewrite.md#reverse-proxy).
+If you use a reverse proxy, allow requests with a 512 KiB body for the default upload chunk size. See [Reverse proxy](./go-rewrite.md#reverse-proxy).
 
 ## Request limits
 
