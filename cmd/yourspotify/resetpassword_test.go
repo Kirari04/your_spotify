@@ -132,7 +132,7 @@ func TestResetPasswordRecoversSoleAdmin(t *testing.T) {
 func TestResetPasswordDisambiguatesAndSelectsByUsername(t *testing.T) {
 	f := setupCLI(t)
 	ctx := t.Context()
-	if _, err := f.auth.SetOwn(ctx, f.second, "second", "old password"); err != nil {
+	if _, err := f.auth.OperatorReset(ctx, f.second, "second", "old password"); err != nil {
 		t.Fatal(err)
 	}
 	// Duplicate display names show the Spotify username. Choosing the first
@@ -180,5 +180,12 @@ func TestResetPasswordDisambiguatesAndSelectsByUsername(t *testing.T) {
 	}
 	if _, err := f.auth.Authenticate(ctx, "second", "second password"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDescribeStripsTerminalControls(t *testing.T) {
+	account := localauth.Account{DisplayName: "Eve\x1b[2J‮evil\r", SpotifyID: "id\x07​", Username: "eve"}
+	if got, want := describe(account, true), "Eve[2Jevil · username eve · member · Spotify id"; got != want {
+		t.Fatalf("describe = %q, want %q", got, want)
 	}
 }

@@ -108,10 +108,10 @@ func TestLocalSignInWhileSpotifyIsBlocked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := local.SetOwn(ctx, admin, "owner", "owner password"); err != nil {
+	if _, err := local.OperatorReset(ctx, admin, "owner", "owner password"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := local.SetOwn(ctx, member, "member", "member password"); err != nil {
+	if _, err := local.OperatorReset(ctx, member, "member", "member password"); err != nil {
 		t.Fatal(err)
 	}
 

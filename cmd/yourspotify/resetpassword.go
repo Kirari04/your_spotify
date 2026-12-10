@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Kirari04/your_spotify/internal/application"
 	"github.com/Kirari04/your_spotify/internal/localauth"
@@ -125,7 +127,7 @@ func resetPassword(ctx context.Context, auth *localauth.Service, prompt prompter
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "Password changed. %s can now sign in with the username %q.\n", account.DisplayName, saved)
+	fmt.Fprintf(out, "Password changed. %s can now sign in with the username %q.\n", printable(account.DisplayName), saved)
 	fmt.Fprintln(out, "Existing sessions and reset links for this account were revoked.")
 	return nil
 }
@@ -192,9 +194,9 @@ func searchAccounts(accounts []localauth.Account, query string) []localauth.Acco
 // describe shows an account on one line. Duplicate display names also show
 // the Spotify username, which the operator can recognize.
 func describe(account localauth.Account, details bool) string {
-	parts := []string{account.DisplayName}
+	parts := []string{printable(account.DisplayName)}
 	if account.Username != "" {
-		parts = append(parts, "username "+account.Username)
+		parts = append(parts, "username "+printable(account.Username))
 	} else {
 		parts = append(parts, "no local sign-in")
 	}
@@ -204,9 +206,21 @@ func describe(account localauth.Account, details bool) string {
 		parts = append(parts, "member")
 	}
 	if details {
-		parts = append(parts, "Spotify "+account.SpotifyID)
+		parts = append(parts, "Spotify "+printable(account.SpotifyID))
 	}
 	return strings.Join(parts, " · ")
+}
+
+// printable drops control and formatting characters, such as terminal escape
+// sequences and bidirectional overrides, from account fields that Spotify or
+// users chose before they reach the operator's terminal.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == utf8.RuneError || unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 func chooseUsername(ctx context.Context, auth *localauth.Service, prompt prompter, out io.Writer, account localauth.Account) (string, error) {
@@ -222,7 +236,7 @@ func chooseUsername(ctx context.Context, auth *localauth.Service, prompt prompte
 	for range maxPromptAttempts {
 		label := "Username: "
 		if suggested != "" {
-			label = fmt.Sprintf("Username [%s]: ", suggested)
+			label = fmt.Sprintf("Username [%s]: ", printable(suggested))
 		}
 		input, err := prompt.Line(label)
 		if err != nil {

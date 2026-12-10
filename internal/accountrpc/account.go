@@ -22,15 +22,17 @@ import (
 type service struct {
 	db          *storage.Store
 	requireUser func(context.Context) (int64, error)
+	session     func(context.Context) ([32]byte, bool)
 	local       *localauth.Service
 	publicURL   *url.URL
 }
 
 // New takes the server's cookie-session authenticator. It must return the
-// signed-in account's SQLite ID and exclude share-link guests. Reset links
-// start with publicURL.
-func New(db *storage.Store, requireUser func(context.Context) (int64, error), local *localauth.Service, publicURL *url.URL) yourspotifyv1connect.AccountServiceHandler {
-	return &service{db: db, requireUser: requireUser, local: local, publicURL: publicURL}
+// signed-in account's SQLite ID and exclude share-link guests. session returns
+// the digest of the browser session behind a call; credential changes check
+// it is still valid when they commit. Reset links start with publicURL.
+func New(db *storage.Store, requireUser func(context.Context) (int64, error), session func(context.Context) ([32]byte, bool), local *localauth.Service, publicURL *url.URL) yourspotifyv1connect.AccountServiceHandler {
+	return &service{db: db, requireUser: requireUser, session: session, local: local, publicURL: publicURL}
 }
 
 func (s *service) owner(ctx context.Context) (int64, error) {

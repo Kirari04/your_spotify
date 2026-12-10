@@ -19,19 +19,20 @@ func (a *api) SignIn(ctx context.Context, req *yourspotifyv1.SignInRequest) (*yo
 	if request == nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, "sign in from the browser")
 	}
-	id, err := a.local.Authenticate(ctx, req.GetUsername(), req.GetPassword())
+	pending, err := a.sessions.Prepare(time.Now())
 	if err != nil {
-		return nil, a.localError(ctx, "check local sign-in", err)
+		return nil, a.internalError(ctx, "prepare browser session", err)
 	}
 	// Rotate the browser session on sign-in, including when switching accounts.
-	if _, err := a.sessions.Revoke(ctx, request); err != nil {
-		return nil, a.internalError(ctx, "revoke previous browser session", err)
+	// The new session is stored with the credential check in one transaction.
+	session := &localauth.BrowserSession{Digest: pending.Digest, Expires: pending.Expires}
+	if previous, ok := a.sessions.Digest(request); ok {
+		session.Replaces = &previous
 	}
-	cookie, err := a.sessions.Issue(ctx, id, time.Now())
-	if err != nil {
-		return nil, a.internalError(ctx, "issue browser session", err)
+	if _, err := a.local.SignIn(ctx, req.GetUsername(), req.GetPassword(), session); err != nil {
+		return nil, a.localError(ctx, "check local sign-in", err)
 	}
-	setResponseCookie(ctx, cookie)
+	setResponseCookie(ctx, pending.Cookie)
 	return &yourspotifyv1.SignInResponse{}, nil
 }
 

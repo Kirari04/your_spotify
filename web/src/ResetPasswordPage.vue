@@ -22,6 +22,8 @@ const reset = useQuery({
   enabled: computed(() => !!token.value),
   retry: false,
   staleTime: Infinity,
+  // The key holds the token; drop it from the cache when the page closes.
+  gcTime: 0,
   queryFn: ({ signal }) =>
     sessionClient.getPasswordReset({ token: token.value }, { signal }),
 });
@@ -68,6 +70,8 @@ async function save() {
     });
     password.value = repeated.value = "";
     savedUsername.value = result.username;
+    // The link is used up; keep no copy of its token.
+    queryClient.removeQueries({ queryKey: ["password-reset"] });
     // The reset signed the account out everywhere, possibly in this browser.
     void queryClient.invalidateQueries({ queryKey: sessionKey });
   } catch (error) {

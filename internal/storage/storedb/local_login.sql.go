@@ -36,23 +36,6 @@ func (q *Queries) DeleteExpiredPasswordResetTokens(ctx context.Context, nowMs in
 	return result.RowsAffected()
 }
 
-const deleteOtherUserSessions = `-- name: DeleteOtherUserSessions :execrows
-DELETE FROM sessions WHERE user_id = ?1 AND token_hash <> ?2
-`
-
-type DeleteOtherUserSessionsParams struct {
-	UserID        int64
-	KeepTokenHash []byte
-}
-
-func (q *Queries) DeleteOtherUserSessions(ctx context.Context, arg DeleteOtherUserSessionsParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteOtherUserSessions, arg.UserID, arg.KeepTokenHash)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const deleteUserPasswordResetTokens = `-- name: DeleteUserPasswordResetTokens :execrows
 DELETE FROM password_reset_tokens WHERE user_id = ?
 `

@@ -15,9 +15,6 @@ ON CONFLICT (user_id) DO UPDATE SET
 -- name: DeleteUserSessions :execrows
 DELETE FROM sessions WHERE user_id = ?;
 
--- name: DeleteOtherUserSessions :execrows
-DELETE FROM sessions WHERE user_id = sqlc.arg(user_id) AND token_hash <> sqlc.arg(keep_token_hash);
-
 -- name: CreatePasswordResetToken :exec
 INSERT INTO password_reset_tokens (token_hash, user_id, expires_at_ms) VALUES (?, ?, ?);
 

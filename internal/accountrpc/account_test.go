@@ -66,6 +66,9 @@ func setup(t *testing.T) fixture {
 			return 0, nil
 		}
 		return record.ID, err
+	}, func(ctx context.Context) ([32]byte, bool) {
+		token, ok := ctx.Value(cookieKey{}).(string)
+		return sha256.Sum256([]byte(token)), ok
 	}, localauth.New(db), publicURL)
 	server := connect.NewServer()
 	yourspotifyv1connect.RegisterAccountServiceHandler(server, svc)

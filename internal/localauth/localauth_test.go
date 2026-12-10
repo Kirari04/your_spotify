@@ -3,6 +3,7 @@ package localauth
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -115,6 +116,8 @@ type fixture struct {
 	user    int64
 	clock   time.Time
 	session [32]byte
+	// adminSession is a browser session of the admin account.
+	adminSession [32]byte
 }
 
 func setup(t *testing.T) *fixture {
@@ -126,7 +129,6 @@ func setup(t *testing.T) *fixture {
 	f := &fixture{db: db, auth: New(db), clock: time.Now()}
 	f.auth.params = testParams
 	f.auth.now = func() time.Time { return f.clock }
-	f.session = sha256.Sum256([]byte("session"))
 	must(t, db.Write(ctx, func(tx *storage.Tx) error {
 		admin, err := tx.CreateUser(ctx, storedb.CreateUserParams{SpotifyID: "Admin.Spotify", DisplayName: "Admin", Admin: true})
 		if err != nil {
@@ -137,9 +139,30 @@ func setup(t *testing.T) *fixture {
 			return err
 		}
 		f.admin, f.user = admin.ID, user.ID
-		return tx.CreateSession(ctx, storedb.CreateSessionParams{TokenHash: f.session[:], UserID: user.ID, ExpiresAtMS: f.clock.Add(time.Hour).UnixMilli()})
+		return nil
 	}))
+	f.session = f.newSession(t, f.user, "session")
+	f.adminSession = f.newSession(t, f.admin, "admin session")
 	return f
+}
+
+func (f *fixture) newSession(t *testing.T, userID int64, name string) [32]byte {
+	t.Helper()
+	digest := sha256.Sum256([]byte(name))
+	must(t, f.db.Write(t.Context(), func(tx *storage.Tx) error {
+		return tx.CreateSession(t.Context(), storedb.CreateSessionParams{TokenHash: digest[:], UserID: userID, ExpiresAtMS: f.clock.Add(time.Hour).UnixMilli()})
+	}))
+	return digest
+}
+
+func (f *fixture) sessionUser(t *testing.T, digest [32]byte) int64 {
+	t.Helper()
+	user, err := f.db.Read().GetSessionUser(t.Context(), storedb.GetSessionUserParams{TokenHash: digest[:], NowMS: f.clock.UnixMilli()})
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0
+	}
+	must(t, err)
+	return user.ID
 }
 
 func TestEnrollmentAndSignIn(t *testing.T) {
@@ -156,22 +179,22 @@ func TestEnrollmentAndSignIn(t *testing.T) {
 	if status.Suggested != "janedoe" {
 		t.Fatalf("user suggestion %q", status.Suggested)
 	}
-	if _, err := f.auth.SetOwn(ctx, f.user, "janedoe", ""); !errors.Is(err, ErrPasswordRequired) {
+	if _, err := f.auth.SetOwn(ctx, f.user, f.session, "janedoe", ""); !errors.Is(err, ErrPasswordRequired) {
 		t.Fatalf("enrollment without a password: %v", err)
 	}
-	if _, err := f.auth.SetOwn(ctx, f.user, "", "long enough"); !errors.Is(err, ErrUsernameRequired) {
+	if _, err := f.auth.SetOwn(ctx, f.user, f.session, "", "long enough"); !errors.Is(err, ErrUsernameRequired) {
 		t.Fatalf("enrollment without a username: %v", err)
 	}
-	saved, err := f.auth.SetOwn(ctx, f.user, "  JaneDoe ", "first password")
+	saved, err := f.auth.SetOwn(ctx, f.user, f.session, "  JaneDoe ", "first password")
 	must(t, err)
 	if saved != "janedoe" {
 		t.Fatalf("saved username %q", saved)
 	}
 	// The admin's suggestion stays free, and a taken name is refused in any case.
-	if _, err := f.auth.SetOwn(ctx, f.admin, "JANEDOE", "admin password"); !errors.Is(err, ErrUsernameTaken) {
+	if _, err := f.auth.SetOwn(ctx, f.admin, f.adminSession, "JANEDOE", "admin password"); !errors.Is(err, ErrUsernameTaken) {
 		t.Fatalf("duplicate username: %v", err)
 	}
-	if _, err := f.auth.SetOwn(ctx, f.admin, "admin.spotify", "admin password"); err != nil {
+	if _, err := f.auth.SetOwn(ctx, f.admin, f.adminSession, "admin.spotify", "admin password"); err != nil {
 		t.Fatal(err)
 	}
 	id, err := f.auth.Authenticate(ctx, "JaneDoe", "first password")
@@ -188,10 +211,10 @@ func TestEnrollmentAndSignIn(t *testing.T) {
 		}
 	}
 	// Change only the username, then only the password.
-	if saved, err = f.auth.SetOwn(ctx, f.user, "jane", ""); err != nil || saved != "jane" {
+	if saved, err = f.auth.SetOwn(ctx, f.user, f.session, "jane", ""); err != nil || saved != "jane" {
 		t.Fatalf("rename returned %q, %v", saved, err)
 	}
-	_, err = f.auth.SetOwn(ctx, f.user, "", "second password")
+	_, err = f.auth.SetOwn(ctx, f.user, f.session, "", "second password")
 	must(t, err)
 	if _, err := f.auth.Authenticate(ctx, "jane", "first password"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatal("old password still works")
@@ -213,7 +236,7 @@ func TestEnrollmentAndSignIn(t *testing.T) {
 func TestAuthenticateThrottlesFailures(t *testing.T) {
 	f := setup(t)
 	ctx := t.Context()
-	_, err := f.auth.SetOwn(ctx, f.user, "janedoe", "right password")
+	_, err := f.auth.SetOwn(ctx, f.user, f.session, "janedoe", "right password")
 	must(t, err)
 	for range freeFailures {
 		if _, err := f.auth.Authenticate(ctx, "janedoe", "wrong password"); !errors.Is(err, ErrInvalidCredentials) {
@@ -302,8 +325,9 @@ func TestResetLinkIsAdminOnlySingleUseAndRevokesSessions(t *testing.T) {
 		t.Fatalf("expired link: %v", err)
 	}
 	f.clock = f.clock.Add(-ResetLinkLifetime)
-	// Changing the password yourself also revokes outstanding links.
-	_, err = f.auth.SetOwn(ctx, f.user, "", "self service")
+	// Changing the password yourself also revokes outstanding links. The reset
+	// revoked f.session, so sign in again first.
+	_, err = f.auth.SetOwn(ctx, f.user, f.newSession(t, f.user, "after reset"), "", "self service")
 	must(t, err)
 	if _, err := f.auth.InspectReset(ctx, token); !errors.Is(err, ErrResetLinkInvalid) {
 		t.Fatal("own password change kept the reset link")
@@ -383,6 +407,101 @@ func TestAuthenticateWaitsForCanceledContext(t *testing.T) {
 	cancel()
 	if _, err := f.auth.Authenticate(ctx, "janedoe", "any password"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Authenticate returned %v", err)
+	}
+}
+
+func TestSignInStoresSessionWithCredentialCheck(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	_, err := f.auth.SetOwn(ctx, f.user, f.session, "janedoe", "right password")
+	must(t, err)
+	fresh := BrowserSession{Digest: sha256.Sum256([]byte("fresh")), Expires: f.clock.Add(time.Hour), Replaces: &f.session}
+	id, err := f.auth.SignIn(ctx, "JaneDoe", "right password", &fresh)
+	if err != nil || id != f.user {
+		t.Fatalf("SignIn returned %d, %v", id, err)
+	}
+	if f.sessionUser(t, fresh.Digest) != f.user || f.sessionUser(t, f.session) != 0 {
+		t.Fatal("sign-in did not replace the previous session")
+	}
+	wrong := BrowserSession{Digest: sha256.Sum256([]byte("wrong")), Expires: f.clock.Add(time.Hour), Replaces: &fresh.Digest}
+	if _, err := f.auth.SignIn(ctx, "janedoe", "wrong password", &wrong); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("wrong password: %v", err)
+	}
+	if f.sessionUser(t, wrong.Digest) != 0 || f.sessionUser(t, fresh.Digest) != f.user {
+		t.Fatal("a failed sign-in changed sessions")
+	}
+}
+
+// A reset that commits after the password check but before the session is
+// stored must win: the sign-in fails and leaves no session behind.
+func TestSignInRacingResetLeavesNoSession(t *testing.T) {
+	for name, change := range map[string]func(*fixture) error{
+		"operator reset": func(f *fixture) error {
+			_, err := f.auth.OperatorReset(t.Context(), f.user, "", "operator password")
+			return err
+		},
+		"reset link": func(f *fixture) error {
+			token, _, err := f.auth.CreateResetLink(t.Context(), f.admin, f.user)
+			if err != nil {
+				return err
+			}
+			_, err = f.auth.Reset(t.Context(), token, "", "link password")
+			return err
+		},
+		"rename": func(f *fixture) error {
+			_, err := f.auth.SetOwn(t.Context(), f.user, f.newSession(t, f.user, "rename"), "renamed", "")
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			ctx := t.Context()
+			_, err := f.auth.SetOwn(ctx, f.user, f.session, "janedoe", "old password")
+			must(t, err)
+			f.auth.afterVerify = func() { must(t, change(f)) }
+			stale := BrowserSession{Digest: sha256.Sum256([]byte("stale")), Expires: f.clock.Add(time.Hour)}
+			if _, err := f.auth.SignIn(ctx, "janedoe", "old password", &stale); !errors.Is(err, ErrInvalidCredentials) {
+				t.Fatalf("superseded sign-in returned %v", err)
+			}
+			if f.sessionUser(t, stale.Digest) != 0 {
+				t.Fatal("a session based on the superseded password survived")
+			}
+		})
+	}
+}
+
+// A credential change whose session was revoked by a reset while its password
+// was being hashed must not undo the reset.
+func TestSetOwnWithRevokedSessionCannotUndoReset(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	_, err := f.auth.SetOwn(ctx, f.user, f.session, "janedoe", "old password")
+	must(t, err)
+	if _, err := f.auth.SetOwn(ctx, f.user, f.adminSession, "", "other account"); !errors.Is(err, ErrAccountNotFound) {
+		t.Fatalf("another account's session changed the password: %v", err)
+	}
+	_, err = f.auth.OperatorReset(ctx, f.user, "", "operator password")
+	must(t, err)
+	if _, err := f.auth.SetOwn(ctx, f.user, f.session, "", "stale password"); !errors.Is(err, ErrAccountNotFound) {
+		t.Fatalf("revoked session changed the password: %v", err)
+	}
+	if id, err := f.auth.Authenticate(ctx, "janedoe", "operator password"); err != nil || id != f.user {
+		t.Fatalf("reset password returned %d, %v", id, err)
+	}
+}
+
+func TestResetChecksTokenBeforeHashing(t *testing.T) {
+	f := setup(t)
+	// With every hashing slot held, a hash attempt waits until the deadline,
+	// so ErrResetLinkInvalid shows the token was checked first.
+	for range concurrentHashes {
+		f.auth.hashing <- struct{}{}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	unknown := strings.Repeat("A", 43)
+	if _, err := f.auth.Reset(ctx, unknown, "janedoe", "long enough"); !errors.Is(err, ErrResetLinkInvalid) {
+		t.Fatalf("unknown link returned %v", err)
 	}
 }
 

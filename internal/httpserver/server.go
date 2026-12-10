@@ -73,7 +73,7 @@ type Config struct {
 // LocalLogin checks local credentials and applies reset links. It returns the
 // localauth errors.
 type LocalLogin interface {
-	Authenticate(ctx context.Context, username, password string) (int64, error)
+	SignIn(ctx context.Context, username, password string, session *localauth.BrowserSession) (int64, error)
 	InspectReset(ctx context.Context, token string) (localauth.ResetAccount, error)
 	Reset(ctx context.Context, token, username, password string) (string, error)
 }
@@ -248,6 +248,12 @@ func uiHandler(assets fs.FS) (http.Handler, error) {
 			_, _ = w.Write(index)
 		}
 	}), nil
+}
+
+// BrowserRequest returns the HTTP request behind a Connect call on the
+// same-origin /api handler, or nil outside one.
+func BrowserRequest(ctx context.Context) *http.Request {
+	return browserRequest(ctx)
 }
 
 func browserRequest(ctx context.Context) *http.Request {

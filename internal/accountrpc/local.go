@@ -29,7 +29,11 @@ func (s *service) SetLocalLogin(ctx context.Context, req *v1.SetLocalLoginReques
 	if err != nil {
 		return nil, err
 	}
-	username, err := s.local.SetOwn(ctx, id, req.GetUsername(), req.GetPassword())
+	session, ok := s.session(ctx)
+	if !ok {
+		return nil, signInRequired()
+	}
+	username, err := s.local.SetOwn(ctx, id, session, req.GetUsername(), req.GetPassword())
 	if err != nil {
 		return nil, localError(ctx, err)
 	}

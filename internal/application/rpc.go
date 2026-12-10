@@ -21,6 +21,7 @@ import (
 	"github.com/Kirari04/your_spotify/internal/localauth"
 	"github.com/Kirari04/your_spotify/internal/maintenancerpc"
 	"github.com/Kirari04/your_spotify/internal/playbackrpc"
+	"github.com/Kirari04/your_spotify/internal/session"
 	"github.com/Kirari04/your_spotify/internal/spotify"
 	"github.com/Kirari04/your_spotify/internal/statisticsrpc"
 	"github.com/Kirari04/your_spotify/internal/storage"
@@ -48,7 +49,7 @@ func configureRPC(config *httpserver.Config, db *storage.Store, local *localauth
 	}
 	config.LocalLogin = local
 	config.RegisterRPC = func(rpc *connect.Server, requireUser func(context.Context) (int64, error)) {
-		yourspotifyv1connect.RegisterAccountServiceHandler(rpc, accountrpc.New(db, requireUser, local, config.PublicURL))
+		yourspotifyv1connect.RegisterAccountServiceHandler(rpc, accountrpc.New(db, requireUser, browserSession(config.Sessions), local, config.PublicURL))
 		yourspotifyv1connect.RegisterCatalogServiceHandler(rpc, catalogrpc.New(db, requireUser, config.Logger))
 		statsOptions := []statisticsrpc.Option{statisticsrpc.WithInstanceTimezone(location)}
 		if client != nil {
@@ -80,5 +81,16 @@ func configureRPC(config *httpserver.Config, db *storage.Store, local *localauth
 			}
 			yourspotifyv1connect.RegisterPlaybackServiceHandler(rpc, playbackrpc.New(client, resolveOwner))
 		}
+	}
+}
+
+// browserSession reads the session cookie digest of the call's browser request.
+func browserSession(sessions *session.Manager) func(context.Context) ([32]byte, bool) {
+	return func(ctx context.Context) ([32]byte, bool) {
+		request := httpserver.BrowserRequest(ctx)
+		if request == nil || sessions == nil {
+			return [32]byte{}, false
+		}
+		return sessions.Digest(request)
 	}
 }
