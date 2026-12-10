@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"database/sql"
 	"fmt"
 	"io/fs"
 	"reflect"
@@ -267,4 +268,61 @@ func TestLocalLoginMigrationKeepsAccountsAndSessions(t *testing.T) {
 	}
 	_, err = provider.DownTo(ctx, 19)
 	must(t, err)
+}
+
+func TestOnboardingMigrationSkipsExistingAccounts(t *testing.T) {
+	db, _ := openTestStore(t)
+	ctx := t.Context()
+	schema, err := fs.Sub(migrations, "migrations")
+	must(t, err)
+	provider, err := goose.NewProvider(goose.DialectSQLite3, db.writer, schema)
+	must(t, err)
+	_, err = provider.DownTo(ctx, 21)
+	must(t, err)
+	_, err = db.writer.ExecContext(ctx, `
+		INSERT INTO users (id, spotify_id, display_name) VALUES
+		  (1, 'imported', 'Imported'), (2, 'fresh', 'Fresh'), (3, 'hidden', 'Hidden'),
+		  (4, 'partial', 'Partial'), (5, 'legacy', 'Legacy'), (6, 'empty', 'Empty');
+		INSERT INTO tracks (id, spotify_id, name, duration_ms) VALUES (1, 'track', 'Track', 1000);
+		INSERT INTO listens (id, user_id, track_id, original_track_id, played_at_ms, duration_ms, removed) VALUES
+		  (1, 1, 1, 1, 1400000000000, 1000, FALSE),
+		  (2, 1, 1, 1, 1300000000000, 1000, FALSE),
+		  (3, 1, 1, 1, 1200000000000, 1000, TRUE),
+		  (4, 2, 1, 1, 1500000000000, 1000, FALSE),
+		  (5, 3, 1, 1, 1500000000000, 1000, TRUE),
+		  (6, 4, 1, 1, 1500000000000, 1000, FALSE),
+		  (7, 5, 1, 1, 1500000000000, 1000, FALSE),
+		  (8, 6, 1, 1, 1500000000000, 1000, FALSE);
+		INSERT INTO history_imported_listens (listen_id) VALUES (1), (2), (3), (5), (6);
+		INSERT INTO import_jobs (user_id, kind, status, position, checkpoint, metadata_json, created_at_ms, updated_at_ms) VALUES
+		  (1, 'privacy', 'success', 3, '{}', '{}', 1, 1),
+		  (3, 'full-privacy', 'success', 1, '{}', '{}', 1, 1),
+		  (4, 'privacy', 'failed', 1, '{}', '{}', 1, 1),
+		  (4, 'privacy', 'removed', 1, '{}', '{}', 1, 1),
+		  (4, 'privacy', 'paused', 1, '{}', '{}', 1, 1),
+		  (5, 'privacy', 'success', 9, '{}', '{"files":0,"legacy_migration":{}}', 1, 1),
+		  (6, 'privacy', 'success', 0, '{}', '{}', 1, 1);
+	`)
+	must(t, err)
+	_, err = provider.Up(ctx)
+	must(t, err)
+	for id, want := range map[int64]storedb.AccountOnboarding{
+		// Counts span every visible imported play and no import time is claimed.
+		1: {UserID: 1, HistoryReadyState: "seen", HistoryReadyAdded: sql.NullInt64{Int64: 2, Valid: true},
+			HistoryReadyOldestMS: sql.NullInt64{Int64: 1300000000000, Valid: true}},
+		2: {UserID: 2, HistoryReadyState: "eligible"},
+		3: {UserID: 3, HistoryReadyState: "eligible"},
+		// Plays from unfinished or cleared imports alone keep the welcome.
+		4: {UserID: 4, HistoryReadyState: "eligible"},
+		// Legacy plays carry no import marker; the finished import is the evidence.
+		5: {UserID: 5, HistoryReadyState: "seen"},
+		// A finished import that added no visible plays leaves the welcome.
+		6: {UserID: 6, HistoryReadyState: "eligible"},
+	} {
+		got, err := db.Read().GetAccountOnboarding(ctx, id)
+		must(t, err)
+		if got != want {
+			t.Errorf("account %d onboarding = %+v, want %+v", id, got, want)
+		}
+	}
 }

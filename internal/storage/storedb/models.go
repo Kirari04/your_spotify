@@ -8,6 +8,16 @@ import (
 	"database/sql"
 )
 
+type AccountOnboarding struct {
+	UserID                int64
+	GettingStartedPending bool
+	StatsHintPending      bool
+	HistoryReadyState     string
+	HistoryReadyAdded     sql.NullInt64
+	HistoryReadyOldestMS  sql.NullInt64
+	HistoryReadyAtMS      sql.NullInt64
+}
+
 type Album struct {
 	ID           int64
 	SpotifyID    string
@@ -116,6 +126,11 @@ type ImportJob struct {
 	CreatedAtMS  int64
 	UpdatedAtMS  int64
 	Revision     int64
+}
+
+type ImportJobListen struct {
+	JobID    int64
+	ListenID int64
 }
 
 type InsightCatalogVersion struct {

@@ -22,6 +22,58 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type OnboardingStep int32
+
+const (
+	OnboardingStep_ONBOARDING_STEP_UNSPECIFIED     OnboardingStep = 0
+	OnboardingStep_ONBOARDING_STEP_GETTING_STARTED OnboardingStep = 1
+	OnboardingStep_ONBOARDING_STEP_STATS_HINT      OnboardingStep = 2
+	OnboardingStep_ONBOARDING_STEP_HISTORY_READY   OnboardingStep = 3
+)
+
+// Enum value maps for OnboardingStep.
+var (
+	OnboardingStep_name = map[int32]string{
+		0: "ONBOARDING_STEP_UNSPECIFIED",
+		1: "ONBOARDING_STEP_GETTING_STARTED",
+		2: "ONBOARDING_STEP_STATS_HINT",
+		3: "ONBOARDING_STEP_HISTORY_READY",
+	}
+	OnboardingStep_value = map[string]int32{
+		"ONBOARDING_STEP_UNSPECIFIED":     0,
+		"ONBOARDING_STEP_GETTING_STARTED": 1,
+		"ONBOARDING_STEP_STATS_HINT":      2,
+		"ONBOARDING_STEP_HISTORY_READY":   3,
+	}
+)
+
+func (x OnboardingStep) Enum() *OnboardingStep {
+	p := new(OnboardingStep)
+	*p = x
+	return p
+}
+
+func (x OnboardingStep) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (OnboardingStep) Descriptor() protoreflect.EnumDescriptor {
+	return file_yourspotify_v1_account_proto_enumTypes[0].Descriptor()
+}
+
+func (OnboardingStep) Type() protoreflect.EnumType {
+	return &file_yourspotify_v1_account_proto_enumTypes[0]
+}
+
+func (x OnboardingStep) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use OnboardingStep.Descriptor instead.
+func (OnboardingStep) EnumDescriptor() ([]byte, []int) {
+	return file_yourspotify_v1_account_proto_rawDescGZIP(), []int{0}
+}
+
 type ManageShareLinkRequest_Action int32
 
 const (
@@ -55,11 +107,11 @@ func (x ManageShareLinkRequest_Action) String() string {
 }
 
 func (ManageShareLinkRequest_Action) Descriptor() protoreflect.EnumDescriptor {
-	return file_yourspotify_v1_account_proto_enumTypes[0].Descriptor()
+	return file_yourspotify_v1_account_proto_enumTypes[1].Descriptor()
 }
 
 func (ManageShareLinkRequest_Action) Type() protoreflect.EnumType {
-	return &file_yourspotify_v1_account_proto_enumTypes[0]
+	return &file_yourspotify_v1_account_proto_enumTypes[1]
 }
 
 func (x ManageShareLinkRequest_Action) Number() protoreflect.EnumNumber {
@@ -1458,6 +1510,312 @@ func (x *CreatePasswordResetLinkResponse) GetExpiresAt() *timestamppb.Timestamp 
 	return nil
 }
 
+// The first Spotify export import that added visible plays.
+type HistoryReady struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Plays the import added that were visible when it finished. Without
+	// finished_at, every visible imported play the account had when progress
+	// was first recorded, or zero when unknown.
+	AddedPlays uint64                 `protobuf:"varint,1,opt,name=added_plays,json=addedPlays,proto3" json:"added_plays,omitempty"`
+	OldestPlay *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=oldest_play,json=oldestPlay,proto3" json:"oldest_play,omitempty"`
+	// Unset when the counts were not recorded by a finishing import.
+	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HistoryReady) Reset() {
+	*x = HistoryReady{}
+	mi := &file_yourspotify_v1_account_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HistoryReady) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HistoryReady) ProtoMessage() {}
+
+func (x *HistoryReady) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_account_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HistoryReady.ProtoReflect.Descriptor instead.
+func (*HistoryReady) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_account_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *HistoryReady) GetAddedPlays() uint64 {
+	if x != nil {
+		return x.AddedPlays
+	}
+	return 0
+}
+
+func (x *HistoryReady) GetOldestPlay() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OldestPlay
+	}
+	return nil
+}
+
+func (x *HistoryReady) GetFinishedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FinishedAt
+	}
+	return nil
+}
+
+type Onboarding struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The getting-started flow is due on the History page.
+	GettingStartedPending bool `protobuf:"varint,1,opt,name=getting_started_pending,json=gettingStartedPending,proto3" json:"getting_started_pending,omitempty"`
+	// The History page may suggest the statistics pages.
+	StatsHintPending bool `protobuf:"varint,2,opt,name=stats_hint_pending,json=statsHintPending,proto3" json:"stats_hint_pending,omitempty"`
+	// The post-import welcome is due.
+	HistoryReadyPending bool `protobuf:"varint,3,opt,name=history_ready_pending,json=historyReadyPending,proto3" json:"history_ready_pending,omitempty"`
+	// Set once an import has added visible plays, including history the
+	// account had imported before onboarding was recorded.
+	HistoryReady  *HistoryReady `protobuf:"bytes,4,opt,name=history_ready,json=historyReady,proto3" json:"history_ready,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Onboarding) Reset() {
+	*x = Onboarding{}
+	mi := &file_yourspotify_v1_account_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Onboarding) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Onboarding) ProtoMessage() {}
+
+func (x *Onboarding) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_account_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Onboarding.ProtoReflect.Descriptor instead.
+func (*Onboarding) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_account_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *Onboarding) GetGettingStartedPending() bool {
+	if x != nil {
+		return x.GettingStartedPending
+	}
+	return false
+}
+
+func (x *Onboarding) GetStatsHintPending() bool {
+	if x != nil {
+		return x.StatsHintPending
+	}
+	return false
+}
+
+func (x *Onboarding) GetHistoryReadyPending() bool {
+	if x != nil {
+		return x.HistoryReadyPending
+	}
+	return false
+}
+
+func (x *Onboarding) GetHistoryReady() *HistoryReady {
+	if x != nil {
+		return x.HistoryReady
+	}
+	return nil
+}
+
+type GetOnboardingRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetOnboardingRequest) Reset() {
+	*x = GetOnboardingRequest{}
+	mi := &file_yourspotify_v1_account_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetOnboardingRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetOnboardingRequest) ProtoMessage() {}
+
+func (x *GetOnboardingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_account_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetOnboardingRequest.ProtoReflect.Descriptor instead.
+func (*GetOnboardingRequest) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_account_proto_rawDescGZIP(), []int{29}
+}
+
+type GetOnboardingResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Onboarding    *Onboarding            `protobuf:"bytes,1,opt,name=onboarding,proto3" json:"onboarding,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetOnboardingResponse) Reset() {
+	*x = GetOnboardingResponse{}
+	mi := &file_yourspotify_v1_account_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetOnboardingResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetOnboardingResponse) ProtoMessage() {}
+
+func (x *GetOnboardingResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_account_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetOnboardingResponse.ProtoReflect.Descriptor instead.
+func (*GetOnboardingResponse) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_account_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *GetOnboardingResponse) GetOnboarding() *Onboarding {
+	if x != nil {
+		return x.Onboarding
+	}
+	return nil
+}
+
+type FinishOnboardingStepRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Step          OnboardingStep         `protobuf:"varint,1,opt,name=step,proto3,enum=yourspotify.v1.OnboardingStep" json:"step,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishOnboardingStepRequest) Reset() {
+	*x = FinishOnboardingStepRequest{}
+	mi := &file_yourspotify_v1_account_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishOnboardingStepRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishOnboardingStepRequest) ProtoMessage() {}
+
+func (x *FinishOnboardingStepRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_account_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishOnboardingStepRequest.ProtoReflect.Descriptor instead.
+func (*FinishOnboardingStepRequest) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_account_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *FinishOnboardingStepRequest) GetStep() OnboardingStep {
+	if x != nil {
+		return x.Step
+	}
+	return OnboardingStep_ONBOARDING_STEP_UNSPECIFIED
+}
+
+type FinishOnboardingStepResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Onboarding    *Onboarding            `protobuf:"bytes,1,opt,name=onboarding,proto3" json:"onboarding,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishOnboardingStepResponse) Reset() {
+	*x = FinishOnboardingStepResponse{}
+	mi := &file_yourspotify_v1_account_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishOnboardingStepResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishOnboardingStepResponse) ProtoMessage() {}
+
+func (x *FinishOnboardingStepResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_account_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishOnboardingStepResponse.ProtoReflect.Descriptor instead.
+func (*FinishOnboardingStepResponse) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_account_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *FinishOnboardingStepResponse) GetOnboarding() *Onboarding {
+	if x != nil {
+		return x.Onboarding
+	}
+	return nil
+}
+
 var File_yourspotify_v1_account_proto protoreflect.FileDescriptor
 
 const file_yourspotify_v1_account_proto_rawDesc = "" +
@@ -1563,7 +1921,36 @@ const file_yourspotify_v1_account_proto_rawDesc = "" +
 	"\x1fCreatePasswordResetLinkResponse\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt2\xba\t\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xa9\x01\n" +
+	"\fHistoryReady\x12\x1f\n" +
+	"\vadded_plays\x18\x01 \x01(\x04R\n" +
+	"addedPlays\x12;\n" +
+	"\voldest_play\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"oldestPlay\x12;\n" +
+	"\vfinished_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"finishedAt\"\xe9\x01\n" +
+	"\n" +
+	"Onboarding\x126\n" +
+	"\x17getting_started_pending\x18\x01 \x01(\bR\x15gettingStartedPending\x12,\n" +
+	"\x12stats_hint_pending\x18\x02 \x01(\bR\x10statsHintPending\x122\n" +
+	"\x15history_ready_pending\x18\x03 \x01(\bR\x13historyReadyPending\x12A\n" +
+	"\rhistory_ready\x18\x04 \x01(\v2\x1c.yourspotify.v1.HistoryReadyR\fhistoryReady\"\x16\n" +
+	"\x14GetOnboardingRequest\"S\n" +
+	"\x15GetOnboardingResponse\x12:\n" +
+	"\n" +
+	"onboarding\x18\x01 \x01(\v2\x1a.yourspotify.v1.OnboardingR\n" +
+	"onboarding\"Q\n" +
+	"\x1bFinishOnboardingStepRequest\x122\n" +
+	"\x04step\x18\x01 \x01(\x0e2\x1e.yourspotify.v1.OnboardingStepR\x04step\"Z\n" +
+	"\x1cFinishOnboardingStepResponse\x12:\n" +
+	"\n" +
+	"onboarding\x18\x01 \x01(\v2\x1a.yourspotify.v1.OnboardingR\n" +
+	"onboarding*\x99\x01\n" +
+	"\x0eOnboardingStep\x12\x1f\n" +
+	"\x1bONBOARDING_STEP_UNSPECIFIED\x10\x00\x12#\n" +
+	"\x1fONBOARDING_STEP_GETTING_STARTED\x10\x01\x12\x1e\n" +
+	"\x1aONBOARDING_STEP_STATS_HINT\x10\x02\x12!\n" +
+	"\x1dONBOARDING_STEP_HISTORY_READY\x10\x032\x8b\v\n" +
 	"\x0eAccountService\x12_\n" +
 	"\x0eGetPreferences\x12%.yourspotify.v1.GetPreferencesRequest\x1a&.yourspotify.v1.GetPreferencesResponse\x12h\n" +
 	"\x11UpdatePreferences\x12(.yourspotify.v1.UpdatePreferencesRequest\x1a).yourspotify.v1.UpdatePreferencesResponse\x12h\n" +
@@ -1577,7 +1964,9 @@ const file_yourspotify_v1_account_proto_rawDesc = "" +
 	"DeleteUser\x12!.yourspotify.v1.DeleteUserRequest\x1a\".yourspotify.v1.DeleteUserResponse\x12\\\n" +
 	"\rGetLocalLogin\x12$.yourspotify.v1.GetLocalLoginRequest\x1a%.yourspotify.v1.GetLocalLoginResponse\x12\\\n" +
 	"\rSetLocalLogin\x12$.yourspotify.v1.SetLocalLoginRequest\x1a%.yourspotify.v1.SetLocalLoginResponse\x12z\n" +
-	"\x17CreatePasswordResetLink\x12..yourspotify.v1.CreatePasswordResetLinkRequest\x1a/.yourspotify.v1.CreatePasswordResetLinkResponseBLZJgithub.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1b\x06proto3"
+	"\x17CreatePasswordResetLink\x12..yourspotify.v1.CreatePasswordResetLinkRequest\x1a/.yourspotify.v1.CreatePasswordResetLinkResponse\x12\\\n" +
+	"\rGetOnboarding\x12$.yourspotify.v1.GetOnboardingRequest\x1a%.yourspotify.v1.GetOnboardingResponse\x12q\n" +
+	"\x14FinishOnboardingStep\x12+.yourspotify.v1.FinishOnboardingStepRequest\x1a,.yourspotify.v1.FinishOnboardingStepResponseBLZJgithub.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1b\x06proto3"
 
 var (
 	file_yourspotify_v1_account_proto_rawDescOnce sync.Once
@@ -1591,76 +1980,93 @@ func file_yourspotify_v1_account_proto_rawDescGZIP() []byte {
 	return file_yourspotify_v1_account_proto_rawDescData
 }
 
-var file_yourspotify_v1_account_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_yourspotify_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_yourspotify_v1_account_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_yourspotify_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_yourspotify_v1_account_proto_goTypes = []any{
-	(ManageShareLinkRequest_Action)(0),      // 0: yourspotify.v1.ManageShareLinkRequest.Action
-	(*Preferences)(nil),                     // 1: yourspotify.v1.Preferences
-	(*GetPreferencesRequest)(nil),           // 2: yourspotify.v1.GetPreferencesRequest
-	(*GetPreferencesResponse)(nil),          // 3: yourspotify.v1.GetPreferencesResponse
-	(*UpdatePreferencesRequest)(nil),        // 4: yourspotify.v1.UpdatePreferencesRequest
-	(*UpdatePreferencesResponse)(nil),       // 5: yourspotify.v1.UpdatePreferencesResponse
-	(*ChangeDisplayNameRequest)(nil),        // 6: yourspotify.v1.ChangeDisplayNameRequest
-	(*ChangeDisplayNameResponse)(nil),       // 7: yourspotify.v1.ChangeDisplayNameResponse
-	(*ManageShareLinkRequest)(nil),          // 8: yourspotify.v1.ManageShareLinkRequest
-	(*ManageShareLinkResponse)(nil),         // 9: yourspotify.v1.ManageShareLinkResponse
-	(*AdminSettings)(nil),                   // 10: yourspotify.v1.AdminSettings
-	(*GetAdminSettingsRequest)(nil),         // 11: yourspotify.v1.GetAdminSettingsRequest
-	(*GetAdminSettingsResponse)(nil),        // 12: yourspotify.v1.GetAdminSettingsResponse
-	(*UpdateAdminSettingsRequest)(nil),      // 13: yourspotify.v1.UpdateAdminSettingsRequest
-	(*UpdateAdminSettingsResponse)(nil),     // 14: yourspotify.v1.UpdateAdminSettingsResponse
-	(*ListUsersRequest)(nil),                // 15: yourspotify.v1.ListUsersRequest
-	(*ListedUser)(nil),                      // 16: yourspotify.v1.ListedUser
-	(*ListUsersResponse)(nil),               // 17: yourspotify.v1.ListUsersResponse
-	(*SetUserAdminRequest)(nil),             // 18: yourspotify.v1.SetUserAdminRequest
-	(*SetUserAdminResponse)(nil),            // 19: yourspotify.v1.SetUserAdminResponse
-	(*DeleteUserRequest)(nil),               // 20: yourspotify.v1.DeleteUserRequest
-	(*DeleteUserResponse)(nil),              // 21: yourspotify.v1.DeleteUserResponse
-	(*GetLocalLoginRequest)(nil),            // 22: yourspotify.v1.GetLocalLoginRequest
-	(*GetLocalLoginResponse)(nil),           // 23: yourspotify.v1.GetLocalLoginResponse
-	(*SetLocalLoginRequest)(nil),            // 24: yourspotify.v1.SetLocalLoginRequest
-	(*SetLocalLoginResponse)(nil),           // 25: yourspotify.v1.SetLocalLoginResponse
-	(*CreatePasswordResetLinkRequest)(nil),  // 26: yourspotify.v1.CreatePasswordResetLinkRequest
-	(*CreatePasswordResetLinkResponse)(nil), // 27: yourspotify.v1.CreatePasswordResetLinkResponse
-	(*timestamppb.Timestamp)(nil),           // 28: google.protobuf.Timestamp
+	(OnboardingStep)(0),                     // 0: yourspotify.v1.OnboardingStep
+	(ManageShareLinkRequest_Action)(0),      // 1: yourspotify.v1.ManageShareLinkRequest.Action
+	(*Preferences)(nil),                     // 2: yourspotify.v1.Preferences
+	(*GetPreferencesRequest)(nil),           // 3: yourspotify.v1.GetPreferencesRequest
+	(*GetPreferencesResponse)(nil),          // 4: yourspotify.v1.GetPreferencesResponse
+	(*UpdatePreferencesRequest)(nil),        // 5: yourspotify.v1.UpdatePreferencesRequest
+	(*UpdatePreferencesResponse)(nil),       // 6: yourspotify.v1.UpdatePreferencesResponse
+	(*ChangeDisplayNameRequest)(nil),        // 7: yourspotify.v1.ChangeDisplayNameRequest
+	(*ChangeDisplayNameResponse)(nil),       // 8: yourspotify.v1.ChangeDisplayNameResponse
+	(*ManageShareLinkRequest)(nil),          // 9: yourspotify.v1.ManageShareLinkRequest
+	(*ManageShareLinkResponse)(nil),         // 10: yourspotify.v1.ManageShareLinkResponse
+	(*AdminSettings)(nil),                   // 11: yourspotify.v1.AdminSettings
+	(*GetAdminSettingsRequest)(nil),         // 12: yourspotify.v1.GetAdminSettingsRequest
+	(*GetAdminSettingsResponse)(nil),        // 13: yourspotify.v1.GetAdminSettingsResponse
+	(*UpdateAdminSettingsRequest)(nil),      // 14: yourspotify.v1.UpdateAdminSettingsRequest
+	(*UpdateAdminSettingsResponse)(nil),     // 15: yourspotify.v1.UpdateAdminSettingsResponse
+	(*ListUsersRequest)(nil),                // 16: yourspotify.v1.ListUsersRequest
+	(*ListedUser)(nil),                      // 17: yourspotify.v1.ListedUser
+	(*ListUsersResponse)(nil),               // 18: yourspotify.v1.ListUsersResponse
+	(*SetUserAdminRequest)(nil),             // 19: yourspotify.v1.SetUserAdminRequest
+	(*SetUserAdminResponse)(nil),            // 20: yourspotify.v1.SetUserAdminResponse
+	(*DeleteUserRequest)(nil),               // 21: yourspotify.v1.DeleteUserRequest
+	(*DeleteUserResponse)(nil),              // 22: yourspotify.v1.DeleteUserResponse
+	(*GetLocalLoginRequest)(nil),            // 23: yourspotify.v1.GetLocalLoginRequest
+	(*GetLocalLoginResponse)(nil),           // 24: yourspotify.v1.GetLocalLoginResponse
+	(*SetLocalLoginRequest)(nil),            // 25: yourspotify.v1.SetLocalLoginRequest
+	(*SetLocalLoginResponse)(nil),           // 26: yourspotify.v1.SetLocalLoginResponse
+	(*CreatePasswordResetLinkRequest)(nil),  // 27: yourspotify.v1.CreatePasswordResetLinkRequest
+	(*CreatePasswordResetLinkResponse)(nil), // 28: yourspotify.v1.CreatePasswordResetLinkResponse
+	(*HistoryReady)(nil),                    // 29: yourspotify.v1.HistoryReady
+	(*Onboarding)(nil),                      // 30: yourspotify.v1.Onboarding
+	(*GetOnboardingRequest)(nil),            // 31: yourspotify.v1.GetOnboardingRequest
+	(*GetOnboardingResponse)(nil),           // 32: yourspotify.v1.GetOnboardingResponse
+	(*FinishOnboardingStepRequest)(nil),     // 33: yourspotify.v1.FinishOnboardingStepRequest
+	(*FinishOnboardingStepResponse)(nil),    // 34: yourspotify.v1.FinishOnboardingStepResponse
+	(*timestamppb.Timestamp)(nil),           // 35: google.protobuf.Timestamp
 }
 var file_yourspotify_v1_account_proto_depIdxs = []int32{
-	1,  // 0: yourspotify.v1.GetPreferencesResponse.preferences:type_name -> yourspotify.v1.Preferences
-	1,  // 1: yourspotify.v1.UpdatePreferencesResponse.preferences:type_name -> yourspotify.v1.Preferences
-	0,  // 2: yourspotify.v1.ManageShareLinkRequest.action:type_name -> yourspotify.v1.ManageShareLinkRequest.Action
-	10, // 3: yourspotify.v1.GetAdminSettingsResponse.settings:type_name -> yourspotify.v1.AdminSettings
-	10, // 4: yourspotify.v1.UpdateAdminSettingsResponse.settings:type_name -> yourspotify.v1.AdminSettings
-	16, // 5: yourspotify.v1.ListUsersResponse.users:type_name -> yourspotify.v1.ListedUser
-	28, // 6: yourspotify.v1.CreatePasswordResetLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
-	2,  // 7: yourspotify.v1.AccountService.GetPreferences:input_type -> yourspotify.v1.GetPreferencesRequest
-	4,  // 8: yourspotify.v1.AccountService.UpdatePreferences:input_type -> yourspotify.v1.UpdatePreferencesRequest
-	6,  // 9: yourspotify.v1.AccountService.ChangeDisplayName:input_type -> yourspotify.v1.ChangeDisplayNameRequest
-	8,  // 10: yourspotify.v1.AccountService.ManageShareLink:input_type -> yourspotify.v1.ManageShareLinkRequest
-	11, // 11: yourspotify.v1.AccountService.GetAdminSettings:input_type -> yourspotify.v1.GetAdminSettingsRequest
-	13, // 12: yourspotify.v1.AccountService.UpdateAdminSettings:input_type -> yourspotify.v1.UpdateAdminSettingsRequest
-	15, // 13: yourspotify.v1.AccountService.ListUsers:input_type -> yourspotify.v1.ListUsersRequest
-	18, // 14: yourspotify.v1.AccountService.SetUserAdmin:input_type -> yourspotify.v1.SetUserAdminRequest
-	20, // 15: yourspotify.v1.AccountService.DeleteUser:input_type -> yourspotify.v1.DeleteUserRequest
-	22, // 16: yourspotify.v1.AccountService.GetLocalLogin:input_type -> yourspotify.v1.GetLocalLoginRequest
-	24, // 17: yourspotify.v1.AccountService.SetLocalLogin:input_type -> yourspotify.v1.SetLocalLoginRequest
-	26, // 18: yourspotify.v1.AccountService.CreatePasswordResetLink:input_type -> yourspotify.v1.CreatePasswordResetLinkRequest
-	3,  // 19: yourspotify.v1.AccountService.GetPreferences:output_type -> yourspotify.v1.GetPreferencesResponse
-	5,  // 20: yourspotify.v1.AccountService.UpdatePreferences:output_type -> yourspotify.v1.UpdatePreferencesResponse
-	7,  // 21: yourspotify.v1.AccountService.ChangeDisplayName:output_type -> yourspotify.v1.ChangeDisplayNameResponse
-	9,  // 22: yourspotify.v1.AccountService.ManageShareLink:output_type -> yourspotify.v1.ManageShareLinkResponse
-	12, // 23: yourspotify.v1.AccountService.GetAdminSettings:output_type -> yourspotify.v1.GetAdminSettingsResponse
-	14, // 24: yourspotify.v1.AccountService.UpdateAdminSettings:output_type -> yourspotify.v1.UpdateAdminSettingsResponse
-	17, // 25: yourspotify.v1.AccountService.ListUsers:output_type -> yourspotify.v1.ListUsersResponse
-	19, // 26: yourspotify.v1.AccountService.SetUserAdmin:output_type -> yourspotify.v1.SetUserAdminResponse
-	21, // 27: yourspotify.v1.AccountService.DeleteUser:output_type -> yourspotify.v1.DeleteUserResponse
-	23, // 28: yourspotify.v1.AccountService.GetLocalLogin:output_type -> yourspotify.v1.GetLocalLoginResponse
-	25, // 29: yourspotify.v1.AccountService.SetLocalLogin:output_type -> yourspotify.v1.SetLocalLoginResponse
-	27, // 30: yourspotify.v1.AccountService.CreatePasswordResetLink:output_type -> yourspotify.v1.CreatePasswordResetLinkResponse
-	19, // [19:31] is the sub-list for method output_type
-	7,  // [7:19] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	2,  // 0: yourspotify.v1.GetPreferencesResponse.preferences:type_name -> yourspotify.v1.Preferences
+	2,  // 1: yourspotify.v1.UpdatePreferencesResponse.preferences:type_name -> yourspotify.v1.Preferences
+	1,  // 2: yourspotify.v1.ManageShareLinkRequest.action:type_name -> yourspotify.v1.ManageShareLinkRequest.Action
+	11, // 3: yourspotify.v1.GetAdminSettingsResponse.settings:type_name -> yourspotify.v1.AdminSettings
+	11, // 4: yourspotify.v1.UpdateAdminSettingsResponse.settings:type_name -> yourspotify.v1.AdminSettings
+	17, // 5: yourspotify.v1.ListUsersResponse.users:type_name -> yourspotify.v1.ListedUser
+	35, // 6: yourspotify.v1.CreatePasswordResetLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
+	35, // 7: yourspotify.v1.HistoryReady.oldest_play:type_name -> google.protobuf.Timestamp
+	35, // 8: yourspotify.v1.HistoryReady.finished_at:type_name -> google.protobuf.Timestamp
+	29, // 9: yourspotify.v1.Onboarding.history_ready:type_name -> yourspotify.v1.HistoryReady
+	30, // 10: yourspotify.v1.GetOnboardingResponse.onboarding:type_name -> yourspotify.v1.Onboarding
+	0,  // 11: yourspotify.v1.FinishOnboardingStepRequest.step:type_name -> yourspotify.v1.OnboardingStep
+	30, // 12: yourspotify.v1.FinishOnboardingStepResponse.onboarding:type_name -> yourspotify.v1.Onboarding
+	3,  // 13: yourspotify.v1.AccountService.GetPreferences:input_type -> yourspotify.v1.GetPreferencesRequest
+	5,  // 14: yourspotify.v1.AccountService.UpdatePreferences:input_type -> yourspotify.v1.UpdatePreferencesRequest
+	7,  // 15: yourspotify.v1.AccountService.ChangeDisplayName:input_type -> yourspotify.v1.ChangeDisplayNameRequest
+	9,  // 16: yourspotify.v1.AccountService.ManageShareLink:input_type -> yourspotify.v1.ManageShareLinkRequest
+	12, // 17: yourspotify.v1.AccountService.GetAdminSettings:input_type -> yourspotify.v1.GetAdminSettingsRequest
+	14, // 18: yourspotify.v1.AccountService.UpdateAdminSettings:input_type -> yourspotify.v1.UpdateAdminSettingsRequest
+	16, // 19: yourspotify.v1.AccountService.ListUsers:input_type -> yourspotify.v1.ListUsersRequest
+	19, // 20: yourspotify.v1.AccountService.SetUserAdmin:input_type -> yourspotify.v1.SetUserAdminRequest
+	21, // 21: yourspotify.v1.AccountService.DeleteUser:input_type -> yourspotify.v1.DeleteUserRequest
+	23, // 22: yourspotify.v1.AccountService.GetLocalLogin:input_type -> yourspotify.v1.GetLocalLoginRequest
+	25, // 23: yourspotify.v1.AccountService.SetLocalLogin:input_type -> yourspotify.v1.SetLocalLoginRequest
+	27, // 24: yourspotify.v1.AccountService.CreatePasswordResetLink:input_type -> yourspotify.v1.CreatePasswordResetLinkRequest
+	31, // 25: yourspotify.v1.AccountService.GetOnboarding:input_type -> yourspotify.v1.GetOnboardingRequest
+	33, // 26: yourspotify.v1.AccountService.FinishOnboardingStep:input_type -> yourspotify.v1.FinishOnboardingStepRequest
+	4,  // 27: yourspotify.v1.AccountService.GetPreferences:output_type -> yourspotify.v1.GetPreferencesResponse
+	6,  // 28: yourspotify.v1.AccountService.UpdatePreferences:output_type -> yourspotify.v1.UpdatePreferencesResponse
+	8,  // 29: yourspotify.v1.AccountService.ChangeDisplayName:output_type -> yourspotify.v1.ChangeDisplayNameResponse
+	10, // 30: yourspotify.v1.AccountService.ManageShareLink:output_type -> yourspotify.v1.ManageShareLinkResponse
+	13, // 31: yourspotify.v1.AccountService.GetAdminSettings:output_type -> yourspotify.v1.GetAdminSettingsResponse
+	15, // 32: yourspotify.v1.AccountService.UpdateAdminSettings:output_type -> yourspotify.v1.UpdateAdminSettingsResponse
+	18, // 33: yourspotify.v1.AccountService.ListUsers:output_type -> yourspotify.v1.ListUsersResponse
+	20, // 34: yourspotify.v1.AccountService.SetUserAdmin:output_type -> yourspotify.v1.SetUserAdminResponse
+	22, // 35: yourspotify.v1.AccountService.DeleteUser:output_type -> yourspotify.v1.DeleteUserResponse
+	24, // 36: yourspotify.v1.AccountService.GetLocalLogin:output_type -> yourspotify.v1.GetLocalLoginResponse
+	26, // 37: yourspotify.v1.AccountService.SetLocalLogin:output_type -> yourspotify.v1.SetLocalLoginResponse
+	28, // 38: yourspotify.v1.AccountService.CreatePasswordResetLink:output_type -> yourspotify.v1.CreatePasswordResetLinkResponse
+	32, // 39: yourspotify.v1.AccountService.GetOnboarding:output_type -> yourspotify.v1.GetOnboardingResponse
+	34, // 40: yourspotify.v1.AccountService.FinishOnboardingStep:output_type -> yourspotify.v1.FinishOnboardingStepResponse
+	27, // [27:41] is the sub-list for method output_type
+	13, // [13:27] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_yourspotify_v1_account_proto_init() }
@@ -1675,8 +2081,8 @@ func file_yourspotify_v1_account_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_yourspotify_v1_account_proto_rawDesc), len(file_yourspotify_v1_account_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   27,
+			NumEnums:      2,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

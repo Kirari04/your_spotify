@@ -2,7 +2,11 @@
 
 ## First steps
 
-After you [install YourSpotify](./installation.md) and sign in:
+After you [install YourSpotify](./installation.md) and sign in, a new account opens on **History** with a short getting-started guide. It offers to set up [password sign-in](#password-sign-in) and explains that YourSpotify records new plays by itself, while [importing your Spotify data](./imports.md) brings in older ones. Choose **Set up later** to skip password sign-in. Closing the guide ends it for good. If you leave History while it is open, for example with the browser's back button, it opens again on your next visit to History.
+
+When the first import that adds plays finishes, YourSpotify welcomes your history once on **History**, **Overview** or **Settings → Imports**, with the number of imported plays that are still in your history and the year they go back to. It works the same way: closing it ends it, and leaving the page while it is open shows it again on the next of those pages you visit. **Explore my stats** opens **Overview** at **All time** and briefly points out the period selector and **Charts**. If you never import, History suggests your stats once your first plays arrive. To see these screens again, open **Settings → Account → Welcome screens**. They open on top of Settings, and replaying them changes nothing in your account. The listening history tour becomes available after an import adds plays.
+
+The steps below cover the same ground:
 
 1. **Check your settings.** Open the account menu at the bottom of the sidebar (on a phone, **More**), then go to **Settings → Statistics**. Choose your timezone so plays show at the right time of day. You can also set your date format, the first day of the week, and whether rankings use play counts or listening duration.
 2. **Watch History fill up.** **History** lists your recorded plays, newest first. New plays usually appear a few minutes after they finish.

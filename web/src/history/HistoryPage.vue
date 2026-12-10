@@ -23,6 +23,7 @@ import {
   type HistoryListen,
   type SessionUser,
 } from "../gen/yourspotify/v1/app_pb";
+import StatsHint from "../onboarding/StatsHint.vue";
 import {
   isSpotifyTrack,
   usePlaybackActions,
@@ -453,6 +454,7 @@ onUnmounted(() => {
       fetched after that.
     </p>
   </div>
+  <StatsHint v-if="!removed" :has-plays="Boolean(last)" />
   <p v-if="latest.isError.value && !isError" class="status-strip">
     <button type="button" class="button" @click="latest.refetch()">
       Retry latest listen
@@ -605,6 +607,24 @@ onUnmounted(() => {
       empty
       :empty-state="emptyState"
       :heading-level="3" />
+    <div
+      v-else-if="
+        !listens.length &&
+        !removed &&
+        !last &&
+        !latest.isPending.value &&
+        !latest.isError.value
+      "
+      class="empty-state first-plays">
+      <p>
+        Nothing played yet. Your Spotify records new plays automatically a few
+        minutes after you listen. Import your Spotify data export to bring in
+        older plays.
+      </p>
+      <RouterLink to="/settings/imports" class="button"
+        >Import past listens</RouterLink
+      >
+    </div>
     <p
       v-else-if="!listens.length && (removed || last || latest.isError.value)"
       class="empty-state">
@@ -795,6 +815,14 @@ onUnmounted(() => {
 }
 .empty-state .button {
   margin-left: 8px;
+}
+.first-plays p {
+  max-width: 60ch;
+  margin: 0 0 12px;
+  line-height: 1.5;
+}
+.first-plays .button {
+  margin-left: 0;
 }
 .pager {
   text-align: center;

@@ -280,6 +280,7 @@ const moreActive = computed(
             :aria-label="withNotice(item.label, item.to)"
             :aria-current="isActive(item.to) ? 'page' : undefined"
             :title="withNotice(item.label, item.to)"
+            :data-tour="item.to === '/top/songs' ? 'charts' : undefined"
             :class="['nav-item', { active: isActive(item.to) }]">
             <Icon :path="item.icon" :size="18" /><span class="wide">{{
               item.label
@@ -418,6 +419,7 @@ const moreActive = computed(
     <RouterLink
       to="/top"
       class="phone-button"
+      data-tour="charts"
       :class="{ active: route.name === 'stats-top' }"
       :aria-current="route.name === 'stats-top' ? 'page' : undefined">
       <Icon :path="mdiMusicNote" />Charts

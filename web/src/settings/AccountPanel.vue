@@ -15,6 +15,7 @@ import {
 } from "./account";
 import ConfirmAction from "./ConfirmAction.vue";
 import LocalLoginPanel from "./LocalLoginPanel.vue";
+import WelcomeScreensPanel from "./WelcomeScreensPanel.vue";
 
 const props = defineProps<{ user: SessionUser }>();
 const route = useRoute();
@@ -334,6 +335,7 @@ function prompt(action: ShareAction, event: MouseEvent) {
     </section>
 
     <LocalLoginPanel />
+    <WelcomeScreensPanel />
   </div>
 
   <ConfirmAction

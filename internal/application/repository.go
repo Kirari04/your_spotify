@@ -176,7 +176,12 @@ func createAccount(ctx context.Context, tx *storage.Tx, account oauthflow.Accoun
 	if displayName == "" {
 		displayName = account.SpotifyID
 	}
-	return tx.CreateUser(ctx, storedb.CreateUserParams{
+	user, err := tx.CreateUser(ctx, storedb.CreateUserParams{
 		SpotifyID: account.SpotifyID, DisplayName: displayName, Admin: count == 0,
 	})
+	if err != nil {
+		return storedb.User{}, err
+	}
+	// Only accounts created by a Spotify sign-up get the getting-started flow.
+	return user, tx.StartAccountOnboarding(ctx, user.ID)
 }

@@ -449,6 +449,11 @@ func (s *Service) finish(ctx context.Context, current claim, runErr error) (stor
 		if err != nil || (status != StatusDone && status != StatusRemoved) {
 			return err
 		}
+		if status == StatusDone {
+			if err := recordHistoryReady(ctx, tx, row); err != nil {
+				return err
+			}
+		}
 		return clearStaging(ctx, tx, row.ID)
 	})
 	if err != nil {
@@ -478,4 +483,20 @@ func (s *Service) cleanupTerminal(ctx context.Context, row storedb.ImportJob) {
 	if err := s.removeUnreferencedUpload(ctx, row.UploadPath.String); err != nil {
 		s.logger.Error("could not remove retained history upload", "job", row.ID, "error", err)
 	}
+}
+
+// recordHistoryReady starts the account's post-import welcome when this is
+// the first finished import whose plays are visible now. Plays removed or
+// hidden while the import ran do not count. Imports that only found
+// duplicates or nothing to add leave the account eligible.
+func recordHistoryReady(ctx context.Context, tx *storage.Tx, row storedb.ImportJob) error {
+	result, err := tx.GetImportJobVisibleListens(ctx, row.ID)
+	if err != nil || result.Added == 0 {
+		return err
+	}
+	_, err = tx.MarkHistoryReady(ctx, storedb.MarkHistoryReadyParams{
+		UserID: row.UserID, Added: sql.NullInt64{Int64: result.Added, Valid: true},
+		OldestMS: sql.NullInt64{Int64: result.OldestMS, Valid: true}, AtMS: sql.NullInt64{Int64: time.Now().UnixMilli(), Valid: true},
+	})
+	return err
 }

@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file yourspotify/v1/account.proto.
  */
 export const file_yourspotify_v1_account: GenFile = /*@__PURE__*/
-  fileDesc("Chx5b3Vyc3BvdGlmeS92MS9hY2NvdW50LnByb3RvEg55b3Vyc3BvdGlmeS52MSKrAQoLUHJlZmVyZW5jZXMSDQoFdGhlbWUYASABKAkSEAoIdGltZXpvbmUYAiABKAkSEwoLZGF0ZV9mb3JtYXQYAyABKAkSFgoOd2Vla19zdGFydHNfb24YBCABKA0SDgoGbWV0cmljGAUgASgJEhQKDHN0YXRzX3BlcmlvZBgGIAEoCRIRCgl0b3BfaXRlbXMYByABKA0SFQoNZ3JvdXBfaGlzdG9yeRgIIAEoCCIXChVHZXRQcmVmZXJlbmNlc1JlcXVlc3QidQoWR2V0UHJlZmVyZW5jZXNSZXNwb25zZRIwCgtwcmVmZXJlbmNlcxgBIAEoCzIbLnlvdXJzcG90aWZ5LnYxLlByZWZlcmVuY2VzEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtzaGFyZV90b2tlbhgDIAEoCSLWAgoYVXBkYXRlUHJlZmVyZW5jZXNSZXF1ZXN0EhIKBXRoZW1lGAEgASgJSACIAQESFQoIdGltZXpvbmUYAiABKAlIAYgBARIYCgtkYXRlX2Zvcm1hdBgDIAEoCUgCiAEBEhsKDndlZWtfc3RhcnRzX29uGAQgASgNSAOIAQESEwoGbWV0cmljGAUgASgJSASIAQESGQoMc3RhdHNfcGVyaW9kGAYgASgJSAWIAQESFgoJdG9wX2l0ZW1zGAcgASgNSAaIAQESGgoNZ3JvdXBfaGlzdG9yeRgIIAEoCEgHiAEBQggKBl90aGVtZUILCglfdGltZXpvbmVCDgoMX2RhdGVfZm9ybWF0QhEKD193ZWVrX3N0YXJ0c19vbkIJCgdfbWV0cmljQg8KDV9zdGF0c19wZXJpb2RCDAoKX3RvcF9pdGVtc0IQCg5fZ3JvdXBfaGlzdG9yeSJNChlVcGRhdGVQcmVmZXJlbmNlc1Jlc3BvbnNlEjAKC3ByZWZlcmVuY2VzGAEgASgLMhsueW91cnNwb3RpZnkudjEuUHJlZmVyZW5jZXMiMAoYQ2hhbmdlRGlzcGxheU5hbWVSZXF1ZXN0EhQKDGRpc3BsYXlfbmFtZRgBIAEoCSIxChlDaGFuZ2VEaXNwbGF5TmFtZVJlc3BvbnNlEhQKDGRpc3BsYXlfbmFtZRgBIAEoCSKfAQoWTWFuYWdlU2hhcmVMaW5rUmVxdWVzdBI9CgZhY3Rpb24YASABKA4yLS55b3Vyc3BvdGlmeS52MS5NYW5hZ2VTaGFyZUxpbmtSZXF1ZXN0LkFjdGlvbiJGCgZBY3Rpb24SFgoSQUNUSU9OX1VOU1BFQ0lGSUVEEAASEQoNQUNUSU9OX1JPVEFURRABEhEKDUFDVElPTl9SRVZPS0UQAiIuChdNYW5hZ2VTaGFyZUxpbmtSZXNwb25zZRITCgtzaGFyZV90b2tlbhgBIAEoCSKBAQoNQWRtaW5TZXR0aW5ncxIbChNhbGxvd19yZWdpc3RyYXRpb25zGAEgASgIEhYKDmFsbG93X2FmZmluaXR5GAIgASgIEhwKFHNwb3RpZnlfZGFpbHlfYnVkZ2V0GAMgASgNEh0KFXNwb3RpZnlfaG91cmx5X2J1ZGdldBgEIAEoDSIZChdHZXRBZG1pblNldHRpbmdzUmVxdWVzdCJLChhHZXRBZG1pblNldHRpbmdzUmVzcG9uc2USLwoIc2V0dGluZ3MYASABKAsyHS55b3Vyc3BvdGlmeS52MS5BZG1pblNldHRpbmdzIoACChpVcGRhdGVBZG1pblNldHRpbmdzUmVxdWVzdBIgChNhbGxvd19yZWdpc3RyYXRpb25zGAEgASgISACIAQESGwoOYWxsb3dfYWZmaW5pdHkYAiABKAhIAYgBARIhChRzcG90aWZ5X2RhaWx5X2J1ZGdldBgDIAEoDUgCiAEBEiIKFXNwb3RpZnlfaG91cmx5X2J1ZGdldBgEIAEoDUgDiAEBQhYKFF9hbGxvd19yZWdpc3RyYXRpb25zQhEKD19hbGxvd19hZmZpbml0eUIXChVfc3BvdGlmeV9kYWlseV9idWRnZXRCGAoWX3Nwb3RpZnlfaG91cmx5X2J1ZGdldCJOChtVcGRhdGVBZG1pblNldHRpbmdzUmVzcG9uc2USLwoIc2V0dGluZ3MYASABKAsyHS55b3Vyc3BvdGlmeS52MS5BZG1pblNldHRpbmdzIhIKEExpc3RVc2Vyc1JlcXVlc3QidgoKTGlzdGVkVXNlchIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSDQoFYWRtaW4YAyABKAgSHwoXc3BvdGlmeV9yZWF1dGhfcmVxdWlyZWQYBCABKAgSFgoObG9jYWxfdXNlcm5hbWUYBSABKAkiPgoRTGlzdFVzZXJzUmVzcG9uc2USKQoFdXNlcnMYASADKAsyGi55b3Vyc3BvdGlmeS52MS5MaXN0ZWRVc2VyIjAKE1NldFVzZXJBZG1pblJlcXVlc3QSCgoCaWQYASABKAkSDQoFYWRtaW4YAiABKAgiFgoUU2V0VXNlckFkbWluUmVzcG9uc2UiHwoRRGVsZXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkiFAoSRGVsZXRlVXNlclJlc3BvbnNlIhYKFEdldExvY2FsTG9naW5SZXF1ZXN0IkUKFUdldExvY2FsTG9naW5SZXNwb25zZRIQCgh1c2VybmFtZRgBIAEoCRIaChJzdWdnZXN0ZWRfdXNlcm5hbWUYAiABKAkiOgoUU2V0TG9jYWxMb2dpblJlcXVlc3QSEAoIdXNlcm5hbWUYASABKAkSEAoIcGFzc3dvcmQYAiABKAkiKQoVU2V0TG9jYWxMb2dpblJlc3BvbnNlEhAKCHVzZXJuYW1lGAEgASgJIiwKHkNyZWF0ZVBhc3N3b3JkUmVzZXRMaW5rUmVxdWVzdBIKCgJpZBgBIAEoCSJeCh9DcmVhdGVQYXNzd29yZFJlc2V0TGlua1Jlc3BvbnNlEgsKA3VybBgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcDK6CQoOQWNjb3VudFNlcnZpY2USXwoOR2V0UHJlZmVyZW5jZXMSJS55b3Vyc3BvdGlmeS52MS5HZXRQcmVmZXJlbmNlc1JlcXVlc3QaJi55b3Vyc3BvdGlmeS52MS5HZXRQcmVmZXJlbmNlc1Jlc3BvbnNlEmgKEVVwZGF0ZVByZWZlcmVuY2VzEigueW91cnNwb3RpZnkudjEuVXBkYXRlUHJlZmVyZW5jZXNSZXF1ZXN0GikueW91cnNwb3RpZnkudjEuVXBkYXRlUHJlZmVyZW5jZXNSZXNwb25zZRJoChFDaGFuZ2VEaXNwbGF5TmFtZRIoLnlvdXJzcG90aWZ5LnYxLkNoYW5nZURpc3BsYXlOYW1lUmVxdWVzdBopLnlvdXJzcG90aWZ5LnYxLkNoYW5nZURpc3BsYXlOYW1lUmVzcG9uc2USYgoPTWFuYWdlU2hhcmVMaW5rEiYueW91cnNwb3RpZnkudjEuTWFuYWdlU2hhcmVMaW5rUmVxdWVzdBonLnlvdXJzcG90aWZ5LnYxLk1hbmFnZVNoYXJlTGlua1Jlc3BvbnNlEmUKEEdldEFkbWluU2V0dGluZ3MSJy55b3Vyc3BvdGlmeS52MS5HZXRBZG1pblNldHRpbmdzUmVxdWVzdBooLnlvdXJzcG90aWZ5LnYxLkdldEFkbWluU2V0dGluZ3NSZXNwb25zZRJuChNVcGRhdGVBZG1pblNldHRpbmdzEioueW91cnNwb3RpZnkudjEuVXBkYXRlQWRtaW5TZXR0aW5nc1JlcXVlc3QaKy55b3Vyc3BvdGlmeS52MS5VcGRhdGVBZG1pblNldHRpbmdzUmVzcG9uc2USUAoJTGlzdFVzZXJzEiAueW91cnNwb3RpZnkudjEuTGlzdFVzZXJzUmVxdWVzdBohLnlvdXJzcG90aWZ5LnYxLkxpc3RVc2Vyc1Jlc3BvbnNlElkKDFNldFVzZXJBZG1pbhIjLnlvdXJzcG90aWZ5LnYxLlNldFVzZXJBZG1pblJlcXVlc3QaJC55b3Vyc3BvdGlmeS52MS5TZXRVc2VyQWRtaW5SZXNwb25zZRJTCgpEZWxldGVVc2VyEiEueW91cnNwb3RpZnkudjEuRGVsZXRlVXNlclJlcXVlc3QaIi55b3Vyc3BvdGlmeS52MS5EZWxldGVVc2VyUmVzcG9uc2USXAoNR2V0TG9jYWxMb2dpbhIkLnlvdXJzcG90aWZ5LnYxLkdldExvY2FsTG9naW5SZXF1ZXN0GiUueW91cnNwb3RpZnkudjEuR2V0TG9jYWxMb2dpblJlc3BvbnNlElwKDVNldExvY2FsTG9naW4SJC55b3Vyc3BvdGlmeS52MS5TZXRMb2NhbExvZ2luUmVxdWVzdBolLnlvdXJzcG90aWZ5LnYxLlNldExvY2FsTG9naW5SZXNwb25zZRJ6ChdDcmVhdGVQYXNzd29yZFJlc2V0TGluaxIuLnlvdXJzcG90aWZ5LnYxLkNyZWF0ZVBhc3N3b3JkUmVzZXRMaW5rUmVxdWVzdBovLnlvdXJzcG90aWZ5LnYxLkNyZWF0ZVBhc3N3b3JkUmVzZXRMaW5rUmVzcG9uc2VCTFpKZ2l0aHViLmNvbS9LaXJhcmkwNC95b3VyX3Nwb3RpZnkvaW50ZXJuYWwvZ2VuL3lvdXJzcG90aWZ5L3YxO3lvdXJzcG90aWZ5djFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("Chx5b3Vyc3BvdGlmeS92MS9hY2NvdW50LnByb3RvEg55b3Vyc3BvdGlmeS52MSKrAQoLUHJlZmVyZW5jZXMSDQoFdGhlbWUYASABKAkSEAoIdGltZXpvbmUYAiABKAkSEwoLZGF0ZV9mb3JtYXQYAyABKAkSFgoOd2Vla19zdGFydHNfb24YBCABKA0SDgoGbWV0cmljGAUgASgJEhQKDHN0YXRzX3BlcmlvZBgGIAEoCRIRCgl0b3BfaXRlbXMYByABKA0SFQoNZ3JvdXBfaGlzdG9yeRgIIAEoCCIXChVHZXRQcmVmZXJlbmNlc1JlcXVlc3QidQoWR2V0UHJlZmVyZW5jZXNSZXNwb25zZRIwCgtwcmVmZXJlbmNlcxgBIAEoCzIbLnlvdXJzcG90aWZ5LnYxLlByZWZlcmVuY2VzEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtzaGFyZV90b2tlbhgDIAEoCSLWAgoYVXBkYXRlUHJlZmVyZW5jZXNSZXF1ZXN0EhIKBXRoZW1lGAEgASgJSACIAQESFQoIdGltZXpvbmUYAiABKAlIAYgBARIYCgtkYXRlX2Zvcm1hdBgDIAEoCUgCiAEBEhsKDndlZWtfc3RhcnRzX29uGAQgASgNSAOIAQESEwoGbWV0cmljGAUgASgJSASIAQESGQoMc3RhdHNfcGVyaW9kGAYgASgJSAWIAQESFgoJdG9wX2l0ZW1zGAcgASgNSAaIAQESGgoNZ3JvdXBfaGlzdG9yeRgIIAEoCEgHiAEBQggKBl90aGVtZUILCglfdGltZXpvbmVCDgoMX2RhdGVfZm9ybWF0QhEKD193ZWVrX3N0YXJ0c19vbkIJCgdfbWV0cmljQg8KDV9zdGF0c19wZXJpb2RCDAoKX3RvcF9pdGVtc0IQCg5fZ3JvdXBfaGlzdG9yeSJNChlVcGRhdGVQcmVmZXJlbmNlc1Jlc3BvbnNlEjAKC3ByZWZlcmVuY2VzGAEgASgLMhsueW91cnNwb3RpZnkudjEuUHJlZmVyZW5jZXMiMAoYQ2hhbmdlRGlzcGxheU5hbWVSZXF1ZXN0EhQKDGRpc3BsYXlfbmFtZRgBIAEoCSIxChlDaGFuZ2VEaXNwbGF5TmFtZVJlc3BvbnNlEhQKDGRpc3BsYXlfbmFtZRgBIAEoCSKfAQoWTWFuYWdlU2hhcmVMaW5rUmVxdWVzdBI9CgZhY3Rpb24YASABKA4yLS55b3Vyc3BvdGlmeS52MS5NYW5hZ2VTaGFyZUxpbmtSZXF1ZXN0LkFjdGlvbiJGCgZBY3Rpb24SFgoSQUNUSU9OX1VOU1BFQ0lGSUVEEAASEQoNQUNUSU9OX1JPVEFURRABEhEKDUFDVElPTl9SRVZPS0UQAiIuChdNYW5hZ2VTaGFyZUxpbmtSZXNwb25zZRITCgtzaGFyZV90b2tlbhgBIAEoCSKBAQoNQWRtaW5TZXR0aW5ncxIbChNhbGxvd19yZWdpc3RyYXRpb25zGAEgASgIEhYKDmFsbG93X2FmZmluaXR5GAIgASgIEhwKFHNwb3RpZnlfZGFpbHlfYnVkZ2V0GAMgASgNEh0KFXNwb3RpZnlfaG91cmx5X2J1ZGdldBgEIAEoDSIZChdHZXRBZG1pblNldHRpbmdzUmVxdWVzdCJLChhHZXRBZG1pblNldHRpbmdzUmVzcG9uc2USLwoIc2V0dGluZ3MYASABKAsyHS55b3Vyc3BvdGlmeS52MS5BZG1pblNldHRpbmdzIoACChpVcGRhdGVBZG1pblNldHRpbmdzUmVxdWVzdBIgChNhbGxvd19yZWdpc3RyYXRpb25zGAEgASgISACIAQESGwoOYWxsb3dfYWZmaW5pdHkYAiABKAhIAYgBARIhChRzcG90aWZ5X2RhaWx5X2J1ZGdldBgDIAEoDUgCiAEBEiIKFXNwb3RpZnlfaG91cmx5X2J1ZGdldBgEIAEoDUgDiAEBQhYKFF9hbGxvd19yZWdpc3RyYXRpb25zQhEKD19hbGxvd19hZmZpbml0eUIXChVfc3BvdGlmeV9kYWlseV9idWRnZXRCGAoWX3Nwb3RpZnlfaG91cmx5X2J1ZGdldCJOChtVcGRhdGVBZG1pblNldHRpbmdzUmVzcG9uc2USLwoIc2V0dGluZ3MYASABKAsyHS55b3Vyc3BvdGlmeS52MS5BZG1pblNldHRpbmdzIhIKEExpc3RVc2Vyc1JlcXVlc3QidgoKTGlzdGVkVXNlchIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSDQoFYWRtaW4YAyABKAgSHwoXc3BvdGlmeV9yZWF1dGhfcmVxdWlyZWQYBCABKAgSFgoObG9jYWxfdXNlcm5hbWUYBSABKAkiPgoRTGlzdFVzZXJzUmVzcG9uc2USKQoFdXNlcnMYASADKAsyGi55b3Vyc3BvdGlmeS52MS5MaXN0ZWRVc2VyIjAKE1NldFVzZXJBZG1pblJlcXVlc3QSCgoCaWQYASABKAkSDQoFYWRtaW4YAiABKAgiFgoUU2V0VXNlckFkbWluUmVzcG9uc2UiHwoRRGVsZXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkiFAoSRGVsZXRlVXNlclJlc3BvbnNlIhYKFEdldExvY2FsTG9naW5SZXF1ZXN0IkUKFUdldExvY2FsTG9naW5SZXNwb25zZRIQCgh1c2VybmFtZRgBIAEoCRIaChJzdWdnZXN0ZWRfdXNlcm5hbWUYAiABKAkiOgoUU2V0TG9jYWxMb2dpblJlcXVlc3QSEAoIdXNlcm5hbWUYASABKAkSEAoIcGFzc3dvcmQYAiABKAkiKQoVU2V0TG9jYWxMb2dpblJlc3BvbnNlEhAKCHVzZXJuYW1lGAEgASgJIiwKHkNyZWF0ZVBhc3N3b3JkUmVzZXRMaW5rUmVxdWVzdBIKCgJpZBgBIAEoCSJeCh9DcmVhdGVQYXNzd29yZFJlc2V0TGlua1Jlc3BvbnNlEgsKA3VybBgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKFAQoMSGlzdG9yeVJlYWR5EhMKC2FkZGVkX3BsYXlzGAEgASgEEi8KC29sZGVzdF9wbGF5GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtmaW5pc2hlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAinQEKCk9uYm9hcmRpbmcSHwoXZ2V0dGluZ19zdGFydGVkX3BlbmRpbmcYASABKAgSGgoSc3RhdHNfaGludF9wZW5kaW5nGAIgASgIEh0KFWhpc3RvcnlfcmVhZHlfcGVuZGluZxgDIAEoCBIzCg1oaXN0b3J5X3JlYWR5GAQgASgLMhwueW91cnNwb3RpZnkudjEuSGlzdG9yeVJlYWR5IhYKFEdldE9uYm9hcmRpbmdSZXF1ZXN0IkcKFUdldE9uYm9hcmRpbmdSZXNwb25zZRIuCgpvbmJvYXJkaW5nGAEgASgLMhoueW91cnNwb3RpZnkudjEuT25ib2FyZGluZyJLChtGaW5pc2hPbmJvYXJkaW5nU3RlcFJlcXVlc3QSLAoEc3RlcBgBIAEoDjIeLnlvdXJzcG90aWZ5LnYxLk9uYm9hcmRpbmdTdGVwIk4KHEZpbmlzaE9uYm9hcmRpbmdTdGVwUmVzcG9uc2USLgoKb25ib2FyZGluZxgBIAEoCzIaLnlvdXJzcG90aWZ5LnYxLk9uYm9hcmRpbmcqmQEKDk9uYm9hcmRpbmdTdGVwEh8KG09OQk9BUkRJTkdfU1RFUF9VTlNQRUNJRklFRBAAEiMKH09OQk9BUkRJTkdfU1RFUF9HRVRUSU5HX1NUQVJURUQQARIeChpPTkJPQVJESU5HX1NURVBfU1RBVFNfSElOVBACEiEKHU9OQk9BUkRJTkdfU1RFUF9ISVNUT1JZX1JFQURZEAMyiwsKDkFjY291bnRTZXJ2aWNlEl8KDkdldFByZWZlcmVuY2VzEiUueW91cnNwb3RpZnkudjEuR2V0UHJlZmVyZW5jZXNSZXF1ZXN0GiYueW91cnNwb3RpZnkudjEuR2V0UHJlZmVyZW5jZXNSZXNwb25zZRJoChFVcGRhdGVQcmVmZXJlbmNlcxIoLnlvdXJzcG90aWZ5LnYxLlVwZGF0ZVByZWZlcmVuY2VzUmVxdWVzdBopLnlvdXJzcG90aWZ5LnYxLlVwZGF0ZVByZWZlcmVuY2VzUmVzcG9uc2USaAoRQ2hhbmdlRGlzcGxheU5hbWUSKC55b3Vyc3BvdGlmeS52MS5DaGFuZ2VEaXNwbGF5TmFtZVJlcXVlc3QaKS55b3Vyc3BvdGlmeS52MS5DaGFuZ2VEaXNwbGF5TmFtZVJlc3BvbnNlEmIKD01hbmFnZVNoYXJlTGluaxImLnlvdXJzcG90aWZ5LnYxLk1hbmFnZVNoYXJlTGlua1JlcXVlc3QaJy55b3Vyc3BvdGlmeS52MS5NYW5hZ2VTaGFyZUxpbmtSZXNwb25zZRJlChBHZXRBZG1pblNldHRpbmdzEicueW91cnNwb3RpZnkudjEuR2V0QWRtaW5TZXR0aW5nc1JlcXVlc3QaKC55b3Vyc3BvdGlmeS52MS5HZXRBZG1pblNldHRpbmdzUmVzcG9uc2USbgoTVXBkYXRlQWRtaW5TZXR0aW5ncxIqLnlvdXJzcG90aWZ5LnYxLlVwZGF0ZUFkbWluU2V0dGluZ3NSZXF1ZXN0GisueW91cnNwb3RpZnkudjEuVXBkYXRlQWRtaW5TZXR0aW5nc1Jlc3BvbnNlElAKCUxpc3RVc2VycxIgLnlvdXJzcG90aWZ5LnYxLkxpc3RVc2Vyc1JlcXVlc3QaIS55b3Vyc3BvdGlmeS52MS5MaXN0VXNlcnNSZXNwb25zZRJZCgxTZXRVc2VyQWRtaW4SIy55b3Vyc3BvdGlmeS52MS5TZXRVc2VyQWRtaW5SZXF1ZXN0GiQueW91cnNwb3RpZnkudjEuU2V0VXNlckFkbWluUmVzcG9uc2USUwoKRGVsZXRlVXNlchIhLnlvdXJzcG90aWZ5LnYxLkRlbGV0ZVVzZXJSZXF1ZXN0GiIueW91cnNwb3RpZnkudjEuRGVsZXRlVXNlclJlc3BvbnNlElwKDUdldExvY2FsTG9naW4SJC55b3Vyc3BvdGlmeS52MS5HZXRMb2NhbExvZ2luUmVxdWVzdBolLnlvdXJzcG90aWZ5LnYxLkdldExvY2FsTG9naW5SZXNwb25zZRJcCg1TZXRMb2NhbExvZ2luEiQueW91cnNwb3RpZnkudjEuU2V0TG9jYWxMb2dpblJlcXVlc3QaJS55b3Vyc3BvdGlmeS52MS5TZXRMb2NhbExvZ2luUmVzcG9uc2USegoXQ3JlYXRlUGFzc3dvcmRSZXNldExpbmsSLi55b3Vyc3BvdGlmeS52MS5DcmVhdGVQYXNzd29yZFJlc2V0TGlua1JlcXVlc3QaLy55b3Vyc3BvdGlmeS52MS5DcmVhdGVQYXNzd29yZFJlc2V0TGlua1Jlc3BvbnNlElwKDUdldE9uYm9hcmRpbmcSJC55b3Vyc3BvdGlmeS52MS5HZXRPbmJvYXJkaW5nUmVxdWVzdBolLnlvdXJzcG90aWZ5LnYxLkdldE9uYm9hcmRpbmdSZXNwb25zZRJxChRGaW5pc2hPbmJvYXJkaW5nU3RlcBIrLnlvdXJzcG90aWZ5LnYxLkZpbmlzaE9uYm9hcmRpbmdTdGVwUmVxdWVzdBosLnlvdXJzcG90aWZ5LnYxLkZpbmlzaE9uYm9hcmRpbmdTdGVwUmVzcG9uc2VCTFpKZ2l0aHViLmNvbS9LaXJhcmkwNC95b3VyX3Nwb3RpZnkvaW50ZXJuYWwvZ2VuL3lvdXJzcG90aWZ5L3YxO3lvdXJzcG90aWZ5djFiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message yourspotify.v1.Preferences
@@ -639,6 +639,177 @@ export const CreatePasswordResetLinkResponseSchema: GenMessage<CreatePasswordRes
   messageDesc(file_yourspotify_v1_account, 26);
 
 /**
+ * The first Spotify export import that added visible plays.
+ *
+ * @generated from message yourspotify.v1.HistoryReady
+ */
+export type HistoryReady = Message<"yourspotify.v1.HistoryReady"> & {
+  /**
+   * Plays the import added that were visible when it finished. Without
+   * finished_at, every visible imported play the account had when progress
+   * was first recorded, or zero when unknown.
+   *
+   * @generated from field: uint64 added_plays = 1;
+   */
+  addedPlays: bigint;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp oldest_play = 2;
+   */
+  oldestPlay?: Timestamp | undefined;
+
+  /**
+   * Unset when the counts were not recorded by a finishing import.
+   *
+   * @generated from field: google.protobuf.Timestamp finished_at = 3;
+   */
+  finishedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message yourspotify.v1.HistoryReady.
+ * Use `create(HistoryReadySchema)` to create a new message.
+ */
+export const HistoryReadySchema: GenMessage<HistoryReady> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_account, 27);
+
+/**
+ * @generated from message yourspotify.v1.Onboarding
+ */
+export type Onboarding = Message<"yourspotify.v1.Onboarding"> & {
+  /**
+   * The getting-started flow is due on the History page.
+   *
+   * @generated from field: bool getting_started_pending = 1;
+   */
+  gettingStartedPending: boolean;
+
+  /**
+   * The History page may suggest the statistics pages.
+   *
+   * @generated from field: bool stats_hint_pending = 2;
+   */
+  statsHintPending: boolean;
+
+  /**
+   * The post-import welcome is due.
+   *
+   * @generated from field: bool history_ready_pending = 3;
+   */
+  historyReadyPending: boolean;
+
+  /**
+   * Set once an import has added visible plays, including history the
+   * account had imported before onboarding was recorded.
+   *
+   * @generated from field: yourspotify.v1.HistoryReady history_ready = 4;
+   */
+  historyReady?: HistoryReady | undefined;
+};
+
+/**
+ * Describes the message yourspotify.v1.Onboarding.
+ * Use `create(OnboardingSchema)` to create a new message.
+ */
+export const OnboardingSchema: GenMessage<Onboarding> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_account, 28);
+
+/**
+ * @generated from message yourspotify.v1.GetOnboardingRequest
+ */
+export type GetOnboardingRequest = Message<"yourspotify.v1.GetOnboardingRequest"> & {
+};
+
+/**
+ * Describes the message yourspotify.v1.GetOnboardingRequest.
+ * Use `create(GetOnboardingRequestSchema)` to create a new message.
+ */
+export const GetOnboardingRequestSchema: GenMessage<GetOnboardingRequest> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_account, 29);
+
+/**
+ * @generated from message yourspotify.v1.GetOnboardingResponse
+ */
+export type GetOnboardingResponse = Message<"yourspotify.v1.GetOnboardingResponse"> & {
+  /**
+   * @generated from field: yourspotify.v1.Onboarding onboarding = 1;
+   */
+  onboarding?: Onboarding | undefined;
+};
+
+/**
+ * Describes the message yourspotify.v1.GetOnboardingResponse.
+ * Use `create(GetOnboardingResponseSchema)` to create a new message.
+ */
+export const GetOnboardingResponseSchema: GenMessage<GetOnboardingResponse> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_account, 30);
+
+/**
+ * @generated from message yourspotify.v1.FinishOnboardingStepRequest
+ */
+export type FinishOnboardingStepRequest = Message<"yourspotify.v1.FinishOnboardingStepRequest"> & {
+  /**
+   * @generated from field: yourspotify.v1.OnboardingStep step = 1;
+   */
+  step: OnboardingStep;
+};
+
+/**
+ * Describes the message yourspotify.v1.FinishOnboardingStepRequest.
+ * Use `create(FinishOnboardingStepRequestSchema)` to create a new message.
+ */
+export const FinishOnboardingStepRequestSchema: GenMessage<FinishOnboardingStepRequest> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_account, 31);
+
+/**
+ * @generated from message yourspotify.v1.FinishOnboardingStepResponse
+ */
+export type FinishOnboardingStepResponse = Message<"yourspotify.v1.FinishOnboardingStepResponse"> & {
+  /**
+   * @generated from field: yourspotify.v1.Onboarding onboarding = 1;
+   */
+  onboarding?: Onboarding | undefined;
+};
+
+/**
+ * Describes the message yourspotify.v1.FinishOnboardingStepResponse.
+ * Use `create(FinishOnboardingStepResponseSchema)` to create a new message.
+ */
+export const FinishOnboardingStepResponseSchema: GenMessage<FinishOnboardingStepResponse> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_account, 32);
+
+/**
+ * @generated from enum yourspotify.v1.OnboardingStep
+ */
+export enum OnboardingStep {
+  /**
+   * @generated from enum value: ONBOARDING_STEP_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: ONBOARDING_STEP_GETTING_STARTED = 1;
+   */
+  GETTING_STARTED = 1,
+
+  /**
+   * @generated from enum value: ONBOARDING_STEP_STATS_HINT = 2;
+   */
+  STATS_HINT = 2,
+
+  /**
+   * @generated from enum value: ONBOARDING_STEP_HISTORY_READY = 3;
+   */
+  HISTORY_READY = 3,
+}
+
+/**
+ * Describes the enum yourspotify.v1.OnboardingStep.
+ */
+export const OnboardingStepSchema: GenEnum<OnboardingStep> = /*@__PURE__*/
+  enumDesc(file_yourspotify_v1_account, 0);
+
+/**
  * @generated from service yourspotify.v1.AccountService
  */
 export const AccountService: GenService<{
@@ -742,6 +913,26 @@ export const AccountService: GenService<{
     methodKind: "unary";
     input: typeof CreatePasswordResetLinkRequestSchema;
     output: typeof CreatePasswordResetLinkResponseSchema;
+  },
+  /**
+   * Automatic onboarding progress for the signed-in account.
+   *
+   * @generated from rpc yourspotify.v1.AccountService.GetOnboarding
+   */
+  getOnboarding: {
+    methodKind: "unary";
+    input: typeof GetOnboardingRequestSchema;
+    output: typeof GetOnboardingResponseSchema;
+  },
+  /**
+   * Records that an automatic onboarding screen was shown and closed.
+   *
+   * @generated from rpc yourspotify.v1.AccountService.FinishOnboardingStep
+   */
+  finishOnboardingStep: {
+    methodKind: "unary";
+    input: typeof FinishOnboardingStepRequestSchema;
+    output: typeof FinishOnboardingStepResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_yourspotify_v1_account, 0);

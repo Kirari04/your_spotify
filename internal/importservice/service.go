@@ -306,11 +306,15 @@ func (s *Service) notify() {
 	}
 }
 
+// clearStaging drops the data only an unfinished import needs.
 func clearStaging(ctx context.Context, tx *storage.Tx, id int64) error {
 	if err := tx.DeleteHistoryImportPlanParts(ctx, id); err != nil {
 		return err
 	}
 	if err := tx.DeleteHistoryImportResolutions(ctx, id); err != nil {
+		return err
+	}
+	if err := tx.DeleteImportJobListens(ctx, id); err != nil {
 		return err
 	}
 	return tx.DeleteHistoryImportCatalog(ctx, id)

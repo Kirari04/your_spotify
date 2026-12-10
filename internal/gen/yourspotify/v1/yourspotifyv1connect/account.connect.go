@@ -58,6 +58,12 @@ const (
 	// AccountServiceCreatePasswordResetLinkProcedure is the procedure name of the AccountService's
 	// CreatePasswordResetLink RPC.
 	AccountServiceCreatePasswordResetLinkProcedure = "/yourspotify.v1.AccountService/CreatePasswordResetLink"
+	// AccountServiceGetOnboardingProcedure is the procedure name of the AccountService's GetOnboarding
+	// RPC.
+	AccountServiceGetOnboardingProcedure = "/yourspotify.v1.AccountService/GetOnboarding"
+	// AccountServiceFinishOnboardingStepProcedure is the procedure name of the AccountService's
+	// FinishOnboardingStep RPC.
+	AccountServiceFinishOnboardingStepProcedure = "/yourspotify.v1.AccountService/FinishOnboardingStep"
 )
 
 var (
@@ -145,6 +151,20 @@ var (
 			Procedure:  AccountServiceCreatePasswordResetLinkProcedure,
 		}
 	})
+	accountServiceGetOnboardingSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_yourspotify_v1_account_proto.Services().ByName("AccountService").Methods().ByName("GetOnboarding"),
+			Procedure:  AccountServiceGetOnboardingProcedure,
+		}
+	})
+	accountServiceFinishOnboardingStepSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_yourspotify_v1_account_proto.Services().ByName("AccountService").Methods().ByName("FinishOnboardingStep"),
+			Procedure:  AccountServiceFinishOnboardingStepProcedure,
+		}
+	})
 )
 
 // AccountServiceClient is a client for the yourspotify.v1.AccountService service.
@@ -164,6 +184,10 @@ type AccountServiceClient interface {
 	// Admin only. Creates a single-use link that sets a new password for an
 	// account. It replaces the account's earlier links.
 	CreatePasswordResetLink(context.Context, *v1.CreatePasswordResetLinkRequest) (*v1.CreatePasswordResetLinkResponse, error)
+	// Automatic onboarding progress for the signed-in account.
+	GetOnboarding(context.Context, *v1.GetOnboardingRequest) (*v1.GetOnboardingResponse, error)
+	// Records that an automatic onboarding screen was shown and closed.
+	FinishOnboardingStep(context.Context, *v1.FinishOnboardingStepRequest) (*v1.FinishOnboardingStepResponse, error)
 }
 
 // NewAccountServiceClient constructs a client for the yourspotify.v1.AccountService service.
@@ -189,6 +213,10 @@ type AccountServiceHandler interface {
 	// Admin only. Creates a single-use link that sets a new password for an
 	// account. It replaces the account's earlier links.
 	CreatePasswordResetLink(context.Context, *v1.CreatePasswordResetLinkRequest) (*v1.CreatePasswordResetLinkResponse, error)
+	// Automatic onboarding progress for the signed-in account.
+	GetOnboarding(context.Context, *v1.GetOnboardingRequest) (*v1.GetOnboardingResponse, error)
+	// Records that an automatic onboarding screen was shown and closed.
+	FinishOnboardingStep(context.Context, *v1.FinishOnboardingStepRequest) (*v1.FinishOnboardingStepResponse, error)
 }
 
 // RegisterAccountServiceHandler registers svc as the yourspotify.v1.AccountService implementation
@@ -208,6 +236,8 @@ func RegisterAccountServiceHandler(server *connect.Server, svc AccountServiceHan
 		connect.Method{Spec: accountServiceGetLocalLoginSpec(), Handler: adapter.getLocalLogin},
 		connect.Method{Spec: accountServiceSetLocalLoginSpec(), Handler: adapter.setLocalLogin},
 		connect.Method{Spec: accountServiceCreatePasswordResetLinkSpec(), Handler: adapter.createPasswordResetLink},
+		connect.Method{Spec: accountServiceGetOnboardingSpec(), Handler: adapter.getOnboarding},
+		connect.Method{Spec: accountServiceFinishOnboardingStepSpec(), Handler: adapter.finishOnboardingStep},
 	)
 }
 
@@ -260,6 +290,14 @@ func (UnimplementedAccountServiceHandler) SetLocalLogin(context.Context, *v1.Set
 
 func (UnimplementedAccountServiceHandler) CreatePasswordResetLink(context.Context, *v1.CreatePasswordResetLinkRequest) (*v1.CreatePasswordResetLinkResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.AccountService.CreatePasswordResetLink is not implemented")
+}
+
+func (UnimplementedAccountServiceHandler) GetOnboarding(context.Context, *v1.GetOnboardingRequest) (*v1.GetOnboardingResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.AccountService.GetOnboarding is not implemented")
+}
+
+func (UnimplementedAccountServiceHandler) FinishOnboardingStep(context.Context, *v1.FinishOnboardingStepRequest) (*v1.FinishOnboardingStepResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.AccountService.FinishOnboardingStep is not implemented")
 }
 
 type accountServiceClient struct {
@@ -357,6 +395,22 @@ func (c *accountServiceClient) SetLocalLogin(ctx context.Context, req *v1.SetLoc
 func (c *accountServiceClient) CreatePasswordResetLink(ctx context.Context, req *v1.CreatePasswordResetLinkRequest) (*v1.CreatePasswordResetLinkResponse, error) {
 	var res v1.CreatePasswordResetLinkResponse
 	if err := c.client.CallUnary(ctx, accountServiceCreatePasswordResetLinkSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *accountServiceClient) GetOnboarding(ctx context.Context, req *v1.GetOnboardingRequest) (*v1.GetOnboardingResponse, error) {
+	var res v1.GetOnboardingResponse
+	if err := c.client.CallUnary(ctx, accountServiceGetOnboardingSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *accountServiceClient) FinishOnboardingStep(ctx context.Context, req *v1.FinishOnboardingStepRequest) (*v1.FinishOnboardingStepResponse, error) {
+	var res v1.FinishOnboardingStepResponse
+	if err := c.client.CallUnary(ctx, accountServiceFinishOnboardingStepSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -502,6 +556,30 @@ func (h accountServiceHandler) createPasswordResetLink(ctx context.Context, _ co
 		return err
 	}
 	res, err := h.svc.CreatePasswordResetLink(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h accountServiceHandler) getOnboarding(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetOnboardingRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetOnboarding(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h accountServiceHandler) finishOnboardingStep(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.FinishOnboardingStepRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.FinishOnboardingStep(ctx, &req)
 	if err != nil {
 		return err
 	}
