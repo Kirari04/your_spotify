@@ -572,9 +572,7 @@ onUnmounted(() => {
         </div>
       </template>
     </div>
-    <p v-if="isPending || isFetchingNextPage" role="status" class="sr-only">
-      Loading listens…
-    </p>
+    <p v-if="isPending" role="status" class="sr-only">Loading listens…</p>
     <div
       v-else-if="isError && !isFetchNextPageError"
       class="empty-state"
@@ -620,6 +618,9 @@ onUnmounted(() => {
       }}
     </p>
     <div v-if="hasNextPage" ref="pageEnd" aria-hidden="true"></div>
+    <p role="status" class="sr-only">
+      {{ isFetchingNextPage ? "Loading more listens…" : "" }}
+    </p>
     <div v-if="isFetchNextPageError" class="pager">
       <p role="alert">Could not load more listens.</p>
       <button

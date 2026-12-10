@@ -64,6 +64,7 @@ async function fixture(page: Page, initialJobs: Job[] = []) {
     uploadFailures: [] as number[],
     actionConflict: false,
     failList: false,
+    failOlderPageOnce: false,
     nextId: 100,
     uploads: [] as {
       format: string | null;
@@ -107,9 +108,13 @@ async function fixture(page: Page, initialJobs: Job[] = []) {
       return route.fulfill({ json: { preferences: {} } });
     if (method === "ListImports") {
       state.counts.lists++;
+      const { beforeId, limit } = request.postDataJSON();
+      if (beforeId && state.failOlderPageOnce) {
+        state.failOlderPageOnce = false;
+        return route.fulfill({ status: 500, json: { code: "internal" } });
+      }
       if (state.failList)
         return route.fulfill({ status: 500, json: { code: "internal" } });
-      const { beforeId, limit } = request.postDataJSON();
       const start = beforeId
         ? state.jobs.findIndex((job) => job.id === beforeId) + 1
         : 0;
@@ -400,22 +405,30 @@ test("uploads a whole export in bounded parts while an import runs and resumes a
   expect(bodies.at(-1)).toStrictEqual(["Streaming_History_Audio_2026_10.json"]);
 });
 
-test("import history loads older jobs on scroll", async ({ page }) => {
+test("import history loads older jobs on scroll and retries a failed page", async ({
+  page,
+}) => {
   const jobs = Array.from({ length: 27 }, (_, i) => ({
     ...oneJob,
     id: String(27 - i),
     status: "success",
   }));
   const state = await fixture(page, jobs);
+  state.failOlderPageOnce = true;
   await page.goto("/settings/imports");
-  const rows = page
-    .getByRole("region", { name: "Import history" })
-    .getByRole("listitem");
+  const history = page.getByRole("region", { name: "Import history" });
+  const rows = history.getByRole("listitem");
   await expect(rows).toHaveCount(25);
   expect(state.counts.lists).toBe(1);
   await rows.last().scrollIntoViewIfNeeded();
-  await expect(rows).toHaveCount(27);
+  await expect(history.getByRole("alert")).toHaveText(
+    "Could not load older imports.",
+  );
+  await expect(rows).toHaveCount(25);
   expect(state.counts.lists).toBe(2);
+  await history.getByRole("button", { name: "Try again" }).click();
+  await expect(rows).toHaveCount(27);
+  expect(state.counts.lists).toBe(3);
 });
 
 test("polls active jobs, waits for a scheduled retry, and stops at sign-in wait", async ({

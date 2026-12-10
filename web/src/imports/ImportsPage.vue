@@ -458,10 +458,14 @@ function act(action: Action, id: string) {
           @clear="act('clear', job.id)" />
       </ul>
       <div v-if="hasNextPage" ref="pageEnd" aria-hidden="true"></div>
-      <p v-if="isFetchingNextPage" class="settings-status" role="status">
-        Loading imports…
+      <p
+        :class="isFetchingNextPage ? 'settings-status' : 'sr-only'"
+        role="status">
+        {{ isFetchingNextPage ? "Loading imports…" : "" }}
       </p>
-      <div v-else-if="isFetchNextPageError" class="list-error">
+      <div
+        v-if="isFetchNextPageError && !isFetchingNextPage"
+        class="list-error">
         <p class="settings-error" role="alert">Could not load older imports.</p>
         <button
           class="button"

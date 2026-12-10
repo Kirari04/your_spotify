@@ -30,7 +30,7 @@ export function useScrollPagination(
             void query.fetchNextPage({ cancelRefetch: false });
           }
         },
-        { rootMargin: "0px 0px 120px" },
+        { rootMargin: "0px 0px 600px" },
       );
       observer.observe(target);
       cleanup(() => observer.disconnect());

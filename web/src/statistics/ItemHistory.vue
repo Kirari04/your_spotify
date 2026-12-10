@@ -72,6 +72,11 @@ const pageEnd = useScrollPagination(
   history,
   () => expanded.value && props.context.enabled.value,
 );
+const loading = computed(
+  () =>
+    expanded.value &&
+    (history.isPending.value || history.isFetchingNextPage.value),
+);
 const rows = computed(() =>
   expanded.value && history.data.value
     ? history.data.value.pages.flatMap((page) => page.listens)
@@ -120,15 +125,13 @@ const dates = computed(
       v-if="expanded && history.hasNextPage.value"
       ref="pageEnd"
       aria-hidden="true"></div>
-    <div
-      v-if="
-        expanded &&
-        (history.isPending.value || history.isFetchingNextPage.value)
-      "
-      role="status">
-      <span class="stats-sr-only">Loading listening history…</span>
-      <StatsSkeleton kind="list" :count="history.isPending.value ? 6 : 3" />
-    </div>
+    <p class="sr-only" role="status">
+      {{ loading ? "Loading listening history…" : "" }}
+    </p>
+    <StatsSkeleton
+      v-if="loading"
+      kind="list"
+      :count="history.isPending.value ? 6 : 3" />
     <template v-else-if="expanded && history.isError.value">
       <p class="stats-message" role="alert">
         Could not load listening history.

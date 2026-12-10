@@ -185,17 +185,20 @@ const tabQuery = computed(() => ({
           v-if="top.hasNextPage.value"
           ref="pageEnd"
           aria-hidden="true"></div>
-        <div v-if="top.isFetchingNextPage.value" role="status">
-          <span class="sr-only"
-            >Loading {{ category.label.toLowerCase() }}…</span
-          >
-          <StatsSkeleton
-            class="top-more"
-            kind="rows"
-            :count="3"
-            :round="category.detail === 'artist'"
-            full />
-        </div>
+        <p class="sr-only" role="status">
+          {{
+            top.isFetchingNextPage.value
+              ? `Loading ${category.label.toLowerCase()}…`
+              : ""
+          }}
+        </p>
+        <StatsSkeleton
+          v-if="top.isFetchingNextPage.value"
+          class="top-more"
+          kind="rows"
+          :count="3"
+          :round="category.detail === 'artist'"
+          full />
         <template v-else-if="top.isFetchNextPageError.value">
           <p class="stats-message" role="alert">
             Could not load more {{ category.label.toLowerCase() }}.
