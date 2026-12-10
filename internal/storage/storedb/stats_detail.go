@@ -21,21 +21,24 @@ FROM listens AS l
 WHERE l.user_id = ?1 AND l.album_id = ?2 AND l.played_at_ms BETWEEN ?3 AND ?4
   AND l.removed = FALSE`
 
-// A recording can credit the same artist more than once. Keep the first
-// matching credit as the representative, without changing recorded positions.
+// An artist's plays are the listens that credit the artist, plus the listens
+// that record the artist as primary without crediting it, which happens when
+// migrated credits did not resolve. The IN list keeps each listen once, even
+// when a recording credits the same artist more than once, without changing
+// recorded positions.
 const artistDetailListens = `
-FROM listen_artists AS credit
-CROSS JOIN listens AS l ON l.id = credit.listen_id
-WHERE credit.user_id = ?1 AND credit.artist_id = ?2 AND credit.played_at_ms BETWEEN ?3 AND ?4
-  AND l.user_id = ?1 AND l.removed = FALSE
-  AND NOT EXISTS (
-      SELECT 1 FROM listen_artists AS earlier
-      WHERE earlier.listen_id = credit.listen_id AND earlier.position < credit.position
-        AND earlier.artist_id = credit.artist_id
-  )`
+FROM listens AS l
+WHERE l.id IN (
+    SELECT credit.listen_id FROM listen_artists AS credit
+    WHERE credit.user_id = ?1 AND credit.artist_id = ?2 AND credit.played_at_ms BETWEEN ?3 AND ?4
+    UNION ALL
+    SELECT recorded.id FROM listens AS recorded
+    WHERE recorded.user_id = ?1 AND recorded.primary_artist_id = ?2 AND recorded.played_at_ms BETWEEN ?3 AND ?4
+)
+  AND l.user_id = ?1 AND l.removed = FALSE`
 
-// Reuse the same indexed selection for aggregates, calendar streaming and
-// playback. Each kind has its own WHERE clause and all SQL fragments are fixed.
+// Reuse the same indexed selection for aggregates and calendar streaming.
+// Song and album playback also use it directly.
 func (s StatsDetailScope) selection() (string, error) {
 	switch s.Kind {
 	case "song":
@@ -75,6 +78,20 @@ func (q *Queries) GetStatsDetailCounts(ctx context.Context, args StatsDetailScop
 
 // HasStatsDetailListens stops at the first qualifying play.
 func (q *Queries) HasStatsDetailListens(ctx context.Context, args StatsDetailScope) (bool, error) {
+	if args.Kind == "artist" {
+		const query = `SELECT EXISTS (
+    SELECT 1 FROM listen_artists AS credit
+    CROSS JOIN listens AS l ON l.id = credit.listen_id
+    WHERE credit.user_id = ?1 AND credit.artist_id = ?2 AND credit.played_at_ms BETWEEN ?3 AND ?4
+      AND l.user_id = ?1 AND l.removed = FALSE
+    UNION ALL
+    SELECT 1 FROM listens AS l
+    WHERE l.user_id = ?1 AND l.primary_artist_id = ?2 AND l.played_at_ms BETWEEN ?3 AND ?4 AND l.removed = FALSE
+)`
+		var exists bool
+		err := q.db.QueryRowContext(ctx, query, args.UserID, args.ItemID, args.FirstMS, args.LastMS).Scan(&exists)
+		return exists, err
+	}
 	selection, err := args.selection()
 	if err != nil {
 		return false, err
@@ -130,22 +147,69 @@ func (s StatsDetailScope) playbackQuery(oldest bool) (string, error) {
 }
 
 func (s StatsDetailScope) playbackPageQuery(oldest, before bool) (string, error) {
+	if s.Kind == "artist" {
+		return artistPlaybackPageQuery(oldest, before), nil
+	}
 	selection, err := s.selection()
 	if err != nil {
 		return "", err
 	}
-	timestamp, id := "l.played_at_ms", "l.id"
-	if s.Kind == "artist" {
-		timestamp, id = "credit.played_at_ms", "credit.listen_id"
-	}
 	if before {
-		selection += " AND (" + timestamp + ", " + id + ") < (?6, ?7)"
+		selection += " AND (l.played_at_ms, l.id) < (?6, ?7)"
 	}
 	direction := " DESC"
 	if oldest {
 		direction = " ASC"
 	}
-	return statsDetailPlayback + selection + "\nORDER BY " + timestamp + direction + ", " + id + direction + "\nLIMIT ?5", nil
+	return statsDetailPlayback + selection + "\nORDER BY l.played_at_ms" + direction + ", l.id" + direction + "\nLIMIT ?5", nil
+}
+
+// Artist playback pages walk the artist's credits in time order, keeping the
+// first credit of each listen. Listens whose credits leave out their recorded
+// primary artist join the page only up to the oldest (or newest) credited play
+// of a full page. Merge at most a page of results from each branch.
+const artistPlaybackPage = `
+WITH credited AS (
+    SELECT credit.listen_id AS id, credit.played_at_ms
+    FROM listen_artists AS credit
+    CROSS JOIN listens AS l ON l.id = credit.listen_id
+    WHERE credit.user_id = ?1 AND credit.artist_id = ?2 AND credit.played_at_ms BETWEEN ?3 AND ?4
+      AND l.user_id = ?1 AND l.removed = FALSE
+      AND NOT EXISTS (
+          SELECT 1 FROM listen_artists AS earlier
+          WHERE earlier.listen_id = credit.listen_id AND earlier.position < credit.position
+            AND earlier.artist_id = credit.artist_id
+      )%[1]s
+    ORDER BY credit.played_at_ms%[2]s, credit.listen_id%[2]s
+    LIMIT ?5
+), bound AS (
+    SELECT CASE WHEN COUNT(*) < ?5 THEN %[3]s ELSE %[4]s(played_at_ms) END AS played_at_ms FROM credited
+), recorded AS (
+    SELECT l.id, l.played_at_ms
+    FROM listens AS l
+    WHERE l.user_id = ?1 AND l.primary_artist_id = ?2 AND l.played_at_ms BETWEEN %[5]s AND l.removed = FALSE
+      AND NOT EXISTS (SELECT 1 FROM listen_artists AS credit WHERE credit.listen_id = l.id AND +credit.artist_id = ?2)%[6]s
+    ORDER BY l.played_at_ms%[2]s, l.id%[2]s
+    LIMIT ?5
+), page AS (
+    SELECT id, played_at_ms FROM credited
+    UNION ALL
+    SELECT id, played_at_ms FROM recorded
+)` + statsDetailPlayback + `
+FROM page CROSS JOIN listens AS l ON l.id = page.id
+ORDER BY page.played_at_ms%[2]s, page.id%[2]s
+LIMIT ?5`
+
+func artistPlaybackPageQuery(oldest, before bool) string {
+	creditBefore, primaryBefore := "", ""
+	if before {
+		creditBefore = "\n      AND (credit.played_at_ms, credit.listen_id) < (?6, ?7)"
+		primaryBefore = "\n      AND (l.played_at_ms, l.id) < (?6, ?7)"
+	}
+	if oldest {
+		return fmt.Sprintf(artistPlaybackPage, creditBefore, " ASC", "?4", "MAX", "?3 AND (SELECT played_at_ms FROM bound)", primaryBefore)
+	}
+	return fmt.Sprintf(artistPlaybackPage, creditBefore, " DESC", "?3", "MIN", "(SELECT played_at_ms FROM bound) AND ?4", primaryBefore)
 }
 
 func (q *Queries) ListStatsDetailPlayback(ctx context.Context, args StatsDetailScope, oldest bool, limit int64) ([]StatsPlaybackRow, error) {

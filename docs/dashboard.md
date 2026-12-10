@@ -11,6 +11,8 @@ After you [install YourSpotify](./installation.md) and sign in:
 5. **Share if you like.** Under **Settings → Account**, create a read-only link to your statistics for friends.
 6. **Add a password if you like.** [Password sign-in](#password-sign-in) lets you log in without Spotify.
 
+Charts, Overview, and Recap give the main artist and each featured artist one play and its full duration. An artist's share is the percentage of all your plays that credit that artist. A play can count toward several artists' shares. The rank on an artist's page uses the same plays as its calendar and history.
+
 Administrators manage the whole instance in the [admin panel](#admin-panel).
 
 ## Listening insights
@@ -30,6 +32,8 @@ Administrators manage the whole instance in the [admin panel](#admin-panel).
 - **Blended** averages everyone's share, so one person's favorite can rank high even if the others rarely play it.
 
 The results update as soon as you change the people, the options or the [period](#periods). A sentence above the list says how many songs, artists or albums you all played in the period. Each row shows everyone's plays with a bar for the share of their own listening, in the same color as their name above. If you have nothing in common, the page suggests a longer period, artists, or the blended ranking.
+
+Affinity credits each play to its main artist.
 
 The address keeps the people, the options and the period, so you can share a comparison, reload it, or go back to an earlier one. Administrators can turn Affinity off under **Admin → Features**.
 
