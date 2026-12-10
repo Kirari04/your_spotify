@@ -10,6 +10,12 @@ option go_package = "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v
 service SessionService {
   rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
   rpc Logout(LogoutRequest) returns (LogoutResponse);
+  // Signs in with a local username and password and sets the session cookie.
+  rpc SignIn(SignInRequest) returns (SignInResponse);
+  // Describes the account a password reset link belongs to.
+  rpc GetPasswordReset(GetPasswordResetRequest) returns (GetPasswordResetResponse);
+  // Uses a reset link to set a new password. Signs the account out everywhere.
+  rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse);
 }
 
 message GetSessionRequest {}
@@ -38,6 +44,38 @@ message SessionUser {
 
 message LogoutRequest {}
 message LogoutResponse {}
+
+message SignInRequest {
+  // Compared without regard to case.
+  string username = 1 [(buf.validate.field).string.max_bytes = 128];
+  string password = 2 [(buf.validate.field).string.max_bytes = 1024];
+}
+
+message SignInResponse {}
+
+message GetPasswordResetRequest {
+  string token = 1 [(buf.validate.field).string.max_bytes = 128];
+}
+
+message GetPasswordResetResponse {
+  string display_name = 1;
+  // Empty when the account has no local username yet.
+  string username = 2;
+  // A free username to offer when the account has none, or empty.
+  string suggested_username = 3;
+}
+
+message ResetPasswordRequest {
+  string token = 1 [(buf.validate.field).string.max_bytes = 128];
+  // Required when the account has no local username yet, ignored otherwise.
+  string username = 2 [(buf.validate.field).string.max_bytes = 128];
+  string password = 3 [(buf.validate.field).string.max_bytes = 1024];
+}
+
+message ResetPasswordResponse {
+  // The username to sign in with.
+  string username = 1;
+}
 
 service HistoryService {
   rpc ListHistory(ListHistoryRequest) returns (ListHistoryResponse);

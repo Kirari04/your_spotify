@@ -17,6 +17,7 @@ import (
 	"github.com/Kirari04/your_spotify/internal/enrichment"
 	"github.com/Kirari04/your_spotify/internal/httpserver"
 	"github.com/Kirari04/your_spotify/internal/importservice"
+	"github.com/Kirari04/your_spotify/internal/localauth"
 	"github.com/Kirari04/your_spotify/internal/migrationdb"
 	"github.com/Kirari04/your_spotify/internal/oauthflow"
 	"github.com/Kirari04/your_spotify/internal/runhttp"
@@ -136,7 +137,7 @@ func Serve(ctx context.Context, config Config) error {
 	if !config.DisableUpdateCheck {
 		updates = updatecheck.New(nil, updatecheck.LatestReleaseURL, config.Logger)
 	}
-	configureRPC(&serverConfig, db, location, client, imports, enrichmentWorker, updates)
+	configureRPC(&serverConfig, db, localauth.New(db), location, client, imports, enrichmentWorker, updates)
 	server, err := httpserver.New(serverConfig)
 	if err != nil {
 		return err

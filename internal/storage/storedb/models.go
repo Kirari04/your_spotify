@@ -158,6 +158,13 @@ type ListenArtist struct {
 	PlayedAtMS int64
 }
 
+type LocalCredential struct {
+	UserID       int64
+	Username     string
+	PasswordHash string
+	UpdatedAtMS  int64
+}
+
 type MigrationCheckpoint struct {
 	Name     string
 	Position string
@@ -175,6 +182,12 @@ type MusicbrainzArtistGenre struct {
 	ArtistID        int64
 	GenresJSON      string
 	NextAttemptAtMS sql.NullInt64
+}
+
+type PasswordResetToken struct {
+	TokenHash   []byte
+	UserID      int64
+	ExpiresAtMS int64
 }
 
 type Session struct {

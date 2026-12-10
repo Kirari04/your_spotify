@@ -14,6 +14,7 @@ import {
   useSaveTheme,
 } from "./account";
 import ConfirmAction from "./ConfirmAction.vue";
+import LocalLoginPanel from "./LocalLoginPanel.vue";
 
 const props = defineProps<{ user: SessionUser }>();
 const route = useRoute();
@@ -331,6 +332,8 @@ function prompt(action: ShareAction, event: MouseEvent) {
         {{ shareStatus }}
       </p>
     </section>
+
+    <LocalLoginPanel />
   </div>
 
   <ConfirmAction

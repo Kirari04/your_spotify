@@ -32,18 +32,41 @@ func NewManager(store Store, secure bool) *Manager {
 }
 
 func (m *Manager) Issue(ctx context.Context, userID int64, now time.Time) (*http.Cookie, error) {
+	pending, err := m.Prepare(now)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.store.InsertSession(ctx, pending.Digest, userID, pending.Expires); err != nil {
+		return nil, err
+	}
+	return pending.Cookie, nil
+}
+
+// Pending is a new session token that the caller stores itself, for example
+// in the same transaction that checks the credentials it is based on. Send
+// Cookie only after the session row is committed.
+type Pending struct {
+	Digest  [32]byte
+	Expires time.Time
+	Cookie  *http.Cookie
+}
+
+// Prepare creates a session token without storing it.
+func (m *Manager) Prepare(now time.Time) (Pending, error) {
 	var token [tokenSize]byte
 	if _, err := rand.Read(token[:]); err != nil {
-		return nil, err
+		return Pending{}, err
 	}
 	expires := now.Add(lifetime)
-	if err := m.store.InsertSession(ctx, sha256.Sum256(token[:]), userID, expires); err != nil {
-		return nil, err
-	}
 	cookie := m.cookie(base64.RawURLEncoding.EncodeToString(token[:]))
 	cookie.MaxAge = int(lifetime / time.Second)
 	cookie.Expires = expires.UTC()
-	return cookie, nil
+	return Pending{Digest: sha256.Sum256(token[:]), Expires: expires, Cookie: cookie}, nil
+}
+
+// Digest returns the stored digest of the request's session cookie.
+func (m *Manager) Digest(r *http.Request) ([32]byte, bool) {
+	return m.requestDigest(r)
 }
 
 func (m *Manager) UserID(ctx context.Context, r *http.Request, now time.Time) (int64, error) {

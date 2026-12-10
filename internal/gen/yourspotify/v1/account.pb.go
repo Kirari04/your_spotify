@@ -9,6 +9,7 @@ package yourspotifyv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -889,8 +890,10 @@ type ListedUser struct {
 	DisplayName           string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	Admin                 bool                   `protobuf:"varint,3,opt,name=admin,proto3" json:"admin,omitempty"`
 	SpotifyReauthRequired bool                   `protobuf:"varint,4,opt,name=spotify_reauth_required,json=spotifyReauthRequired,proto3" json:"spotify_reauth_required,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// Empty when the account has not set up local sign-in.
+	LocalUsername string `protobuf:"bytes,5,opt,name=local_username,json=localUsername,proto3" json:"local_username,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListedUser) Reset() {
@@ -949,6 +952,13 @@ func (x *ListedUser) GetSpotifyReauthRequired() bool {
 		return x.SpotifyReauthRequired
 	}
 	return false
+}
+
+func (x *ListedUser) GetLocalUsername() string {
+	if x != nil {
+		return x.LocalUsername
+	}
+	return ""
 }
 
 type ListUsersResponse struct {
@@ -1163,11 +1173,296 @@ func (*DeleteUserResponse) Descriptor() ([]byte, []int) {
 	return file_yourspotify_v1_account_proto_rawDescGZIP(), []int{20}
 }
 
+type GetLocalLoginRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetLocalLoginRequest) Reset() {
+	*x = GetLocalLoginRequest{}
+	mi := &file_yourspotify_v1_account_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetLocalLoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetLocalLoginRequest) ProtoMessage() {}
+
+func (x *GetLocalLoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_account_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetLocalLoginRequest.ProtoReflect.Descriptor instead.
+func (*GetLocalLoginRequest) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_account_proto_rawDescGZIP(), []int{21}
+}
+
+type GetLocalLoginResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty until local sign-in is set up.
+	Username string `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
+	// A free username derived from the Spotify username or display name, offered
+	// when the account has no local username. Empty when neither gives one.
+	SuggestedUsername string `protobuf:"bytes,2,opt,name=suggested_username,json=suggestedUsername,proto3" json:"suggested_username,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *GetLocalLoginResponse) Reset() {
+	*x = GetLocalLoginResponse{}
+	mi := &file_yourspotify_v1_account_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetLocalLoginResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetLocalLoginResponse) ProtoMessage() {}
+
+func (x *GetLocalLoginResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_account_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetLocalLoginResponse.ProtoReflect.Descriptor instead.
+func (*GetLocalLoginResponse) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_account_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *GetLocalLoginResponse) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *GetLocalLoginResponse) GetSuggestedUsername() string {
+	if x != nil {
+		return x.SuggestedUsername
+	}
+	return ""
+}
+
+type SetLocalLoginRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty keeps the current username.
+	Username string `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
+	// Empty keeps the current password. Required the first time.
+	Password      string `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetLocalLoginRequest) Reset() {
+	*x = SetLocalLoginRequest{}
+	mi := &file_yourspotify_v1_account_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetLocalLoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetLocalLoginRequest) ProtoMessage() {}
+
+func (x *SetLocalLoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_account_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetLocalLoginRequest.ProtoReflect.Descriptor instead.
+func (*SetLocalLoginRequest) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_account_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *SetLocalLoginRequest) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *SetLocalLoginRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+type SetLocalLoginResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Username      string                 `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetLocalLoginResponse) Reset() {
+	*x = SetLocalLoginResponse{}
+	mi := &file_yourspotify_v1_account_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetLocalLoginResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetLocalLoginResponse) ProtoMessage() {}
+
+func (x *SetLocalLoginResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_account_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetLocalLoginResponse.ProtoReflect.Descriptor instead.
+func (*SetLocalLoginResponse) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_account_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *SetLocalLoginResponse) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+type CreatePasswordResetLinkRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreatePasswordResetLinkRequest) Reset() {
+	*x = CreatePasswordResetLinkRequest{}
+	mi := &file_yourspotify_v1_account_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreatePasswordResetLinkRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreatePasswordResetLinkRequest) ProtoMessage() {}
+
+func (x *CreatePasswordResetLinkRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_account_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreatePasswordResetLinkRequest.ProtoReflect.Descriptor instead.
+func (*CreatePasswordResetLinkRequest) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_account_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *CreatePasswordResetLinkRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type CreatePasswordResetLinkResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreatePasswordResetLinkResponse) Reset() {
+	*x = CreatePasswordResetLinkResponse{}
+	mi := &file_yourspotify_v1_account_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreatePasswordResetLinkResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreatePasswordResetLinkResponse) ProtoMessage() {}
+
+func (x *CreatePasswordResetLinkResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_yourspotify_v1_account_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreatePasswordResetLinkResponse.ProtoReflect.Descriptor instead.
+func (*CreatePasswordResetLinkResponse) Descriptor() ([]byte, []int) {
+	return file_yourspotify_v1_account_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *CreatePasswordResetLinkResponse) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *CreatePasswordResetLinkResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
 var File_yourspotify_v1_account_proto protoreflect.FileDescriptor
 
 const file_yourspotify_v1_account_proto_rawDesc = "" +
 	"\n" +
-	"\x1cyourspotify/v1/account.proto\x12\x0eyourspotify.v1\"\x83\x02\n" +
+	"\x1cyourspotify/v1/account.proto\x12\x0eyourspotify.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x83\x02\n" +
 	"\vPreferences\x12\x14\n" +
 	"\x05theme\x18\x01 \x01(\tR\x05theme\x12\x1a\n" +
 	"\btimezone\x18\x02 \x01(\tR\btimezone\x12\x1f\n" +
@@ -1237,13 +1532,14 @@ const file_yourspotify_v1_account_proto_rawDesc = "" +
 	"\x16_spotify_hourly_budget\"X\n" +
 	"\x1bUpdateAdminSettingsResponse\x129\n" +
 	"\bsettings\x18\x01 \x01(\v2\x1d.yourspotify.v1.AdminSettingsR\bsettings\"\x12\n" +
-	"\x10ListUsersRequest\"\x8d\x01\n" +
+	"\x10ListUsersRequest\"\xb4\x01\n" +
 	"\n" +
 	"ListedUser\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x14\n" +
 	"\x05admin\x18\x03 \x01(\bR\x05admin\x126\n" +
-	"\x17spotify_reauth_required\x18\x04 \x01(\bR\x15spotifyReauthRequired\"E\n" +
+	"\x17spotify_reauth_required\x18\x04 \x01(\bR\x15spotifyReauthRequired\x12%\n" +
+	"\x0elocal_username\x18\x05 \x01(\tR\rlocalUsername\"E\n" +
 	"\x11ListUsersResponse\x120\n" +
 	"\x05users\x18\x01 \x03(\v2\x1a.yourspotify.v1.ListedUserR\x05users\";\n" +
 	"\x13SetUserAdminRequest\x12\x0e\n" +
@@ -1252,7 +1548,22 @@ const file_yourspotify_v1_account_proto_rawDesc = "" +
 	"\x14SetUserAdminResponse\"#\n" +
 	"\x11DeleteUserRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x14\n" +
-	"\x12DeleteUserResponse2\x82\a\n" +
+	"\x12DeleteUserResponse\"\x16\n" +
+	"\x14GetLocalLoginRequest\"b\n" +
+	"\x15GetLocalLoginResponse\x12\x1a\n" +
+	"\busername\x18\x01 \x01(\tR\busername\x12-\n" +
+	"\x12suggested_username\x18\x02 \x01(\tR\x11suggestedUsername\"N\n" +
+	"\x14SetLocalLoginRequest\x12\x1a\n" +
+	"\busername\x18\x01 \x01(\tR\busername\x12\x1a\n" +
+	"\bpassword\x18\x02 \x01(\tR\bpassword\"3\n" +
+	"\x15SetLocalLoginResponse\x12\x1a\n" +
+	"\busername\x18\x01 \x01(\tR\busername\"0\n" +
+	"\x1eCreatePasswordResetLinkRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"n\n" +
+	"\x1fCreatePasswordResetLinkResponse\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x129\n" +
+	"\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt2\xba\t\n" +
 	"\x0eAccountService\x12_\n" +
 	"\x0eGetPreferences\x12%.yourspotify.v1.GetPreferencesRequest\x1a&.yourspotify.v1.GetPreferencesResponse\x12h\n" +
 	"\x11UpdatePreferences\x12(.yourspotify.v1.UpdatePreferencesRequest\x1a).yourspotify.v1.UpdatePreferencesResponse\x12h\n" +
@@ -1263,7 +1574,10 @@ const file_yourspotify_v1_account_proto_rawDesc = "" +
 	"\tListUsers\x12 .yourspotify.v1.ListUsersRequest\x1a!.yourspotify.v1.ListUsersResponse\x12Y\n" +
 	"\fSetUserAdmin\x12#.yourspotify.v1.SetUserAdminRequest\x1a$.yourspotify.v1.SetUserAdminResponse\x12S\n" +
 	"\n" +
-	"DeleteUser\x12!.yourspotify.v1.DeleteUserRequest\x1a\".yourspotify.v1.DeleteUserResponseBLZJgithub.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1b\x06proto3"
+	"DeleteUser\x12!.yourspotify.v1.DeleteUserRequest\x1a\".yourspotify.v1.DeleteUserResponse\x12\\\n" +
+	"\rGetLocalLogin\x12$.yourspotify.v1.GetLocalLoginRequest\x1a%.yourspotify.v1.GetLocalLoginResponse\x12\\\n" +
+	"\rSetLocalLogin\x12$.yourspotify.v1.SetLocalLoginRequest\x1a%.yourspotify.v1.SetLocalLoginResponse\x12z\n" +
+	"\x17CreatePasswordResetLink\x12..yourspotify.v1.CreatePasswordResetLinkRequest\x1a/.yourspotify.v1.CreatePasswordResetLinkResponseBLZJgithub.com/Kirari04/your_spotify/internal/gen/yourspotify/v1;yourspotifyv1b\x06proto3"
 
 var (
 	file_yourspotify_v1_account_proto_rawDescOnce sync.Once
@@ -1278,30 +1592,37 @@ func file_yourspotify_v1_account_proto_rawDescGZIP() []byte {
 }
 
 var file_yourspotify_v1_account_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_yourspotify_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_yourspotify_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_yourspotify_v1_account_proto_goTypes = []any{
-	(ManageShareLinkRequest_Action)(0),  // 0: yourspotify.v1.ManageShareLinkRequest.Action
-	(*Preferences)(nil),                 // 1: yourspotify.v1.Preferences
-	(*GetPreferencesRequest)(nil),       // 2: yourspotify.v1.GetPreferencesRequest
-	(*GetPreferencesResponse)(nil),      // 3: yourspotify.v1.GetPreferencesResponse
-	(*UpdatePreferencesRequest)(nil),    // 4: yourspotify.v1.UpdatePreferencesRequest
-	(*UpdatePreferencesResponse)(nil),   // 5: yourspotify.v1.UpdatePreferencesResponse
-	(*ChangeDisplayNameRequest)(nil),    // 6: yourspotify.v1.ChangeDisplayNameRequest
-	(*ChangeDisplayNameResponse)(nil),   // 7: yourspotify.v1.ChangeDisplayNameResponse
-	(*ManageShareLinkRequest)(nil),      // 8: yourspotify.v1.ManageShareLinkRequest
-	(*ManageShareLinkResponse)(nil),     // 9: yourspotify.v1.ManageShareLinkResponse
-	(*AdminSettings)(nil),               // 10: yourspotify.v1.AdminSettings
-	(*GetAdminSettingsRequest)(nil),     // 11: yourspotify.v1.GetAdminSettingsRequest
-	(*GetAdminSettingsResponse)(nil),    // 12: yourspotify.v1.GetAdminSettingsResponse
-	(*UpdateAdminSettingsRequest)(nil),  // 13: yourspotify.v1.UpdateAdminSettingsRequest
-	(*UpdateAdminSettingsResponse)(nil), // 14: yourspotify.v1.UpdateAdminSettingsResponse
-	(*ListUsersRequest)(nil),            // 15: yourspotify.v1.ListUsersRequest
-	(*ListedUser)(nil),                  // 16: yourspotify.v1.ListedUser
-	(*ListUsersResponse)(nil),           // 17: yourspotify.v1.ListUsersResponse
-	(*SetUserAdminRequest)(nil),         // 18: yourspotify.v1.SetUserAdminRequest
-	(*SetUserAdminResponse)(nil),        // 19: yourspotify.v1.SetUserAdminResponse
-	(*DeleteUserRequest)(nil),           // 20: yourspotify.v1.DeleteUserRequest
-	(*DeleteUserResponse)(nil),          // 21: yourspotify.v1.DeleteUserResponse
+	(ManageShareLinkRequest_Action)(0),      // 0: yourspotify.v1.ManageShareLinkRequest.Action
+	(*Preferences)(nil),                     // 1: yourspotify.v1.Preferences
+	(*GetPreferencesRequest)(nil),           // 2: yourspotify.v1.GetPreferencesRequest
+	(*GetPreferencesResponse)(nil),          // 3: yourspotify.v1.GetPreferencesResponse
+	(*UpdatePreferencesRequest)(nil),        // 4: yourspotify.v1.UpdatePreferencesRequest
+	(*UpdatePreferencesResponse)(nil),       // 5: yourspotify.v1.UpdatePreferencesResponse
+	(*ChangeDisplayNameRequest)(nil),        // 6: yourspotify.v1.ChangeDisplayNameRequest
+	(*ChangeDisplayNameResponse)(nil),       // 7: yourspotify.v1.ChangeDisplayNameResponse
+	(*ManageShareLinkRequest)(nil),          // 8: yourspotify.v1.ManageShareLinkRequest
+	(*ManageShareLinkResponse)(nil),         // 9: yourspotify.v1.ManageShareLinkResponse
+	(*AdminSettings)(nil),                   // 10: yourspotify.v1.AdminSettings
+	(*GetAdminSettingsRequest)(nil),         // 11: yourspotify.v1.GetAdminSettingsRequest
+	(*GetAdminSettingsResponse)(nil),        // 12: yourspotify.v1.GetAdminSettingsResponse
+	(*UpdateAdminSettingsRequest)(nil),      // 13: yourspotify.v1.UpdateAdminSettingsRequest
+	(*UpdateAdminSettingsResponse)(nil),     // 14: yourspotify.v1.UpdateAdminSettingsResponse
+	(*ListUsersRequest)(nil),                // 15: yourspotify.v1.ListUsersRequest
+	(*ListedUser)(nil),                      // 16: yourspotify.v1.ListedUser
+	(*ListUsersResponse)(nil),               // 17: yourspotify.v1.ListUsersResponse
+	(*SetUserAdminRequest)(nil),             // 18: yourspotify.v1.SetUserAdminRequest
+	(*SetUserAdminResponse)(nil),            // 19: yourspotify.v1.SetUserAdminResponse
+	(*DeleteUserRequest)(nil),               // 20: yourspotify.v1.DeleteUserRequest
+	(*DeleteUserResponse)(nil),              // 21: yourspotify.v1.DeleteUserResponse
+	(*GetLocalLoginRequest)(nil),            // 22: yourspotify.v1.GetLocalLoginRequest
+	(*GetLocalLoginResponse)(nil),           // 23: yourspotify.v1.GetLocalLoginResponse
+	(*SetLocalLoginRequest)(nil),            // 24: yourspotify.v1.SetLocalLoginRequest
+	(*SetLocalLoginResponse)(nil),           // 25: yourspotify.v1.SetLocalLoginResponse
+	(*CreatePasswordResetLinkRequest)(nil),  // 26: yourspotify.v1.CreatePasswordResetLinkRequest
+	(*CreatePasswordResetLinkResponse)(nil), // 27: yourspotify.v1.CreatePasswordResetLinkResponse
+	(*timestamppb.Timestamp)(nil),           // 28: google.protobuf.Timestamp
 }
 var file_yourspotify_v1_account_proto_depIdxs = []int32{
 	1,  // 0: yourspotify.v1.GetPreferencesResponse.preferences:type_name -> yourspotify.v1.Preferences
@@ -1310,29 +1631,36 @@ var file_yourspotify_v1_account_proto_depIdxs = []int32{
 	10, // 3: yourspotify.v1.GetAdminSettingsResponse.settings:type_name -> yourspotify.v1.AdminSettings
 	10, // 4: yourspotify.v1.UpdateAdminSettingsResponse.settings:type_name -> yourspotify.v1.AdminSettings
 	16, // 5: yourspotify.v1.ListUsersResponse.users:type_name -> yourspotify.v1.ListedUser
-	2,  // 6: yourspotify.v1.AccountService.GetPreferences:input_type -> yourspotify.v1.GetPreferencesRequest
-	4,  // 7: yourspotify.v1.AccountService.UpdatePreferences:input_type -> yourspotify.v1.UpdatePreferencesRequest
-	6,  // 8: yourspotify.v1.AccountService.ChangeDisplayName:input_type -> yourspotify.v1.ChangeDisplayNameRequest
-	8,  // 9: yourspotify.v1.AccountService.ManageShareLink:input_type -> yourspotify.v1.ManageShareLinkRequest
-	11, // 10: yourspotify.v1.AccountService.GetAdminSettings:input_type -> yourspotify.v1.GetAdminSettingsRequest
-	13, // 11: yourspotify.v1.AccountService.UpdateAdminSettings:input_type -> yourspotify.v1.UpdateAdminSettingsRequest
-	15, // 12: yourspotify.v1.AccountService.ListUsers:input_type -> yourspotify.v1.ListUsersRequest
-	18, // 13: yourspotify.v1.AccountService.SetUserAdmin:input_type -> yourspotify.v1.SetUserAdminRequest
-	20, // 14: yourspotify.v1.AccountService.DeleteUser:input_type -> yourspotify.v1.DeleteUserRequest
-	3,  // 15: yourspotify.v1.AccountService.GetPreferences:output_type -> yourspotify.v1.GetPreferencesResponse
-	5,  // 16: yourspotify.v1.AccountService.UpdatePreferences:output_type -> yourspotify.v1.UpdatePreferencesResponse
-	7,  // 17: yourspotify.v1.AccountService.ChangeDisplayName:output_type -> yourspotify.v1.ChangeDisplayNameResponse
-	9,  // 18: yourspotify.v1.AccountService.ManageShareLink:output_type -> yourspotify.v1.ManageShareLinkResponse
-	12, // 19: yourspotify.v1.AccountService.GetAdminSettings:output_type -> yourspotify.v1.GetAdminSettingsResponse
-	14, // 20: yourspotify.v1.AccountService.UpdateAdminSettings:output_type -> yourspotify.v1.UpdateAdminSettingsResponse
-	17, // 21: yourspotify.v1.AccountService.ListUsers:output_type -> yourspotify.v1.ListUsersResponse
-	19, // 22: yourspotify.v1.AccountService.SetUserAdmin:output_type -> yourspotify.v1.SetUserAdminResponse
-	21, // 23: yourspotify.v1.AccountService.DeleteUser:output_type -> yourspotify.v1.DeleteUserResponse
-	15, // [15:24] is the sub-list for method output_type
-	6,  // [6:15] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	28, // 6: yourspotify.v1.CreatePasswordResetLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
+	2,  // 7: yourspotify.v1.AccountService.GetPreferences:input_type -> yourspotify.v1.GetPreferencesRequest
+	4,  // 8: yourspotify.v1.AccountService.UpdatePreferences:input_type -> yourspotify.v1.UpdatePreferencesRequest
+	6,  // 9: yourspotify.v1.AccountService.ChangeDisplayName:input_type -> yourspotify.v1.ChangeDisplayNameRequest
+	8,  // 10: yourspotify.v1.AccountService.ManageShareLink:input_type -> yourspotify.v1.ManageShareLinkRequest
+	11, // 11: yourspotify.v1.AccountService.GetAdminSettings:input_type -> yourspotify.v1.GetAdminSettingsRequest
+	13, // 12: yourspotify.v1.AccountService.UpdateAdminSettings:input_type -> yourspotify.v1.UpdateAdminSettingsRequest
+	15, // 13: yourspotify.v1.AccountService.ListUsers:input_type -> yourspotify.v1.ListUsersRequest
+	18, // 14: yourspotify.v1.AccountService.SetUserAdmin:input_type -> yourspotify.v1.SetUserAdminRequest
+	20, // 15: yourspotify.v1.AccountService.DeleteUser:input_type -> yourspotify.v1.DeleteUserRequest
+	22, // 16: yourspotify.v1.AccountService.GetLocalLogin:input_type -> yourspotify.v1.GetLocalLoginRequest
+	24, // 17: yourspotify.v1.AccountService.SetLocalLogin:input_type -> yourspotify.v1.SetLocalLoginRequest
+	26, // 18: yourspotify.v1.AccountService.CreatePasswordResetLink:input_type -> yourspotify.v1.CreatePasswordResetLinkRequest
+	3,  // 19: yourspotify.v1.AccountService.GetPreferences:output_type -> yourspotify.v1.GetPreferencesResponse
+	5,  // 20: yourspotify.v1.AccountService.UpdatePreferences:output_type -> yourspotify.v1.UpdatePreferencesResponse
+	7,  // 21: yourspotify.v1.AccountService.ChangeDisplayName:output_type -> yourspotify.v1.ChangeDisplayNameResponse
+	9,  // 22: yourspotify.v1.AccountService.ManageShareLink:output_type -> yourspotify.v1.ManageShareLinkResponse
+	12, // 23: yourspotify.v1.AccountService.GetAdminSettings:output_type -> yourspotify.v1.GetAdminSettingsResponse
+	14, // 24: yourspotify.v1.AccountService.UpdateAdminSettings:output_type -> yourspotify.v1.UpdateAdminSettingsResponse
+	17, // 25: yourspotify.v1.AccountService.ListUsers:output_type -> yourspotify.v1.ListUsersResponse
+	19, // 26: yourspotify.v1.AccountService.SetUserAdmin:output_type -> yourspotify.v1.SetUserAdminResponse
+	21, // 27: yourspotify.v1.AccountService.DeleteUser:output_type -> yourspotify.v1.DeleteUserResponse
+	23, // 28: yourspotify.v1.AccountService.GetLocalLogin:output_type -> yourspotify.v1.GetLocalLoginResponse
+	25, // 29: yourspotify.v1.AccountService.SetLocalLogin:output_type -> yourspotify.v1.SetLocalLoginResponse
+	27, // 30: yourspotify.v1.AccountService.CreatePasswordResetLink:output_type -> yourspotify.v1.CreatePasswordResetLinkResponse
+	19, // [19:31] is the sub-list for method output_type
+	7,  // [7:19] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_yourspotify_v1_account_proto_init() }
@@ -1348,7 +1676,7 @@ func file_yourspotify_v1_account_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_yourspotify_v1_account_proto_rawDesc), len(file_yourspotify_v1_account_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   21,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

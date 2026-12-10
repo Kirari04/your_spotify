@@ -15,9 +15,12 @@ SELECT instance_settings.* FROM instance_settings
 WHERE id = 1 AND EXISTS (SELECT 1 FROM users WHERE users.id = sqlc.arg(actor_id) AND admin);
 
 -- name: ListAdminAccountSummaries :many
-SELECT id, display_name, admin, spotify_reauth_required FROM users
+SELECT users.id, users.display_name, users.admin, users.spotify_reauth_required,
+    COALESCE(local_credentials.username, '') AS local_username
+FROM users
+LEFT JOIN local_credentials ON local_credentials.user_id = users.id
 WHERE EXISTS (SELECT 1 FROM users AS actor WHERE actor.id = sqlc.arg(actor_id) AND actor.admin)
-ORDER BY id;
+ORDER BY users.id;
 
 -- name: CountAdmins :one
 SELECT COUNT(*) FROM users WHERE admin;

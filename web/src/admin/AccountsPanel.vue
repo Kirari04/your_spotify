@@ -11,6 +11,7 @@ import {
   type UserAction,
 } from "../settings/account";
 import ConfirmAction from "../settings/ConfirmAction.vue";
+import ResetLinkDialog from "./ResetLinkDialog.vue";
 
 defineProps<{ user: SessionUser }>();
 const users = useAdminUsers();
@@ -79,6 +80,11 @@ const prompt = computed(() => {
         destructive: true,
       };
 });
+const resetTarget = ref<ListedUser>();
+function openReset(target: ListedUser, event: MouseEvent) {
+  accountInvoker.value = event.currentTarget as HTMLButtonElement;
+  resetTarget.value = target;
+}
 const userStatus = ref("");
 async function apply() {
   const pending = confirmation.value;
@@ -101,8 +107,9 @@ async function apply() {
   <section class="settings-panel settings-wide" aria-labelledby="accounts">
     <h2 id="accounts" ref="accountHeading" tabindex="-1">Manage accounts</h2>
     <p class="settings-note">
-      Admins can open this panel and change settings for the whole instance.
-      Deleting an account removes its listening history and settings.
+      Admins can open this panel and change settings for the whole instance. A
+      reset link lets someone set a new password for password sign-in. Deleting
+      an account removes its listening history and settings.
     </p>
     <p v-if="users.data.value" class="settings-status account-summary-line">
       {{ summary }}
@@ -143,6 +150,12 @@ async function apply() {
           </div>
           <div class="account-status">
             {{ account.admin ? "Admin" : "Member" }}
+            ·
+            {{
+              account.localUsername
+                ? `Username ${account.localUsername}`
+                : "No password sign-in"
+            }}
             <template v-if="account.spotifyReauthRequired">
               · Spotify sign-in required</template
             >
@@ -155,6 +168,13 @@ async function apply() {
             :aria-label="`${account.admin ? 'Remove admin from' : 'Make admin for'} ${accountLabel(account)}`"
             @click="ask(account, 'role', $event)">
             {{ account.admin ? "Remove admin" : "Make admin" }}
+          </button>
+          <button
+            type="button"
+            class="button"
+            :aria-label="`Create password reset link for ${accountLabel(account)}`"
+            @click="openReset(account, $event)">
+            Reset link
           </button>
           <button
             type="button"
@@ -186,6 +206,12 @@ async function apply() {
     "
     @confirm="apply"
     @close="confirmation = undefined" />
+  <ResetLinkDialog
+    v-if="resetTarget"
+    :account="resetTarget"
+    :invoker="accountInvoker"
+    :fallback-focus="() => accountHeading"
+    @close="resetTarget = undefined" />
 </template>
 
 <style scoped>
