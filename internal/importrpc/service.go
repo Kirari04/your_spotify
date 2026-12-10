@@ -2,10 +2,14 @@ package importrpc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -142,16 +146,65 @@ func jobMessage(row storedb.ImportJob) *yourspotifyv1.HistoryImport {
 	return job
 }
 
-// Upload accepts one bounded batch. Without import, it starts an import of
-// format; files and bytes declare a whole export sent in several batches.
-// With import and offset, it appends the next batch to that unfinished import.
+// Upload serves the import manifest and tus resources. Existing multipart
+// clients can still start an import or finish sending a previously started one.
 func (s *Service) Upload(w http.ResponseWriter, r *http.Request, owner int64) {
+	if r.Method == http.MethodHead || r.Method == http.MethodPatch {
+		path := strings.TrimPrefix(r.URL.Path, "/api/history-import/upload/tus/")
+		rawID, rawIndex, _ := strings.Cut(path, "/")
+		id, err := parseID(rawID)
+		index, indexErr := strconv.Atoi(rawIndex)
+		if err != nil || indexErr != nil || index < 0 || strconv.Itoa(index) != rawIndex {
+			http.NotFound(w, r)
+			return
+		}
+		s.imports.ServeTus(w, r, owner, id, index)
+		return
+	}
+	if r.Method == http.MethodGet {
+		id, err := parseID(r.URL.Query().Get("import"))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		row, err := s.imports.GetJob(r.Context(), owner, id)
+		s.writeUploadResult(w, r, http.StatusOK, row, err)
+		return
+	}
+	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mediaType == "application/json" {
+		s.startTus(w, r, owner)
+		return
+	}
 	target, ok := uploadTarget(r)
 	if !ok {
 		http.Error(w, "invalid history import upload", http.StatusBadRequest)
 		return
 	}
 	row, err := s.imports.Upload(r.Context(), owner, target, r)
+	status := http.StatusOK
+	if target.ImportID == 0 {
+		status = http.StatusCreated
+	}
+	s.writeUploadResult(w, r, status, row, err)
+}
+
+func (s *Service) startTus(w http.ResponseWriter, r *http.Request, owner int64) {
+	var manifest struct {
+		Format historyimport.Format `json:"format"`
+		Files  []int64              `json:"files"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&manifest); err != nil || decoder.Decode(new(any)) != io.EOF {
+		http.Error(w, "invalid history import manifest", http.StatusBadRequest)
+		return
+	}
+	row, err := s.imports.StartTus(r.Context(), owner, manifest.Format, r.Header.Get("Idempotency-Key"), manifest.Files)
+	s.writeUploadResult(w, r, http.StatusCreated, row, err)
+}
+
+func (s *Service) writeUploadResult(w http.ResponseWriter, r *http.Request, status int, row storedb.ImportJob, err error) {
 	if err != nil {
 		switch {
 		case errors.Is(err, importservice.ErrUploadOffset) && row.ID != 0:
@@ -176,10 +229,6 @@ func (s *Service) Upload(w http.ResponseWriter, r *http.Request, owner int64) {
 			http.Error(w, "could not accept history import", http.StatusInternalServerError)
 		}
 		return
-	}
-	status := http.StatusOK
-	if target.ImportID == 0 {
-		status = http.StatusCreated
 	}
 	writeJob(w, r, s.logger, status, row)
 }

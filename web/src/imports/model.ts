@@ -60,11 +60,7 @@ export function importPollInterval(jobs: HistoryImport[], now: number) {
 }
 
 export const maxFiles = 200;
-export const maxFileBytes = 20 * 1024 * 1024;
 export const maxExportBytes = 1024 * 1024 * 1024;
-// Leave space for multipart framing within the server's request limit.
-export const batchBytes = 32 * 1024 * 1024;
-export const batchFiles = 50;
 
 const naturalOrder = new Intl.Collator(undefined, { numeric: true });
 
@@ -107,25 +103,9 @@ export function eligibleFiles(
 export function validateFiles(files: File[]) {
   if (files.length > maxFiles)
     return `Choose up to ${maxFiles} files per import.`;
-  const tooLarge = files.find((file) => file.size > maxFileBytes);
-  if (tooLarge) return `${tooLarge.name} exceeds the 20 MB limit.`;
+  const empty = files.find((file) => file.size === 0);
+  if (empty) return `${empty.name} is empty.`;
   if (files.reduce((total, file) => total + file.size, 0) > maxExportBytes)
     return "Choose files totaling 1 GiB or less per import.";
   return "";
-}
-
-/** Splits files into consecutive requests of bounded size. */
-export function nextBatch(files: File[], start: number) {
-  const batch: File[] = [];
-  let bytes = 0;
-  for (const file of files.slice(start)) {
-    if (
-      batch.length === batchFiles ||
-      (batch.length && bytes + file.size > batchBytes)
-    )
-      break;
-    batch.push(file);
-    bytes += file.size;
-  }
-  return batch;
 }

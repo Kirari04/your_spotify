@@ -1,17 +1,16 @@
 package application
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -151,23 +150,22 @@ func TestSpotifyLoginPollAndImportFeedStatistics(t *testing.T) {
 		}
 	}
 
-	var body bytes.Buffer
-	writer := multipart.NewWriter(&body)
-	part, err := writer.CreateFormFile("imports", "StreamingHistory.json")
-	if err != nil {
-		t.Fatal(err)
-	}
+	const uploadPath = "/api/history-import/upload"
 	history := `[{"endTime":"2024-01-02 12:45","artistName":"Synthetic artist","trackName":"Synthetic track","msPlayed":40000}]`
-	_, _ = io.WriteString(part, history)
-	if err := writer.Close(); err != nil {
-		t.Fatal(err)
-	}
-	startUploadQuery := fmt.Sprintf("format=privacy&files=2&bytes=%d", 2*len(history))
-	upload := func(query, origin string, cookie *http.Cookie) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPost, "/api/history-import/upload?"+query, bytes.NewReader(body.Bytes()))
-		req.Header.Set("Content-Type", writer.FormDataContentType())
+	manifest := fmt.Sprintf(`{"format":"privacy","files":[%d,%d]}`, len(history), len(history))
+	upload := func(method, path, body, origin string, offset int, cookie *http.Cookie) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.Header.Set("Origin", origin)
+		req.Header.Set("Tus-Resumable", "1.0.0")
 		req.Header.Set("Idempotency-Key", "1234567890abcdef1234567890abcdef")
+		if method == http.MethodPost {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if method == http.MethodPatch {
+			req.Header.Set("Content-Type", "application/offset+octet-stream")
+			req.Header.Set("Upload-Offset", strconv.Itoa(offset))
+		}
 		if cookie != nil {
 			req.AddCookie(cookie)
 		}
@@ -175,25 +173,48 @@ func TestSpotifyLoginPollAndImportFeedStatistics(t *testing.T) {
 		handler.ServeHTTP(res, req)
 		return res
 	}
-	if response := upload(startUploadQuery, publicURL.String(), nil); response.Code != http.StatusUnauthorized {
-		t.Fatalf("anonymous upload returned %d", response.Code)
+	cookie := callbackCookies[1]
+	if res := upload(http.MethodPost, uploadPath, manifest, publicURL.String(), 0, nil); res.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous upload returned %d", res.Code)
 	}
-	if response := upload(startUploadQuery, "https://external.test", callbackCookies[1]); response.Code != http.StatusForbidden {
-		t.Fatalf("cross-origin upload returned %d", response.Code)
-	}
-	response := upload(startUploadQuery, publicURL.String(), callbackCookies[1])
+	res := upload(http.MethodPost, uploadPath, manifest, publicURL.String(), 0, cookie)
 	var uploaded struct {
 		ID, Status string
 		Files      int
 	}
-	if response.Code != http.StatusCreated || json.Unmarshal(response.Body.Bytes(), &uploaded) != nil ||
-		uploaded.ID == "" || uploaded.Status != "uploading" || uploaded.Files != 1 {
-		t.Fatalf("first upload batch returned %d: %s", response.Code, response.Body)
+	if res.Code != http.StatusCreated || json.Unmarshal(res.Body.Bytes(), &uploaded) != nil ||
+		uploaded.ID == "" || uploaded.Status != "uploading" || uploaded.Files != 0 {
+		t.Fatalf("upload manifest returned %d: %s", res.Code, res.Body)
 	}
-	response = upload("import="+uploaded.ID+"&offset=1", publicURL.String(), callbackCookies[1])
+	first := uploadPath + "/tus/" + uploaded.ID + "/0"
+	second := uploadPath + "/tus/" + uploaded.ID + "/1"
+	if res := upload(http.MethodPatch, first, history[:10], "https://external.test", 0, cookie); res.Code != http.StatusForbidden {
+		t.Fatalf("cross-origin chunk returned %d", res.Code)
+	}
+	if res := upload(http.MethodHead, first, "", publicURL.String(), 0, nil); res.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous offset lookup returned %d", res.Code)
+	}
+	checkChunk := func(path, body string, offset, want int) {
+		t.Helper()
+		res := upload(http.MethodPatch, path, body, publicURL.String(), offset, cookie)
+		if res.Code != http.StatusNoContent || res.Header().Get("Upload-Offset") != strconv.Itoa(want) {
+			t.Fatalf("chunk at offset %d returned %d, offset %q: %s", offset, res.Code, res.Header().Get("Upload-Offset"), res.Body)
+		}
+	}
+	checkChunk(first, history[:10], 0, 10)
+	if res := upload(http.MethodPatch, first, history[:10], publicURL.String(), 0, cookie); res.Code != http.StatusConflict {
+		t.Fatalf("repeated chunk returned %d: %s", res.Code, res.Body)
+	}
+	if res := upload(http.MethodHead, first, "", publicURL.String(), 0, cookie); res.Code != http.StatusOK ||
+		res.Header().Get("Upload-Offset") != "10" || res.Header().Get("Upload-Length") != strconv.Itoa(len(history)) {
+		t.Fatalf("resume offset lookup returned %d: %v", res.Code, res.Header())
+	}
+	checkChunk(first, history[10:], 10, len(history))
+	checkChunk(second, history, 0, len(history))
+	response := upload(http.MethodGet, uploadPath+"?import="+uploaded.ID, "", publicURL.String(), 0, cookie)
 	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &uploaded) != nil ||
 		uploaded.Status != "queued" || uploaded.Files != 2 {
-		t.Fatalf("final upload batch returned %d: %s", response.Code, response.Body)
+		t.Fatalf("completed upload returned %d: %s", response.Code, response.Body)
 	}
 
 	workerContext, stopWorker := context.WithCancel(ctx)

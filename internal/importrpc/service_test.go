@@ -2,6 +2,7 @@ package importrpc
 
 import (
 	"net/http/httptest"
+	"reflect"
 	"testing"
 
 	"github.com/Kirari04/your_spotify/internal/importservice"
@@ -24,7 +25,7 @@ func TestUploadTarget(t *testing.T) {
 		{"format=privacy&files=99999999999&bytes=1", importservice.UploadTarget{Format: "privacy", Files: importservice.MaxFiles + 1, Bytes: 1}, true},
 	} {
 		got, ok := uploadTarget(httptest.NewRequest("POST", "/api/history-import/upload?"+tc.query, nil))
-		if ok != tc.ok || (ok && got != tc.want) {
+		if ok != tc.ok || (ok && !reflect.DeepEqual(got, tc.want)) {
 			t.Errorf("%s: got %+v, %v; want %+v, %v", tc.query, got, ok, tc.want, tc.ok)
 		}
 	}

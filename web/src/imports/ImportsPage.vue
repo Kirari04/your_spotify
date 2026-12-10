@@ -5,8 +5,10 @@ import {
   useMutation,
   type InfiniteData,
 } from "@tanstack/vue-query";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 
+import { formatBytes } from "../admin/sections";
 import { expireSessionOn, queryClient, refreshListeningData } from "../api";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
 import { useScrollPagination } from "../components/useScrollPagination";
@@ -22,6 +24,7 @@ import ImportRow from "./ImportRow.vue";
 import {
   continueUpload,
   eligibleFiles,
+  forgetUpload,
   formats,
   importClient,
   importPollInterval,
@@ -32,7 +35,6 @@ import {
   UploadError,
   validateFiles,
   type Format,
-  type UploadProgress,
   type UploadSession,
 } from "./imports";
 
@@ -99,16 +101,15 @@ const skipped = computed(() => picked.value.skipped);
 const picker = ref<HTMLInputElement>();
 const historyHeading = ref<HTMLElement>();
 const validation = computed(() => validateFiles(files.value));
-// Kept after a failed batch so the upload can resume at the received files.
+// Keep the selected files available for a retry.
 const session = ref<UploadSession>();
-const progress = ref<UploadProgress>();
+let uploadController: AbortController | undefined;
+onBeforeUnmount(() => uploadController?.abort());
+const progress = computed(() => session.value?.progress);
 const totalBytes = computed(() =>
   files.value.reduce((total, file) => total + file.size, 0),
 );
-const megabytes = (bytes: number) =>
-  (bytes / 1024 / 1024).toLocaleString(locale.value, {
-    maximumFractionDigits: 1,
-  });
+const displayBytes = (bytes: number) => formatBytes(bytes, locale.value);
 const uploadError = ref("");
 const actionError = ref("");
 const uploadMessage = ref("");
@@ -163,48 +164,69 @@ const upload = useMutation({
   mutationFn: ({
     session: current,
     queryKey,
+    signal,
   }: {
     session: UploadSession;
     queryKey: ImportKey;
-  }) =>
-    continueUpload(current, (job, sent) => {
-      progress.value = sent;
-      void updateJob(queryKey, job);
-    }),
-  onMutate: ({ session: current }) => {
+    signal: AbortSignal;
+  }) => continueUpload(current, signal, (job) => void updateJob(queryKey, job)),
+  onMutate: () => {
     uploadError.value = "";
     uploadMessage.value = "";
-    progress.value = {
-      files: current.sent,
-      bytes: current.files
-        .slice(0, current.sent)
-        .reduce((total, file) => total + file.size, 0),
-    };
   },
-  onSuccess: async (job, { queryKey }) => {
+  onSuccess: async (job, { queryKey, session: current }) => {
+    forgetUpload(current);
     const waits = queuedBehind(job, jobs.value);
     resetFiles();
-    uploadMessage.value = waits
-      ? "Upload received. It will start after your earlier imports."
-      : "Upload received. The import is queued.";
+    uploadMessage.value = "Upload received.";
+    if (job.status === "queued") {
+      uploadMessage.value += waits
+        ? " It will start after your earlier imports."
+        : " The import is queued.";
+    }
     await updateJob(queryKey, job);
   },
-  onError: (error, { session: current, queryKey }) => {
+  onError: (error, { session: current, queryKey, signal }) => {
+    if (signal.aborted) return;
     expireSessionOn(error);
-    const resumable = Boolean(current.importId);
     if (error instanceof UploadError) {
-      uploadError.value = resumable
-        ? `${error.message} ${current.sent} of ${current.files.length} files were received.`
-        : error.message;
+      uploadError.value =
+        current.importId && !error.restart
+          ? `${error.message} ${current.progress.files} of ${current.files.length} files were received (${displayBytes(current.progress.bytes)} saved).`
+          : error.message;
     } else {
       uploadError.value =
         "Could not confirm the upload. Check import history before trying again.";
     }
-    // Otherwise the received file count lets the upload resume safely.
-    if (error instanceof UploadError && error.restart)
+    if (error instanceof UploadError && error.restart) {
+      forgetUpload(current);
       session.value = undefined;
+    }
     void queryClient.invalidateQueries({ queryKey, exact: true });
   },
+});
+
+function confirmLeavingUpload() {
+  return (
+    !upload.isPending.value ||
+    window.confirm(
+      "Leave this page and pause the upload? You can resume it in Imports.",
+    )
+  );
+}
+
+onBeforeRouteLeave(confirmLeavingUpload);
+onBeforeRouteUpdate(
+  (to) => to.params.tab === "imports" || confirmLeavingUpload(),
+);
+watch(upload.isPending, (pending, _, onCleanup) => {
+  if (!pending) return;
+  const beforeUnload = (event: BeforeUnloadEvent) => {
+    event.preventDefault();
+    event.returnValue = true;
+  };
+  window.addEventListener("beforeunload", beforeUnload);
+  onCleanup(() => window.removeEventListener("beforeunload", beforeUnload));
 });
 
 type Action = "pause" | "retry" | "clear";
@@ -225,10 +247,17 @@ const manage = useMutation({
     actionError.value = "";
     actionMessage.value = "";
   },
-  onSuccess: async (job, { action, queryKey }) => {
+  onSuccess: async (job, { action, id, queryKey }) => {
     if (job) await updateJob(queryKey, job);
     else await queryClient.invalidateQueries({ queryKey, exact: true });
     if (action === "clear") {
+      const current = session.value;
+      if (current?.importId === id) {
+        uploadController?.abort();
+        forgetUpload(current);
+        session.value = undefined;
+        uploadError.value = "";
+      }
       actionMessage.value = "Import cleared.";
       await nextTick();
       historyHeading.value?.focus();
@@ -266,8 +295,13 @@ const resumable = computed(() => Boolean(session.value?.importId));
 
 function submit() {
   if (uploadDisabled.value || !files.value.length || validation.value) return;
-  session.value ??= newUploadSession(format.value, files.value);
-  upload.mutate({ session: session.value, queryKey: key.value });
+  session.value ??= newUploadSession(props.user.id, format.value, files.value);
+  uploadController = new AbortController();
+  upload.mutate({
+    session: session.value,
+    queryKey: key.value,
+    signal: uploadController.signal,
+  });
 }
 
 function act(action: Action, id: string) {
@@ -325,8 +359,8 @@ function act(action: Action, id: string) {
             :aria-invalid="Boolean(validation)"
             @change="chooseFiles" />
           <p id="file-limits" class="limits">
-            Up to {{ maxFiles }} files, 20 MB each and 1 GiB total. Large
-            exports upload in parts.
+            Up to {{ maxFiles }} files and 1 GiB total. Interrupted uploads can
+            resume from the last saved chunk.
           </p>
           <label v-if="picked.canIncludeRenamed" class="renamed-option">
             <input
@@ -377,13 +411,15 @@ function act(action: Action, id: string) {
               <span :aria-hidden="upload.isPending.value">{{
                 resumable ? "Resume upload" : "Upload files"
               }}</span>
-              <span :aria-hidden="!upload.isPending.value">Uploading…</span>
+              <span :aria-hidden="!upload.isPending.value">{{
+                session?.resume ? "Uploading…" : "Preparing…"
+              }}</span>
             </span>
           </button>
         </fieldset>
       </form>
       <progress
-        v-if="upload.isPending.value && progress"
+        v-if="upload.isPending.value && session?.resume && progress"
         class="upload-progress"
         aria-label="Upload progress"
         :max="totalBytes || 1"
@@ -392,11 +428,14 @@ function act(action: Action, id: string) {
         {{ uploadError }}
       </p>
       <p class="settings-status feedback" role="status">
-        <template v-if="upload.isPending.value && progress">
+        <template v-if="upload.isPending.value && !session?.resume">
+          Checking the selected files…
+        </template>
+        <template v-else-if="upload.isPending.value && progress">
           Uploading files… {{ progress.files }} of {{ files.length }} sent ({{
-            megabytes(progress.bytes)
+            displayBytes(progress.bytes)
           }}
-          of {{ megabytes(totalBytes) }} MB)
+          of {{ displayBytes(totalBytes) }})
         </template>
         <template v-else>{{ uploadMessage }}</template>
       </p>

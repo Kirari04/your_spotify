@@ -51,7 +51,7 @@ A [reverse proxy](./glossary.md#reverse-proxy) lets you open YourSpotify at your
 
 Set `PUBLIC_URL` to the HTTPS origin and register `<PUBLIC_URL>/oauth/spotify/callback` in your Spotify application. Forward all paths, including `/api/`, `/oauth/`, and `/assets/`, to the same YourSpotify service on port 8080.
 
-[History exports](./imports.md) upload in requests of at most 33 MiB, so set your proxy's request body limit to at least that.
+[History exports](./imports.md) upload in requests of at most 512 KiB. Allow `HEAD` and `PATCH` under `/api/history-import/upload/tus/` and set your proxy's request body limit to at least 512 KiB for the default chunk size. The browser tries smaller chunks if the proxy returns HTTP 413.
 
 :::tabs
 == Proxy on the host

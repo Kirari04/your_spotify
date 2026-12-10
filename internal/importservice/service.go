@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
@@ -38,7 +39,7 @@ var (
 	ErrNotFound          = errors.New("history import not found")
 	ErrConflict          = errors.New("history import action conflicts with the current state")
 	ErrInvalidFormat     = errors.New("unknown history import format")
-	ErrInvalidUpload     = errors.New("invalid history import multipart upload")
+	ErrInvalidUpload     = errors.New("invalid history import upload")
 	ErrUploadTooLarge    = errors.New("history import upload exceeds the size or file limit")
 	ErrUploadSizeChanged = errors.New("history import upload does not match the declared size")
 	ErrUploadBusy        = errors.New("too many history uploads are in progress")
@@ -80,6 +81,7 @@ type Service struct {
 	uploading map[int64]uploadReservation
 	reading   map[string]bool
 	limits    uploadLimits
+	tus       http.Handler
 }
 
 func New(db *storage.Store, store Store, load LoadStagedCatalog, client *spotify.Client, dataDir string, logger *slog.Logger) (*Service, error) {
@@ -94,6 +96,10 @@ func New(db *storage.Store, store Store, load LoadStagedCatalog, client *spotify
 		return nil, err
 	}
 	spotifyStore := spotifydb.New(db)
+	tus, err := newTusHandler()
+	if err != nil {
+		return nil, err
+	}
 	return &Service{
 		db: db, store: store, usage: spotifyStore, dir: directory, logger: logger, wake: make(chan struct{}, 1),
 		uploading: make(map[int64]uploadReservation),
@@ -101,6 +107,7 @@ func New(db *storage.Store, store Store, load LoadStagedCatalog, client *spotify
 		active:    make(map[int64]activeClaim),
 		served:    make(map[int64]time.Time),
 		limits:    uploadLimits{concurrent: 4, directories: 64, bytes: 4 << 30},
+		tus:       tus,
 		engine: historyimport.Engine{
 			Sink: store, Planner: store, Cache: store,
 			Resolver: resolver{client: client, store: store, load: load, catalog: spotifyStore},
@@ -153,6 +160,8 @@ type metadata struct {
 	Bytes          int64                     `json:"bytes,omitempty"`
 	Received       int64                     `json:"received,omitempty"`
 	UploadKey      string                    `json:"upload_key,omitempty"`
+	FileSizes      []int64                   `json:"file_sizes,omitempty"`
+	PartialBytes   int64                     `json:"partial_bytes,omitempty"`
 	PauseReason    historyimport.PauseReason `json:"pause_reason,omitempty"`
 	ReauthRevision int64                     `json:"reauth_revision,omitempty"`
 	BudgetLimit    int                       `json:"budget_limit,omitempty"`
@@ -199,7 +208,8 @@ func jobMetadata(row storedb.ImportJob) (metadata, bool) {
 	if json.Unmarshal([]byte(row.MetadataJSON), &meta) != nil {
 		return metadata{}, false
 	}
-	return meta, row.UploadPath.Valid && managedName(row.UploadPath.String) && meta.Files >= 1 && meta.Files <= MaxFiles &&
+	hasFiles := meta.Files > 0 || (meta.Files == 0 && len(meta.FileSizes) == meta.Expected && meta.Expected > 0)
+	return meta, row.UploadPath.Valid && managedName(row.UploadPath.String) && hasFiles && meta.Files <= MaxFiles &&
 		meta.Expected <= MaxFiles && (row.Status != StatusUploading || meta.Expected > meta.Files)
 }
 
