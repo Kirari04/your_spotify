@@ -138,6 +138,10 @@ function closeConfirmation() {
   confirming.value = false;
   command.reset();
 }
+
+function listenCount(count: bigint) {
+  return `${count.toLocaleString()} ${count === 1n ? "listen" : "listens"}`;
+}
 </script>
 
 <template>
@@ -311,19 +315,35 @@ function closeConfirmation() {
             }}</small>
           </span>
           <span class="num"
-            >{{ group.listensToRepoint.toLocaleString() }} listens move</span
+            >{{ listenCount(group.listensToRepoint) }} to move</span
           >
         </summary>
+        <p class="settings-note merge-code">ISRC {{ group.isrc }}</p>
         <ul>
           <li
-            v-for="(track, i) of [group.primary, ...group.secondaries]"
-            :key="track?.id"
+            v-for="track of group.primary
+              ? [group.primary, ...group.secondaries]
+              : group.secondaries"
+            :key="track.id"
             class="settings-line">
-            <span
-              >{{ track?.album || track?.name }} ·
-              {{ i === 0 ? "Stays" : "Merged" }}</span
-            >
-            <span class="num">{{ track?.plays.toLocaleString() }} listens</span>
+            <span class="merge-title">
+              <strong>{{ track.name || track.id }}</strong>
+              <small v-if="track.artist || track.album">
+                {{
+                  [track.artist, track.album && `Album: ${track.album}`]
+                    .filter(Boolean)
+                    .join(" · ")
+                }}
+              </small>
+            </span>
+            <span class="merge-version">
+              {{
+                track.id === group.primary?.id
+                  ? "Keep version"
+                  : "Merge version"
+              }}
+              <small class="num">{{ listenCount(track.plays) }}</small>
+            </span>
           </li>
         </ul>
         <p
@@ -427,9 +447,17 @@ function closeConfirmation() {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.merge-title small {
+.merge-title small,
+.merge-version small {
   display: block;
   color: var(--muted);
+}
+.merge-code {
+  margin-block: 0;
+  padding-inline-start: 18px;
+}
+.merge-version {
+  text-align: end;
 }
 .merge-group ul {
   margin-block: 0;
