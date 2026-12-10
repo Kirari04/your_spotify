@@ -1,7 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function fakeAccount(page: Page, admin = false, tracking?: object) {
-  const account = { id: "1", displayName: "Fixture Listener", admin };
+async function fakeAccount(
+  page: Page,
+  admin = false,
+  tracking?: object,
+  spotifyReauthRequired = false,
+) {
+  const account = {
+    id: "1",
+    displayName: "Fixture Listener",
+    admin,
+    spotifyReauthRequired,
+  };
   const users = [
     account,
     { id: "2", displayName: "Second Listener", admin: false },
@@ -203,10 +213,12 @@ for (const colorScheme of ["light", "dark"] as const) {
     await details.focus();
     await page.keyboard.press("Enter");
     await expect(list).toHaveCount(2);
-    await expect(list.first()).toContainText("Spotify sign-in required");
+    await expect(list.first()).toContainText(
+      "Spotify authorization was rejected",
+    );
     await expect(list.first()).toContainText("15 h 20 min");
     await expect(list.first()).toContainText(
-      "Import dates cover this entire interruption.",
+      "Import file dates span this entire interruption.",
     );
     await expect(list.first().locator("time")).toHaveAttribute(
       "datetime",
@@ -216,7 +228,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       "No completed check for an hour or more",
     );
     await expect(list.last()).toContainText(
-      "Import dates overlap part of this interruption.",
+      "Import file dates overlap part of this interruption.",
     );
     await expect(
       page.getByRole("dialog", { name: "Refresh your Spotify authorization" }),
@@ -242,6 +254,9 @@ test.describe("narrow touch layout", () => {
     await page.goto("/settings/account");
     const connection = page.getByRole("region", { name: "Spotify connection" });
     await expect(connection).toContainText("Tracking interrupted since");
+    await expect(connection).toContainText(
+      "Waiting for the first successful check after Spotify sign-in.",
+    );
     const chart = connection.getByRole("img", { name: /Tracking timeline/ });
     await expect(chart).not.toHaveAccessibleName(/not recorded/);
     const ongoing = chart.locator(".tracking-gap-ongoing");
@@ -260,6 +275,9 @@ test.describe("narrow touch layout", () => {
     ).toBe(true);
     await connection.getByText("Interruption details (1)").tap();
     await expect(connection.getByRole("listitem")).toContainText("Ongoing");
+    await expect(connection.getByRole("listitem")).toContainText(
+      "Waiting for a check after sign-in",
+    );
     await expect(connection.getByRole("listitem")).toContainText("16 h");
   });
 });
@@ -274,6 +292,41 @@ test("account settings explain an account without a recorded check", async ({
     "No successful tracking check recorded yet.",
   );
   await expect(connection.getByRole("img")).toHaveCount(0);
+});
+
+test("settings show an overdue check and refresh the chart when collection recovers", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-10T12:00:00Z") });
+  const tracking = {
+    lastCheckedAt: "2026-12-10T10:00:00Z",
+    recordedSince: "2026-11-25T09:00:00Z",
+  };
+  await fakeAccount(page, false, tracking);
+  await page.goto("/settings/account");
+  const connection = page.getByRole("region", { name: "Spotify connection" });
+  const chart = connection.getByRole("img", { name: /Tracking timeline/ });
+  await expect(chart).toHaveAccessibleName(
+    /No successful tracking check since/,
+  );
+  await expect(chart.locator(".tracking-gap-ongoing")).toHaveCount(1);
+  await expect(connection).toContainText("0 interruptions recorded in total");
+
+  tracking.lastCheckedAt = "2026-12-10T12:00:30Z";
+  await page.clock.fastForward(61_000);
+  await expect(chart.locator(".tracking-gap-ongoing")).toHaveCount(0);
+});
+
+test("settings show a reconnect requirement without inventing a tracking start", async ({
+  page,
+}) => {
+  await fakeAccount(page, false, undefined, true);
+  await page.goto("/settings/account");
+  const connection = page.getByRole("region", { name: "Spotify connection" });
+  await expect(connection).toContainText("The interruption start is unknown.");
+  await expect(
+    connection.getByRole("img", { name: /Tracking timeline/ }),
+  ).toHaveCount(0);
 });
 
 test("saves appearance, name and date preferences, and handles a rejected change", async ({

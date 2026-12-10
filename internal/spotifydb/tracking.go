@@ -104,8 +104,10 @@ func recordTrackingCheck(ctx context.Context, tx *storage.Tx, userID int64, star
 			return nil
 		}
 	}
-	if err := tx.EnsureSpotifyTracking(ctx, storedb.EnsureSpotifyTrackingParams{UserID: userID, RecordedSinceMS: checked}); err != nil {
-		return err
+	if status.UserID == 0 {
+		if err := tx.EnsureSpotifyTracking(ctx, storedb.EnsureSpotifyTrackingParams{UserID: userID, RecordedSinceMS: checked}); err != nil {
+			return err
+		}
 	}
 	switch {
 	case open:

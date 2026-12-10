@@ -24,7 +24,7 @@ import WelcomeScreensPanel from "./WelcomeScreensPanel.vue";
 
 const props = defineProps<{ user: SessionUser }>();
 const route = useRoute();
-const { data, isPending, isError, refetch } = useAccountPreferences();
+const { data, isPending, isError, refetch } = useAccountPreferences(true);
 const spotifyExpiry = computed(() => {
   const expiry = spotifyAuthorizationExpiry(props.user);
   return expiry && formatSpotifyAuthorizationExpiry(expiry, props.user);
@@ -270,7 +270,11 @@ function prompt(action: ShareAction, event: MouseEvent) {
         @click="rememberReturn(route.fullPath)">
         Reconnect Spotify
       </a>
-      <TrackingSummary v-if="data" :tracking="data.tracking" :viewer="user" />
+      <TrackingSummary
+        v-if="data"
+        :tracking="data.tracking"
+        :viewer="user"
+        :reauth-required="user.spotifyReauthRequired" />
     </section>
 
     <section class="settings-panel" aria-labelledby="share-link">

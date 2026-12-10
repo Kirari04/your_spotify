@@ -6,6 +6,8 @@ import {
 } from "../gen/yourspotify/v1/account_pb";
 
 const dayMs = 86_400_000;
+// Match trackingInterruptionThreshold in internal/spotifydb/tracking.go.
+const interruptionThresholdMs = 60 * 60_000;
 export const trackingWindowDays = 30;
 
 type TimeRange = { start: number; end: number };
@@ -13,6 +15,7 @@ type TimeRange = { start: number; end: number };
 export type TrackingInterval = TimeRange & {
   /** While the interruption is ongoing, its end is `now`. */
   ongoing: boolean;
+  provisional?: boolean;
   cause: Cause;
   importOverlap: TimeRange[];
 };
@@ -38,7 +41,7 @@ export type TrackingTimeline = {
   inWindow: TrackingInterval[];
 };
 
-/** Recorded interruptions, newest first. Ongoing ones run until `now`. */
+/** Recorded interruptions and any current collection delay, newest first. */
 export function trackingIntervals(
   status: TrackingStatus,
   now: number,
@@ -55,25 +58,44 @@ export function trackingIntervals(
         : [],
     ),
   );
-  return status.interruptions
-    .flatMap((interruption) => {
-      if (!interruption.startedAt) return [];
-      const start = timestampDate(interruption.startedAt).getTime();
-      const ongoing = !interruption.endedAt;
-      const end = interruption.endedAt
-        ? timestampDate(interruption.endedAt).getTime()
-        : Math.max(now, start);
-      const importOverlap = imported
-        .map((range) => ({
-          start: Math.max(start, range.start),
-          end: Math.min(end, range.end),
-        }))
-        .filter((range) => range.start <= range.end && range.start < end);
-      return [
-        { start, end, ongoing, cause: interruption.cause, importOverlap },
-      ];
-    })
-    .sort((a, b) => b.start - a.start || b.end - a.end);
+  const intervals: Omit<TrackingInterval, "importOverlap">[] =
+    status.interruptions
+      .flatMap((interruption) => {
+        if (!interruption.startedAt) return [];
+        const start = timestampDate(interruption.startedAt).getTime();
+        const ongoing = !interruption.endedAt;
+        const end = interruption.endedAt
+          ? timestampDate(interruption.endedAt).getTime()
+          : Math.max(now, start);
+        return [{ start, end, ongoing, cause: interruption.cause }];
+      })
+      .sort((a, b) => b.start - a.start || b.end - a.end);
+  const lastCheckedAt = status.lastCheckedAt;
+  const lastChecked = lastCheckedAt && timestampDate(lastCheckedAt).getTime();
+  if (
+    lastChecked !== undefined &&
+    now - lastChecked >= interruptionThresholdMs &&
+    !intervals.some((interval) => interval.ongoing)
+  ) {
+    intervals.unshift({
+      start: lastChecked,
+      end: now,
+      ongoing: true,
+      provisional: true,
+      cause: Cause.COLLECTION,
+    });
+  }
+  return intervals.map((interval) => ({
+    ...interval,
+    importOverlap: imported
+      .map((range) => ({
+        start: Math.max(interval.start, range.start),
+        end: Math.min(interval.end, range.end),
+      }))
+      .filter(
+        (range) => range.start <= range.end && range.start < interval.end,
+      ),
+  }));
 }
 
 function mergeRanges(ranges: TimeRange[]): TimeRange[] {
@@ -92,9 +114,9 @@ export function importCoverageLabel(interval: TrackingInterval) {
   if (!first) return "";
   if (first.start === interval.start && first.end === interval.end)
     return interval.ongoing
-      ? "Import dates cover the range so far."
-      : "Import dates cover this entire interruption.";
-  return "Import dates overlap part of this interruption.";
+      ? "Import file dates span the range so far."
+      : "Import file dates span this entire interruption.";
+  return "Import file dates overlap part of this interruption.";
 }
 
 /**
@@ -185,7 +207,7 @@ export function formatGapDuration(ms: number) {
 export function causeLabel(cause: Cause) {
   switch (cause) {
     case Cause.AUTHORIZATION:
-      return "Spotify sign-in required";
+      return "Spotify authorization was rejected";
     case Cause.COLLECTION:
       return "No completed check for an hour or more";
     default:

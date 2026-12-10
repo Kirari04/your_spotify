@@ -88,6 +88,8 @@ The Spotify connection panel charts the last 30 days of tracking and shows the l
 
 A required Spotify sign-in opens an interruption that stays visible after reconnecting and ends with the next successful check. If at least an hour passed before Spotify rejected the connection, the interruption starts at the last successful check. YourSpotify also records an interruption when at least an hour passes between successful checks. Each account retains its 50 most recent interruptions. Some plays may be missing during an interruption. Spotify can return recent plays when collection resumes.
 
+After an hour without a successful check, the timeline shows an ongoing delay from the last check. The interruption enters the recorded count after tracking resumes.
+
 The chart highlights where dates in completed import files overlap an interruption. **Interruption details** shows whether those files span the entire gap or overlap part of it. YourSpotify uses the first and last music timestamps from each file. Some plays may still be missing, and imports recorded without file dates show no overlap indicator.
 
 ## Admin panel

@@ -71,6 +71,32 @@ describe("tracking timeline", () => {
     expect(ongoing.left).toBeCloseTo(100 - 150 / 30);
   });
 
+  test("shows a delay from the last successful check after an hour", () => {
+    const hour = 3_600_000;
+    const status = create(TrackingStatusSchema, {
+      recordedSince: at(-day),
+      lastCheckedAt: at(-hour),
+    });
+    expect(trackingTimeline(status, now - 1).segments).toEqual([]);
+    const timeline = trackingTimeline(status, now);
+    expect(timeline.inWindow).toMatchObject([
+      { start: now - hour, end: now, ongoing: true, provisional: true },
+    ]);
+    expect(timeline.segments[0].left + timeline.segments[0].width).toBeCloseTo(
+      100,
+    );
+    expect(status.interruptionCount).toBe(0n);
+    status.interruptions = [gap(-2 * hour, undefined, Cause.AUTHORIZATION)];
+    expect(trackingTimeline(status, now).inWindow).toMatchObject([
+      {
+        start: now - 2 * hour,
+        end: now,
+        ongoing: true,
+        cause: Cause.AUTHORIZATION,
+      },
+    ]);
+  });
+
   test("combines overlapping file dates without bridging separate ranges", () => {
     const file = (start: number, end: number) =>
       create(TrackingImportRangeSchema, {

@@ -101,9 +101,14 @@ export function useAccountQuery<T>(
   });
 }
 
-export function useAccountPreferences() {
-  return useAccountQuery(preferencesKey, (signal) =>
-    client.getPreferences({}, { signal }),
+const trackingRefreshInterval = () => 60_000;
+
+export function useAccountPreferences(watchTracking = false) {
+  return useAccountQuery(
+    preferencesKey,
+    (signal) => client.getPreferences({}, { signal }),
+    false,
+    watchTracking ? trackingRefreshInterval : undefined,
   );
 }
 
@@ -145,11 +150,12 @@ export function useAdminSettings() {
   );
 }
 
-export function useAdminUsers() {
+export function useAdminUsers(watchTracking = false) {
   return useAccountQuery(
     usersKey,
     (signal) => client.listUsers({}, { signal }),
     true,
+    watchTracking ? trackingRefreshInterval : undefined,
   );
 }
 

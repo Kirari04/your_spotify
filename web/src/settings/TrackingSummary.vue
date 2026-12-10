@@ -2,7 +2,10 @@
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 
-import type { TrackingStatus } from "../gen/yourspotify/v1/account_pb";
+import {
+  TrackingInterruption_Cause as Cause,
+  type TrackingStatus,
+} from "../gen/yourspotify/v1/account_pb";
 import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import { dateLocale, timeZoneOrLocal } from "../history/period";
 import {
@@ -15,7 +18,11 @@ import {
   type TrackingInterval,
 } from "./tracking";
 
-const props = defineProps<{ tracking?: TrackingStatus; viewer: SessionUser }>();
+const props = defineProps<{
+  tracking?: TrackingStatus;
+  viewer: SessionUser;
+  reauthRequired: boolean;
+}>();
 
 const now = ref(Date.now());
 let timer: number | undefined;
@@ -58,6 +65,9 @@ const all = computed(() =>
   props.tracking ? trackingIntervals(props.tracking, now.value) : [],
 );
 const ongoing = computed(() => all.value.find((interval) => interval.ongoing));
+const awaitingCheck = computed(
+  () => ongoing.value?.cause === Cause.AUTHORIZATION && !props.reauthRequired,
+);
 
 function range(interval: TrackingInterval) {
   const start = new Date(interval.start);
@@ -67,13 +77,22 @@ function range(interval: TrackingInterval) {
 }
 function describe(interval: TrackingInterval) {
   const state = interval.ongoing ? "ongoing" : "resolved";
-  return `${causeLabel(interval.cause)}, ${state}: ${range(interval)} (${formatGapDuration(interval.end - interval.start)})`;
+  return `${intervalCause(interval)}, ${state}: ${range(interval)} (${formatGapDuration(interval.end - interval.start)})`;
+}
+function intervalCause(interval: TrackingInterval) {
+  if (interval.ongoing && interval.cause === Cause.AUTHORIZATION)
+    return props.reauthRequired
+      ? "Spotify sign-in required"
+      : "Waiting for a check after sign-in";
+  return causeLabel(interval.cause);
 }
 function iso(at: number) {
   return new Date(at).toISOString();
 }
 
 const headline = computed(() => {
+  if (ongoing.value?.provisional)
+    return `No successful tracking check since ${dates.value.format(new Date(ongoing.value.start))}.`;
   if (ongoing.value)
     return `Tracking interrupted since ${dates.value.format(new Date(ongoing.value.start))}.`;
   const count = timeline.value?.inWindow.length ?? 0;
@@ -115,6 +134,9 @@ const total = computed(() => {
           >Last successful check {{ lastChecked }} ·
         </template>
         {{ total }}.
+      </p>
+      <p v-if="awaitingCheck" class="tracking-meta">
+        Waiting for the first successful check after Spotify sign-in.
       </p>
       <figure class="tracking-chart">
         <div class="tracking-track" role="img" :aria-label="chartLabel">
@@ -189,9 +211,11 @@ const total = computed(() => {
           Interruption details ({{ all.length.toLocaleString(locale) }})
         </summary>
         <ol>
-          <li v-for="interval in all" :key="interval.start">
+          <li
+            v-for="(interval, index) in all"
+            :key="`${interval.start}:${interval.cause}:${index}`">
             <span class="tracking-cause">
-              {{ causeLabel(interval.cause) }}
+              {{ intervalCause(interval) }}
               <strong v-if="interval.ongoing" class="tracking-badge"
                 >Ongoing</strong
               >
@@ -220,6 +244,10 @@ const total = computed(() => {
         Import overlap uses the first and last music timestamps in each file.
       </p>
     </template>
+    <p v-else-if="reauthRequired" class="tracking-note">
+      A Spotify sign-in is required before tracking can resume. The interruption
+      start is unknown.
+    </p>
     <p v-else class="tracking-note">
       No successful tracking check recorded yet. The timeline starts with the
       first check.
