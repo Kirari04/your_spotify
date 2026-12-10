@@ -30,6 +30,14 @@ const (
 	SessionServiceGetSessionProcedure = "/yourspotify.v1.SessionService/GetSession"
 	// SessionServiceLogoutProcedure is the procedure name of the SessionService's Logout RPC.
 	SessionServiceLogoutProcedure = "/yourspotify.v1.SessionService/Logout"
+	// SessionServiceSignInProcedure is the procedure name of the SessionService's SignIn RPC.
+	SessionServiceSignInProcedure = "/yourspotify.v1.SessionService/SignIn"
+	// SessionServiceGetPasswordResetProcedure is the procedure name of the SessionService's
+	// GetPasswordReset RPC.
+	SessionServiceGetPasswordResetProcedure = "/yourspotify.v1.SessionService/GetPasswordReset"
+	// SessionServiceResetPasswordProcedure is the procedure name of the SessionService's ResetPassword
+	// RPC.
+	SessionServiceResetPasswordProcedure = "/yourspotify.v1.SessionService/ResetPassword"
 	// HistoryServiceListHistoryProcedure is the procedure name of the HistoryService's ListHistory RPC.
 	HistoryServiceListHistoryProcedure = "/yourspotify.v1.HistoryService/ListHistory"
 	// HistoryServiceRemoveListensProcedure is the procedure name of the HistoryService's RemoveListens
@@ -55,12 +63,39 @@ var (
 			Procedure:  SessionServiceLogoutProcedure,
 		}
 	})
+	sessionServiceSignInSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_yourspotify_v1_app_proto.Services().ByName("SessionService").Methods().ByName("SignIn"),
+			Procedure:  SessionServiceSignInProcedure,
+		}
+	})
+	sessionServiceGetPasswordResetSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_yourspotify_v1_app_proto.Services().ByName("SessionService").Methods().ByName("GetPasswordReset"),
+			Procedure:  SessionServiceGetPasswordResetProcedure,
+		}
+	})
+	sessionServiceResetPasswordSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_yourspotify_v1_app_proto.Services().ByName("SessionService").Methods().ByName("ResetPassword"),
+			Procedure:  SessionServiceResetPasswordProcedure,
+		}
+	})
 )
 
 // SessionServiceClient is a client for the yourspotify.v1.SessionService service.
 type SessionServiceClient interface {
 	GetSession(context.Context, *v1.GetSessionRequest) (*v1.GetSessionResponse, error)
 	Logout(context.Context, *v1.LogoutRequest) (*v1.LogoutResponse, error)
+	// Signs in with a local username and password and sets the session cookie.
+	SignIn(context.Context, *v1.SignInRequest) (*v1.SignInResponse, error)
+	// Describes the account a password reset link belongs to.
+	GetPasswordReset(context.Context, *v1.GetPasswordResetRequest) (*v1.GetPasswordResetResponse, error)
+	// Uses a reset link to set a new password. Signs the account out everywhere.
+	ResetPassword(context.Context, *v1.ResetPasswordRequest) (*v1.ResetPasswordResponse, error)
 }
 
 // NewSessionServiceClient constructs a client for the yourspotify.v1.SessionService service.
@@ -73,6 +108,12 @@ func NewSessionServiceClient(client *connect.Client) SessionServiceClient {
 type SessionServiceHandler interface {
 	GetSession(context.Context, *v1.GetSessionRequest) (*v1.GetSessionResponse, error)
 	Logout(context.Context, *v1.LogoutRequest) (*v1.LogoutResponse, error)
+	// Signs in with a local username and password and sets the session cookie.
+	SignIn(context.Context, *v1.SignInRequest) (*v1.SignInResponse, error)
+	// Describes the account a password reset link belongs to.
+	GetPasswordReset(context.Context, *v1.GetPasswordResetRequest) (*v1.GetPasswordResetResponse, error)
+	// Uses a reset link to set a new password. Signs the account out everywhere.
+	ResetPassword(context.Context, *v1.ResetPasswordRequest) (*v1.ResetPasswordResponse, error)
 }
 
 // RegisterSessionServiceHandler registers svc as the yourspotify.v1.SessionService implementation
@@ -82,6 +123,9 @@ func RegisterSessionServiceHandler(server *connect.Server, svc SessionServiceHan
 	server.Register(
 		connect.Method{Spec: sessionServiceGetSessionSpec(), Handler: adapter.getSession},
 		connect.Method{Spec: sessionServiceLogoutSpec(), Handler: adapter.logout},
+		connect.Method{Spec: sessionServiceSignInSpec(), Handler: adapter.signIn},
+		connect.Method{Spec: sessionServiceGetPasswordResetSpec(), Handler: adapter.getPasswordReset},
+		connect.Method{Spec: sessionServiceResetPasswordSpec(), Handler: adapter.resetPassword},
 	)
 }
 
@@ -94,6 +138,18 @@ func (UnimplementedSessionServiceHandler) GetSession(context.Context, *v1.GetSes
 
 func (UnimplementedSessionServiceHandler) Logout(context.Context, *v1.LogoutRequest) (*v1.LogoutResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.SessionService.Logout is not implemented")
+}
+
+func (UnimplementedSessionServiceHandler) SignIn(context.Context, *v1.SignInRequest) (*v1.SignInResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.SessionService.SignIn is not implemented")
+}
+
+func (UnimplementedSessionServiceHandler) GetPasswordReset(context.Context, *v1.GetPasswordResetRequest) (*v1.GetPasswordResetResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.SessionService.GetPasswordReset is not implemented")
+}
+
+func (UnimplementedSessionServiceHandler) ResetPassword(context.Context, *v1.ResetPasswordRequest) (*v1.ResetPasswordResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "yourspotify.v1.SessionService.ResetPassword is not implemented")
 }
 
 type sessionServiceClient struct {
@@ -111,6 +167,30 @@ func (c *sessionServiceClient) GetSession(ctx context.Context, req *v1.GetSessio
 func (c *sessionServiceClient) Logout(ctx context.Context, req *v1.LogoutRequest) (*v1.LogoutResponse, error) {
 	var res v1.LogoutResponse
 	if err := c.client.CallUnary(ctx, sessionServiceLogoutSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *sessionServiceClient) SignIn(ctx context.Context, req *v1.SignInRequest) (*v1.SignInResponse, error) {
+	var res v1.SignInResponse
+	if err := c.client.CallUnary(ctx, sessionServiceSignInSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *sessionServiceClient) GetPasswordReset(ctx context.Context, req *v1.GetPasswordResetRequest) (*v1.GetPasswordResetResponse, error) {
+	var res v1.GetPasswordResetResponse
+	if err := c.client.CallUnary(ctx, sessionServiceGetPasswordResetSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *sessionServiceClient) ResetPassword(ctx context.Context, req *v1.ResetPasswordRequest) (*v1.ResetPasswordResponse, error) {
+	var res v1.ResetPasswordResponse
+	if err := c.client.CallUnary(ctx, sessionServiceResetPasswordSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -136,6 +216,42 @@ func (h sessionServiceHandler) logout(ctx context.Context, _ connect.Spec, strea
 		return err
 	}
 	res, err := h.svc.Logout(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h sessionServiceHandler) signIn(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SignInRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SignIn(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h sessionServiceHandler) getPasswordReset(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetPasswordResetRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetPasswordReset(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h sessionServiceHandler) resetPassword(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ResetPasswordRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ResetPassword(ctx, &req)
 	if err != nil {
 		return err
 	}

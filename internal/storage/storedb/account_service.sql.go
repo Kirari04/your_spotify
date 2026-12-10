@@ -81,9 +81,12 @@ func (q *Queries) GetAdminInstanceSettings(ctx context.Context, actorID int64) (
 }
 
 const listAdminAccountSummaries = `-- name: ListAdminAccountSummaries :many
-SELECT id, display_name, admin, spotify_reauth_required FROM users
+SELECT users.id, users.display_name, users.admin, users.spotify_reauth_required,
+    COALESCE(local_credentials.username, '') AS local_username
+FROM users
+LEFT JOIN local_credentials ON local_credentials.user_id = users.id
 WHERE EXISTS (SELECT 1 FROM users AS actor WHERE actor.id = ?1 AND actor.admin)
-ORDER BY id
+ORDER BY users.id
 `
 
 type ListAdminAccountSummariesRow struct {
@@ -91,6 +94,7 @@ type ListAdminAccountSummariesRow struct {
 	DisplayName           string
 	Admin                 bool
 	SpotifyReauthRequired bool
+	LocalUsername         string
 }
 
 func (q *Queries) ListAdminAccountSummaries(ctx context.Context, actorID int64) ([]ListAdminAccountSummariesRow, error) {
@@ -107,6 +111,7 @@ func (q *Queries) ListAdminAccountSummaries(ctx context.Context, actorID int64) 
 			&i.DisplayName,
 			&i.Admin,
 			&i.SpotifyReauthRequired,
+			&i.LocalUsername,
 		); err != nil {
 			return nil, err
 		}

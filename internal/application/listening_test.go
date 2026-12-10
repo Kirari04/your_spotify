@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Kirari04/your_spotify/internal/httpserver"
+	"github.com/Kirari04/your_spotify/internal/localauth"
 	"github.com/Kirari04/your_spotify/internal/oauthflow"
 	"github.com/Kirari04/your_spotify/internal/session"
 	"github.com/Kirari04/your_spotify/internal/spotify"
@@ -81,7 +82,7 @@ func TestSpotifyLoginPollAndImportFeedStatistics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	configureRPC(&serverConfig, db, time.UTC, client, imports, nil, nil)
+	configureRPC(&serverConfig, db, localauth.New(db), time.UTC, client, imports, nil, nil)
 	handler, err := httpserver.New(serverConfig)
 	if err != nil {
 		t.Fatal(err)

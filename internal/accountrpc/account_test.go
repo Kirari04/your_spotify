@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/Kirari04/your_spotify/internal/accountrpc"
 	v1 "github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1"
 	"github.com/Kirari04/your_spotify/internal/gen/yourspotify/v1/yourspotifyv1connect"
+	"github.com/Kirari04/your_spotify/internal/localauth"
 	"github.com/Kirari04/your_spotify/internal/storage"
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -52,6 +54,8 @@ func setup(t *testing.T) fixture {
 	admin := createUser(t, db, "Admin", adminCookie, true)
 	user := createUser(t, db, "Listener", userCookie, false)
 
+	publicURL, err := url.Parse("https://stats.example.test")
+	must(t, err)
 	svc := accountrpc.New(db, func(ctx context.Context) (int64, error) {
 		token, _ := ctx.Value(cookieKey{}).(string)
 		hash := sha256.Sum256([]byte(token))
@@ -62,7 +66,10 @@ func setup(t *testing.T) fixture {
 			return 0, nil
 		}
 		return record.ID, err
-	})
+	}, func(ctx context.Context) ([32]byte, bool) {
+		token, ok := ctx.Value(cookieKey{}).(string)
+		return sha256.Sum256([]byte(token)), ok
+	}, localauth.New(db), publicURL)
 	server := connect.NewServer()
 	yourspotifyv1connect.RegisterAccountServiceHandler(server, svc)
 	mux := http.NewServeMux()

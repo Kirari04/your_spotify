@@ -90,7 +90,7 @@ func (s *service) ListUsers(ctx context.Context, _ *v1.ListUsersRequest) (*v1.Li
 	for _, row := range rows {
 		users = append(users, &v1.ListedUser{
 			Id: strconv.FormatInt(row.ID, 10), DisplayName: row.DisplayName,
-			Admin: row.Admin, SpotifyReauthRequired: row.SpotifyReauthRequired,
+			Admin: row.Admin, SpotifyReauthRequired: row.SpotifyReauthRequired, LocalUsername: row.LocalUsername,
 		})
 	}
 	return &v1.ListUsersResponse{Users: users}, nil

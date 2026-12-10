@@ -9,6 +9,7 @@ After you [install YourSpotify](./installation.md) and sign in:
 3. **Bring in your past.** Charts and insights look sparse until YourSpotify has enough history. [Import your Spotify data](./imports.md) to fill in earlier years.
 4. **Explore.** Use **Overview** for totals and trends, **Charts** for your top songs, artists and albums, and the [insights](#listening-insights) for patterns. Press <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> on a Mac) or select **Search** to jump to any song, artist or album.
 5. **Share if you like.** Under **Settings → Account**, create a read-only link to your statistics for friends.
+6. **Add a password if you like.** [Password sign-in](#password-sign-in) lets you log in without Spotify.
 
 Charts, Overview, and Recap give the main artist and each featured artist one play and its full duration. An artist's share is the percentage of all your plays that credit that artist. A play can count toward several artists' shares. The rank on an artist's page uses the same plays as its calendar and history.
 
@@ -65,16 +66,26 @@ Spotify only accepts playback commands from Premium accounts and from devices th
 
 You can save lists such as hooked songs, forgotten favorites, and evergreen songs as Spotify playlists. Remove individual listens from **History** to exclude them from statistics. Use **Undo** or the removed listens list in Settings to restore them.
 
+## Password sign-in
+
+Every account starts by signing in with Spotify. After that, you can also log in with a username and password, for example in a new browser while Spotify is blocking the server. You get the same account, role and statistics either way, and YourSpotify keeps collecting your plays through your Spotify connection.
+
+To turn it on, open **Settings → Account** and find **Password sign-in**. The username field suggests a name made from your Spotify username, or from your display name when that gives nothing usable. Keep it or choose another, enter a password twice and select **Turn on password sign-in**. Usernames have 3 to 32 lowercase letters, digits, dots, hyphens or underscores, start and end with a letter or digit, and are unique on the instance regardless of capitalization. Passwords need at least 8 characters. Come back to the same panel to change your username or password; leave the password fields empty to keep the current password.
+
+On the login page, enter your username and password below **Log in with Spotify**. After several wrong passwords in a row, YourSpotify makes you wait before trying again, starting at 30 seconds and up to 15 minutes.
+
+If you forget your password, ask an administrator for a reset link. The link works once and expires after an hour. It opens a page where you set a new password, and accounts without a username choose one there too. Saving it signs your account out on every device; then log in with the new password. If no administrator can log in, the person running the server can [reset a password from the command line](./go-rewrite.md#reset-a-password-from-the-command-line).
+
 ## Admin panel
 
 Administrators open the admin panel with **Admin** in the sidebar or the account menu, or under **More** on a phone. Other people don't see it, and the server refuses its requests from anyone who is not an administrator. Each section has its own address:
 
 - **Overview** shows the number of accounts and stored listens, the size of the database, the version, Spotify request use against the limits, background work, and the instance switches. When a newer release is out, it names the version and links to its release notes.
-- **Users** lists every account with its role. Make someone an administrator, remove the role, delete an account with its history, or close registrations. The instance always keeps at least one administrator.
+- **Users** lists every account with its role and its username for [password sign-in](#password-sign-in). Make someone an administrator, remove the role, delete an account with its history, or close registrations. The instance always keeps at least one administrator. **Reset link** creates a password reset link for an account. Copy it and send it to that person yourself; YourSpotify does not send email. Creating a new link replaces the account's earlier one.
 - **Spotify & limits** shows the requests YourSpotify sent to Spotify by period and source, recent rate limits, any block from Spotify, and the [request limits](./imports.md) that pause background work.
 - **Data & maintenance** shows history imports from every account, MusicBrainz genre lookups, and the lookup and merge of duplicate songs by ISRC, and explains how to [back up](./backup.md).
 - **Features** turns registrations and [Affinity](#affinity) on or off for everyone.
 
 When a newer release is out, administrators see a popup in the bottom-right corner on every page, with links to the [update steps](./backup.md#update-with-docker-compose) and the release notes, and **Admin** in the navigation gets a dot. Closing the popup hides it for a day. The next release shows it again right away. To turn the check off, set `DISABLE_UPDATE_CHECK`.
 
-**Settings** holds only your own account: your display name, theme, Spotify connection and share link, your time zone and statistics preferences, removed listens, blacklisted artists, and your imports.
+**Settings** holds only your own account: your display name, theme, Spotify connection, share link and password sign-in, your time zone and statistics preferences, removed listens, blacklisted artists, and your imports.

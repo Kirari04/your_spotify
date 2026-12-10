@@ -100,6 +100,13 @@ export const router = createRouter({
       },
     },
     {
+      path: "/reset-password",
+      name: "reset-password",
+      component: () => import("./ResetPasswordPage.vue"),
+      // Opens with or without a session. The token is in the URL fragment.
+      meta: { standalone: true },
+    },
+    {
       path: "/registrations-disabled",
       name: "registrations-disabled",
       component: () => import("./LoginPage.vue"),
@@ -191,6 +198,7 @@ function returnRoute(path: string) {
   if (
     !resolved.name ||
     resolved.meta.sharedStatistics ||
+    resolved.meta.standalone ||
     ["login", "not-found", "registrations-disabled"].includes(
       String(resolved.name),
     )
