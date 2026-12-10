@@ -25,6 +25,7 @@ async function installFixture(
   options: {
     authenticated?: boolean;
     failOnce?: boolean;
+    failOlderPageOnce?: boolean;
     empty?: boolean;
     reauth?: boolean;
     dateFormat?: string;
@@ -39,6 +40,7 @@ async function installFixture(
 ) {
   let authenticated = options.authenticated ?? true;
   let failList = options.failOnce ?? false;
+  let failOlderPage = options.failOlderPageOnce ?? false;
   let theme = "follow";
   const listens = options.empty ? [] : structuredClone(fixture);
   const updated: string[][] = [];
@@ -107,6 +109,10 @@ async function installFixture(
     }
     if (method === "ListHistory") {
       await options.waitForHistory;
+      if (failOlderPage && request.pageToken) {
+        failOlderPage = false;
+        return route.fulfill({ status: 500, json: { code: "internal" } });
+      }
       if (failList && request.pageSize !== 1) {
         failList = false;
         return route.fulfill({
@@ -239,7 +245,7 @@ for (const colorScheme of ["dark", "light"] as const) {
   });
 }
 
-test("loads the desktop list, fetches a second page, removes a keyboard selection and undoes it", async ({
+test("loads more history on scroll, removes a keyboard selection and undoes it", async ({
   page,
 }) => {
   const { updated } = await installFixture(page);
@@ -261,10 +267,10 @@ test("loads the desktop list, fetches a second page, removes a keyboard selectio
   await expect(grid.locator('[tabindex="0"]')).toHaveCount(1);
   await expect(first).toHaveAttribute("tabindex", "0");
 
-  await page
-    .getByRole("button", { name: "Load more" })
-    .scrollIntoViewIfNeeded();
-  await expect(page.locator("[data-listen-id='1']")).toBeVisible();
+  const last = page.locator("[data-listen-id='1']");
+  await expect(last).toHaveCount(0);
+  await page.locator("[data-listen-id='3']").scrollIntoViewIfNeeded();
+  await expect(last).toBeVisible();
   await first.focus();
   await first.press("Space");
   await first.press("ArrowDown");
@@ -307,6 +313,20 @@ test("loads the desktop list, fetches a second page, removes a keyboard selectio
   await dismiss.press("Escape");
   await expect(dismiss).toHaveCount(0);
   await expect(first).toBeFocused();
+});
+
+test("history keeps loaded listens visible when retrying an older page", async ({
+  page,
+}) => {
+  await installFixture(page, { failOlderPageOnce: true });
+  await page.goto("/history");
+  await page.locator("[data-listen-id='3']").scrollIntoViewIfNeeded();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Could not load more listens.",
+  );
+  await expect(page.locator("[data-listen-id='42']")).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("[data-listen-id='1']")).toBeVisible();
 });
 
 test("period controls filter the list while keeping the all-time hero and support retry", async ({
@@ -620,6 +640,21 @@ test.describe("touch history", () => {
     isMobile: true,
     viewport: { width: 390, height: 844 },
   });
+
+  for (const colorScheme of ["dark", "light"] as const) {
+    test(`loads more history near the end of the phone list in ${colorScheme} mode`, async ({
+      page,
+    }) => {
+      await installFixture(page);
+      await page.emulateMedia({ colorScheme });
+      await page.goto("/history");
+
+      const last = page.locator("[data-listen-id='1']");
+      await expect(last).toHaveCount(0);
+      await page.locator("[data-listen-id='3']").scrollIntoViewIfNeeded();
+      await expect(last).toBeVisible();
+    });
+  }
 
   test("opens the row menu on a long press", async ({ page }) => {
     await installFixture(page);

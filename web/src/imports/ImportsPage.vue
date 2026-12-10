@@ -9,6 +9,7 @@ import { computed, nextTick, ref, watch } from "vue";
 
 import { expireSessionOn, queryClient, refreshListeningData } from "../api";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
+import { useScrollPagination } from "../components/useScrollPagination";
 import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import type {
   HistoryImport,
@@ -38,16 +39,7 @@ const props = defineProps<{ user: SessionUser }>();
 const key = computed(() => ["imports", props.user.id] as const);
 const locale = computed(() => dateLocale(props.user.dateFormat));
 const zone = computed(() => timeZoneOrLocal(props.user.timezone));
-const {
-  data,
-  isPending,
-  isError,
-  isFetching,
-  isFetchingNextPage,
-  hasNextPage,
-  fetchNextPage,
-  refetch,
-} = useInfiniteQuery({
+const imports = useInfiniteQuery({
   queryKey: key,
   initialPageParam: "",
   queryFn: async ({ pageParam, signal }) => {
@@ -69,6 +61,17 @@ const {
     ),
   gcTime: 0,
 });
+const {
+  data,
+  isPending,
+  isError,
+  isFetching,
+  isFetchingNextPage,
+  isFetchNextPageError,
+  hasNextPage,
+  fetchNextPage,
+  refetch,
+} = imports;
 const jobs = computed(
   () => data.value?.pages.flatMap((page) => page.imports) ?? [],
 );
@@ -252,6 +255,7 @@ const manage = useMutation({
 });
 // Row actions stay available while files upload.
 const busy = computed(() => manage.isPending.value);
+const pageEnd = useScrollPagination(imports, () => !busy.value);
 const pendingAction = computed(() =>
   manage.isPending.value ? manage.variables.value : undefined,
 );
@@ -406,7 +410,7 @@ function act(action: Action, id: string) {
         {{ actionError }}
       </p>
       <p class="settings-status feedback" role="status">{{ actionMessage }}</p>
-      <div v-if="isError" class="list-error">
+      <div v-if="isError && !isFetchNextPageError" class="list-error">
         <p class="settings-error" role="alert">
           Could not load import history.
         </p>
@@ -453,18 +457,24 @@ function act(action: Action, id: string) {
           @retry="act('retry', job.id)"
           @clear="act('clear', job.id)" />
       </ul>
-      <button
-        v-if="hasNextPage"
-        class="button older"
-        type="button"
-        :disabled="isFetching || busy"
-        :aria-busy="isFetchingNextPage"
-        @click="fetchNextPage()">
-        <span class="stable-label">
-          <span :aria-hidden="isFetchingNextPage">Load older imports</span>
-          <span :aria-hidden="!isFetchingNextPage">Loading imports…</span>
-        </span>
-      </button>
+      <div v-if="hasNextPage" ref="pageEnd" aria-hidden="true"></div>
+      <p
+        :class="isFetchingNextPage ? 'settings-status' : 'sr-only'"
+        role="status">
+        {{ isFetchingNextPage ? "Loading imports…" : "" }}
+      </p>
+      <div
+        v-if="isFetchNextPageError && !isFetchingNextPage"
+        class="list-error">
+        <p class="settings-error" role="alert">Could not load older imports.</p>
+        <button
+          class="button"
+          type="button"
+          :disabled="isFetching || busy"
+          @click="fetchNextPage({ cancelRefetch: false })">
+          Try again
+        </button>
+      </div>
     </section>
   </div>
 </template>
@@ -575,9 +585,6 @@ legend {
   margin: 0;
   padding: 0;
   border-top: 1px solid var(--line);
-}
-.older {
-  margin-top: 12px;
 }
 .job-skeleton {
   display: grid;

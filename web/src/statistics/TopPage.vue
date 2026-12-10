@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useRoute } from "vue-router";
 
 import PageHero from "../components/PageHero.vue";
+import { useScrollPagination } from "../components/useScrollPagination";
 import { RankingMetric } from "../gen/yourspotify/v1/statistics_pb";
 import { isSpotifyTrack, usePlaybackActions } from "../playback/actions";
 import PlaybackFeedback from "../playback/PlaybackFeedback.vue";
@@ -26,6 +27,7 @@ const category = computed(
   () => catalog.find((item) => item.path === route.params.kind) ?? catalog[0],
 );
 const top = useTopPages(context, () => category.value, 50);
+const pageEnd = useScrollPagination(top, () => context.enabled.value);
 const items = computed(() => {
   const seen = new Set<string>();
   return (top.data.value?.pages.flatMap((page) => page.items) ?? []).filter(
@@ -179,6 +181,17 @@ const tabQuery = computed(() => ({
             </template>
           </RankRows>
         </QueryState>
+        <div
+          v-if="top.hasNextPage.value"
+          ref="pageEnd"
+          aria-hidden="true"></div>
+        <p class="sr-only" role="status">
+          {{
+            top.isFetchingNextPage.value
+              ? `Loading ${category.label.toLowerCase()}…`
+              : ""
+          }}
+        </p>
         <StatsSkeleton
           v-if="top.isFetchingNextPage.value"
           class="top-more"
@@ -186,33 +199,18 @@ const tabQuery = computed(() => ({
           :count="3"
           :round="category.detail === 'artist'"
           full />
-        <p
-          v-if="top.isFetchNextPageError.value"
-          class="stats-message"
-          role="alert">
-          Could not load more {{ category.label.toLowerCase() }}.
-        </p>
-        <button
-          v-if="
-            top.hasNextPage.value || (top.data.value?.pages.length ?? 0) > 1
-          "
-          type="button"
-          class="button load-more"
-          :aria-disabled="top.isFetching.value || !top.hasNextPage.value"
-          :aria-busy="top.isFetchingNextPage.value || undefined"
-          @click="
-            !top.isFetching.value &&
-            top.hasNextPage.value &&
-            top.fetchNextPage()
-          ">
-          {{
-            top.isFetchingNextPage.value
-              ? "Loading…"
-              : top.hasNextPage.value
-                ? "Load more"
-                : "All results loaded"
-          }}
-        </button>
+        <template v-else-if="top.isFetchNextPageError.value">
+          <p class="stats-message" role="alert">
+            Could not load more {{ category.label.toLowerCase() }}.
+          </p>
+          <button
+            type="button"
+            class="button"
+            :disabled="top.isFetching.value"
+            @click="top.fetchNextPage({ cancelRefetch: false })">
+            Try again
+          </button>
+        </template>
       </StatsSection>
     </QueryState>
     <PlaybackFeedback :actions="playback" />
@@ -223,13 +221,7 @@ const tabQuery = computed(() => ({
 .ranking-with-actions {
   margin-inline-end: 40px;
 }
-.load-more {
-  margin-block-start: 16px;
-}
 .top-more {
   border-top: 1px solid var(--line);
-}
-.load-more[aria-disabled="true"] {
-  cursor: default;
 }
 </style>
