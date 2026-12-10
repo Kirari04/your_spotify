@@ -131,6 +131,7 @@ const sections = [
 test("an admin finds the admin panel and deep links each section", async ({
   page,
 }) => {
+  await page.clock.setFixedTime(new Date("2026-12-10T12:00:00Z"));
   await fakeInstance(page);
   await page.goto("/history");
   const main = page.getByRole("navigation", { name: "Main" });
@@ -192,7 +193,8 @@ test("an admin finds the admin panel and deep links each section", async ({
   await expect(
     listener.getByRole("img", { name: /Tracking timeline/ }),
   ).toBeVisible();
-  await expect(listener).toContainText("Interruption details (2)");
+  await expect(listener).toContainText("No successful tracking check since");
+  await expect(listener).toContainText("Interruption details (3)");
 
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("menuitem", { name: "Admin" }).click();
