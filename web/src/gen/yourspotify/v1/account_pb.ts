@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file yourspotify/v1/account.proto.
  */
 export const file_yourspotify_v1_account: GenFile = /*@__PURE__*/
-  fileDesc("Chx5b3Vyc3BvdGlmeS92MS9hY2NvdW50LnByb3RvEg55b3Vyc3BvdGlmeS52MSKrAQoLUHJlZmVyZW5jZXMSDQoFdGhlbWUYASABKAkSEAoIdGltZXpvbmUYAiABKAkSEwoLZGF0ZV9mb3JtYXQYAyABKAkSFgoOd2Vla19zdGFydHNfb24YBCABKA0SDgoGbWV0cmljGAUgASgJEhQKDHN0YXRzX3BlcmlvZBgGIAEoCRIRCgl0b3BfaXRlbXMYByABKA0SFQoNZ3JvdXBfaGlzdG9yeRgIIAEoCCIXChVHZXRQcmVmZXJlbmNlc1JlcXVlc3QidQoWR2V0UHJlZmVyZW5jZXNSZXNwb25zZRIwCgtwcmVmZXJlbmNlcxgBIAEoCzIbLnlvdXJzcG90aWZ5LnYxLlByZWZlcmVuY2VzEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtzaGFyZV90b2tlbhgDIAEoCSLWAgoYVXBkYXRlUHJlZmVyZW5jZXNSZXF1ZXN0EhIKBXRoZW1lGAEgASgJSACIAQESFQoIdGltZXpvbmUYAiABKAlIAYgBARIYCgtkYXRlX2Zvcm1hdBgDIAEoCUgCiAEBEhsKDndlZWtfc3RhcnRzX29uGAQgASgNSAOIAQESEwoGbWV0cmljGAUgASgJSASIAQESGQoMc3RhdHNfcGVyaW9kGAYgASgJSAWIAQESFgoJdG9wX2l0ZW1zGAcgASgNSAaIAQESGgoNZ3JvdXBfaGlzdG9yeRgIIAEoCEgHiAEBQggKBl90aGVtZUILCglfdGltZXpvbmVCDgoMX2RhdGVfZm9ybWF0QhEKD193ZWVrX3N0YXJ0c19vbkIJCgdfbWV0cmljQg8KDV9zdGF0c19wZXJpb2RCDAoKX3RvcF9pdGVtc0IQCg5fZ3JvdXBfaGlzdG9yeSJNChlVcGRhdGVQcmVmZXJlbmNlc1Jlc3BvbnNlEjAKC3ByZWZlcmVuY2VzGAEgASgLMhsueW91cnNwb3RpZnkudjEuUHJlZmVyZW5jZXMiMAoYQ2hhbmdlRGlzcGxheU5hbWVSZXF1ZXN0EhQKDGRpc3BsYXlfbmFtZRgBIAEoCSIxChlDaGFuZ2VEaXNwbGF5TmFtZVJlc3BvbnNlEhQKDGRpc3BsYXlfbmFtZRgBIAEoCSKfAQoWTWFuYWdlU2hhcmVMaW5rUmVxdWVzdBI9CgZhY3Rpb24YASABKA4yLS55b3Vyc3BvdGlmeS52MS5NYW5hZ2VTaGFyZUxpbmtSZXF1ZXN0LkFjdGlvbiJGCgZBY3Rpb24SFgoSQUNUSU9OX1VOU1BFQ0lGSUVEEAASEQoNQUNUSU9OX1JPVEFURRABEhEKDUFDVElPTl9SRVZPS0UQAiIuChdNYW5hZ2VTaGFyZUxpbmtSZXNwb25zZRITCgtzaGFyZV90b2tlbhgBIAEoCSKBAQoNQWRtaW5TZXR0aW5ncxIbChNhbGxvd19yZWdpc3RyYXRpb25zGAEgASgIEhYKDmFsbG93X2FmZmluaXR5GAIgASgIEhwKFHNwb3RpZnlfZGFpbHlfYnVkZ2V0GAMgASgNEh0KFXNwb3RpZnlfaG91cmx5X2J1ZGdldBgEIAEoDSIZChdHZXRBZG1pblNldHRpbmdzUmVxdWVzdCJLChhHZXRBZG1pblNldHRpbmdzUmVzcG9uc2USLwoIc2V0dGluZ3MYASABKAsyHS55b3Vyc3BvdGlmeS52MS5BZG1pblNldHRpbmdzIoACChpVcGRhdGVBZG1pblNldHRpbmdzUmVxdWVzdBIgChNhbGxvd19yZWdpc3RyYXRpb25zGAEgASgISACIAQESGwoOYWxsb3dfYWZmaW5pdHkYAiABKAhIAYgBARIhChRzcG90aWZ5X2RhaWx5X2J1ZGdldBgDIAEoDUgCiAEBEiIKFXNwb3RpZnlfaG91cmx5X2J1ZGdldBgEIAEoDUgDiAEBQhYKFF9hbGxvd19yZWdpc3RyYXRpb25zQhEKD19hbGxvd19hZmZpbml0eUIXChVfc3BvdGlmeV9kYWlseV9idWRnZXRCGAoWX3Nwb3RpZnlfaG91cmx5X2J1ZGdldCJOChtVcGRhdGVBZG1pblNldHRpbmdzUmVzcG9uc2USLwoIc2V0dGluZ3MYASABKAsyHS55b3Vyc3BvdGlmeS52MS5BZG1pblNldHRpbmdzIhIKEExpc3RVc2Vyc1JlcXVlc3QidgoKTGlzdGVkVXNlchIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSDQoFYWRtaW4YAyABKAgSHwoXc3BvdGlmeV9yZWF1dGhfcmVxdWlyZWQYBCABKAgSFgoObG9jYWxfdXNlcm5hbWUYBSABKAkiPgoRTGlzdFVzZXJzUmVzcG9uc2USKQoFdXNlcnMYASADKAsyGi55b3Vyc3BvdGlmeS52MS5MaXN0ZWRVc2VyIjAKE1NldFVzZXJBZG1pblJlcXVlc3QSCgoCaWQYASABKAkSDQoFYWRtaW4YAiABKAgiFgoUU2V0VXNlckFkbWluUmVzcG9uc2UiHwoRRGVsZXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkiFAoSRGVsZXRlVXNlclJlc3BvbnNlIhYKFEdldExvY2FsTG9naW5SZXF1ZXN0IkUKFUdldExvY2FsTG9naW5SZXNwb25zZRIQCgh1c2VybmFtZRgBIAEoCRIaChJzdWdnZXN0ZWRfdXNlcm5hbWUYAiABKAkiOgoUU2V0TG9jYWxMb2dpblJlcXVlc3QSEAoIdXNlcm5hbWUYASABKAkSEAoIcGFzc3dvcmQYAiABKAkiKQoVU2V0TG9jYWxMb2dpblJlc3BvbnNlEhAKCHVzZXJuYW1lGAEgASgJIiwKHkNyZWF0ZVBhc3N3b3JkUmVzZXRMaW5rUmVxdWVzdBIKCgJpZBgBIAEoCSJeCh9DcmVhdGVQYXNzd29yZFJlc2V0TGlua1Jlc3BvbnNlEgsKA3VybBgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKFAQoMSGlzdG9yeVJlYWR5EhMKC2FkZGVkX3BsYXlzGAEgASgEEi8KC29sZGVzdF9wbGF5GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtmaW5pc2hlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAinQEKCk9uYm9hcmRpbmcSHwoXZ2V0dGluZ19zdGFydGVkX3BlbmRpbmcYASABKAgSGgoSc3RhdHNfaGludF9wZW5kaW5nGAIgASgIEh0KFWhpc3RvcnlfcmVhZHlfcGVuZGluZxgDIAEoCBIzCg1oaXN0b3J5X3JlYWR5GAQgASgLMhwueW91cnNwb3RpZnkudjEuSGlzdG9yeVJlYWR5IhYKFEdldE9uYm9hcmRpbmdSZXF1ZXN0IkcKFUdldE9uYm9hcmRpbmdSZXNwb25zZRIuCgpvbmJvYXJkaW5nGAEgASgLMhoueW91cnNwb3RpZnkudjEuT25ib2FyZGluZyJLChtGaW5pc2hPbmJvYXJkaW5nU3RlcFJlcXVlc3QSLAoEc3RlcBgBIAEoDjIeLnlvdXJzcG90aWZ5LnYxLk9uYm9hcmRpbmdTdGVwIk4KHEZpbmlzaE9uYm9hcmRpbmdTdGVwUmVzcG9uc2USLgoKb25ib2FyZGluZxgBIAEoCzIaLnlvdXJzcG90aWZ5LnYxLk9uYm9hcmRpbmcqmQEKDk9uYm9hcmRpbmdTdGVwEh8KG09OQk9BUkRJTkdfU1RFUF9VTlNQRUNJRklFRBAAEiMKH09OQk9BUkRJTkdfU1RFUF9HRVRUSU5HX1NUQVJURUQQARIeChpPTkJPQVJESU5HX1NURVBfU1RBVFNfSElOVBACEiEKHU9OQk9BUkRJTkdfU1RFUF9ISVNUT1JZX1JFQURZEAMyiwsKDkFjY291bnRTZXJ2aWNlEl8KDkdldFByZWZlcmVuY2VzEiUueW91cnNwb3RpZnkudjEuR2V0UHJlZmVyZW5jZXNSZXF1ZXN0GiYueW91cnNwb3RpZnkudjEuR2V0UHJlZmVyZW5jZXNSZXNwb25zZRJoChFVcGRhdGVQcmVmZXJlbmNlcxIoLnlvdXJzcG90aWZ5LnYxLlVwZGF0ZVByZWZlcmVuY2VzUmVxdWVzdBopLnlvdXJzcG90aWZ5LnYxLlVwZGF0ZVByZWZlcmVuY2VzUmVzcG9uc2USaAoRQ2hhbmdlRGlzcGxheU5hbWUSKC55b3Vyc3BvdGlmeS52MS5DaGFuZ2VEaXNwbGF5TmFtZVJlcXVlc3QaKS55b3Vyc3BvdGlmeS52MS5DaGFuZ2VEaXNwbGF5TmFtZVJlc3BvbnNlEmIKD01hbmFnZVNoYXJlTGluaxImLnlvdXJzcG90aWZ5LnYxLk1hbmFnZVNoYXJlTGlua1JlcXVlc3QaJy55b3Vyc3BvdGlmeS52MS5NYW5hZ2VTaGFyZUxpbmtSZXNwb25zZRJlChBHZXRBZG1pblNldHRpbmdzEicueW91cnNwb3RpZnkudjEuR2V0QWRtaW5TZXR0aW5nc1JlcXVlc3QaKC55b3Vyc3BvdGlmeS52MS5HZXRBZG1pblNldHRpbmdzUmVzcG9uc2USbgoTVXBkYXRlQWRtaW5TZXR0aW5ncxIqLnlvdXJzcG90aWZ5LnYxLlVwZGF0ZUFkbWluU2V0dGluZ3NSZXF1ZXN0GisueW91cnNwb3RpZnkudjEuVXBkYXRlQWRtaW5TZXR0aW5nc1Jlc3BvbnNlElAKCUxpc3RVc2VycxIgLnlvdXJzcG90aWZ5LnYxLkxpc3RVc2Vyc1JlcXVlc3QaIS55b3Vyc3BvdGlmeS52MS5MaXN0VXNlcnNSZXNwb25zZRJZCgxTZXRVc2VyQWRtaW4SIy55b3Vyc3BvdGlmeS52MS5TZXRVc2VyQWRtaW5SZXF1ZXN0GiQueW91cnNwb3RpZnkudjEuU2V0VXNlckFkbWluUmVzcG9uc2USUwoKRGVsZXRlVXNlchIhLnlvdXJzcG90aWZ5LnYxLkRlbGV0ZVVzZXJSZXF1ZXN0GiIueW91cnNwb3RpZnkudjEuRGVsZXRlVXNlclJlc3BvbnNlElwKDUdldExvY2FsTG9naW4SJC55b3Vyc3BvdGlmeS52MS5HZXRMb2NhbExvZ2luUmVxdWVzdBolLnlvdXJzcG90aWZ5LnYxLkdldExvY2FsTG9naW5SZXNwb25zZRJcCg1TZXRMb2NhbExvZ2luEiQueW91cnNwb3RpZnkudjEuU2V0TG9jYWxMb2dpblJlcXVlc3QaJS55b3Vyc3BvdGlmeS52MS5TZXRMb2NhbExvZ2luUmVzcG9uc2USegoXQ3JlYXRlUGFzc3dvcmRSZXNldExpbmsSLi55b3Vyc3BvdGlmeS52MS5DcmVhdGVQYXNzd29yZFJlc2V0TGlua1JlcXVlc3QaLy55b3Vyc3BvdGlmeS52MS5DcmVhdGVQYXNzd29yZFJlc2V0TGlua1Jlc3BvbnNlElwKDUdldE9uYm9hcmRpbmcSJC55b3Vyc3BvdGlmeS52MS5HZXRPbmJvYXJkaW5nUmVxdWVzdBolLnlvdXJzcG90aWZ5LnYxLkdldE9uYm9hcmRpbmdSZXNwb25zZRJxChRGaW5pc2hPbmJvYXJkaW5nU3RlcBIrLnlvdXJzcG90aWZ5LnYxLkZpbmlzaE9uYm9hcmRpbmdTdGVwUmVxdWVzdBosLnlvdXJzcG90aWZ5LnYxLkZpbmlzaE9uYm9hcmRpbmdTdGVwUmVzcG9uc2VCTFpKZ2l0aHViLmNvbS9LaXJhcmkwNC95b3VyX3Nwb3RpZnkvaW50ZXJuYWwvZ2VuL3lvdXJzcG90aWZ5L3YxO3lvdXJzcG90aWZ5djFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("Chx5b3Vyc3BvdGlmeS92MS9hY2NvdW50LnByb3RvEg55b3Vyc3BvdGlmeS52MSKrAQoLUHJlZmVyZW5jZXMSDQoFdGhlbWUYASABKAkSEAoIdGltZXpvbmUYAiABKAkSEwoLZGF0ZV9mb3JtYXQYAyABKAkSFgoOd2Vla19zdGFydHNfb24YBCABKA0SDgoGbWV0cmljGAUgASgJEhQKDHN0YXRzX3BlcmlvZBgGIAEoCRIRCgl0b3BfaXRlbXMYByABKA0SFQoNZ3JvdXBfaGlzdG9yeRgIIAEoCCIXChVHZXRQcmVmZXJlbmNlc1JlcXVlc3QipwEKFkdldFByZWZlcmVuY2VzUmVzcG9uc2USMAoLcHJlZmVyZW5jZXMYASABKAsyGy55b3Vyc3BvdGlmeS52MS5QcmVmZXJlbmNlcxIUCgxkaXNwbGF5X25hbWUYAiABKAkSEwoLc2hhcmVfdG9rZW4YAyABKAkSMAoIdHJhY2tpbmcYBCABKAsyHi55b3Vyc3BvdGlmeS52MS5UcmFja2luZ1N0YXR1cyKOAgoOVHJhY2tpbmdTdGF0dXMSMwoPbGFzdF9jaGVja2VkX2F0GAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIaChJpbnRlcnJ1cHRpb25fY291bnQYAiABKAQSMgoOcmVjb3JkZWRfc2luY2UYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjsKDWludGVycnVwdGlvbnMYBCADKAsyJC55b3Vyc3BvdGlmeS52MS5UcmFja2luZ0ludGVycnVwdGlvbhI6Cg1pbXBvcnRfcmFuZ2VzGAUgAygLMiMueW91cnNwb3RpZnkudjEuVHJhY2tpbmdJbXBvcnRSYW5nZSJ6ChNUcmFja2luZ0ltcG9ydFJhbmdlEjEKDWZpcnN0X3BsYXlfYXQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGxhc3RfcGxheV9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAi/gEKFFRyYWNraW5nSW50ZXJydXB0aW9uEi4KCnN0YXJ0ZWRfYXQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI5CgVjYXVzZRgDIAEoDjIqLnlvdXJzcG90aWZ5LnYxLlRyYWNraW5nSW50ZXJydXB0aW9uLkNhdXNlIk0KBUNhdXNlEhUKEUNBVVNFX1VOU1BFQ0lGSUVEEAASFwoTQ0FVU0VfQVVUSE9SSVpBVElPThABEhQKEENBVVNFX0NPTExFQ1RJT04QAiLWAgoYVXBkYXRlUHJlZmVyZW5jZXNSZXF1ZXN0EhIKBXRoZW1lGAEgASgJSACIAQESFQoIdGltZXpvbmUYAiABKAlIAYgBARIYCgtkYXRlX2Zvcm1hdBgDIAEoCUgCiAEBEhsKDndlZWtfc3RhcnRzX29uGAQgASgNSAOIAQESEwoGbWV0cmljGAUgASgJSASIAQESGQoMc3RhdHNfcGVyaW9kGAYgASgJSAWIAQESFgoJdG9wX2l0ZW1zGAcgASgNSAaIAQESGgoNZ3JvdXBfaGlzdG9yeRgIIAEoCEgHiAEBQggKBl90aGVtZUILCglfdGltZXpvbmVCDgoMX2RhdGVfZm9ybWF0QhEKD193ZWVrX3N0YXJ0c19vbkIJCgdfbWV0cmljQg8KDV9zdGF0c19wZXJpb2RCDAoKX3RvcF9pdGVtc0IQCg5fZ3JvdXBfaGlzdG9yeSJNChlVcGRhdGVQcmVmZXJlbmNlc1Jlc3BvbnNlEjAKC3ByZWZlcmVuY2VzGAEgASgLMhsueW91cnNwb3RpZnkudjEuUHJlZmVyZW5jZXMiMAoYQ2hhbmdlRGlzcGxheU5hbWVSZXF1ZXN0EhQKDGRpc3BsYXlfbmFtZRgBIAEoCSIxChlDaGFuZ2VEaXNwbGF5TmFtZVJlc3BvbnNlEhQKDGRpc3BsYXlfbmFtZRgBIAEoCSKfAQoWTWFuYWdlU2hhcmVMaW5rUmVxdWVzdBI9CgZhY3Rpb24YASABKA4yLS55b3Vyc3BvdGlmeS52MS5NYW5hZ2VTaGFyZUxpbmtSZXF1ZXN0LkFjdGlvbiJGCgZBY3Rpb24SFgoSQUNUSU9OX1VOU1BFQ0lGSUVEEAASEQoNQUNUSU9OX1JPVEFURRABEhEKDUFDVElPTl9SRVZPS0UQAiIuChdNYW5hZ2VTaGFyZUxpbmtSZXNwb25zZRITCgtzaGFyZV90b2tlbhgBIAEoCSKBAQoNQWRtaW5TZXR0aW5ncxIbChNhbGxvd19yZWdpc3RyYXRpb25zGAEgASgIEhYKDmFsbG93X2FmZmluaXR5GAIgASgIEhwKFHNwb3RpZnlfZGFpbHlfYnVkZ2V0GAMgASgNEh0KFXNwb3RpZnlfaG91cmx5X2J1ZGdldBgEIAEoDSIZChdHZXRBZG1pblNldHRpbmdzUmVxdWVzdCJLChhHZXRBZG1pblNldHRpbmdzUmVzcG9uc2USLwoIc2V0dGluZ3MYASABKAsyHS55b3Vyc3BvdGlmeS52MS5BZG1pblNldHRpbmdzIoACChpVcGRhdGVBZG1pblNldHRpbmdzUmVxdWVzdBIgChNhbGxvd19yZWdpc3RyYXRpb25zGAEgASgISACIAQESGwoOYWxsb3dfYWZmaW5pdHkYAiABKAhIAYgBARIhChRzcG90aWZ5X2RhaWx5X2J1ZGdldBgDIAEoDUgCiAEBEiIKFXNwb3RpZnlfaG91cmx5X2J1ZGdldBgEIAEoDUgDiAEBQhYKFF9hbGxvd19yZWdpc3RyYXRpb25zQhEKD19hbGxvd19hZmZpbml0eUIXChVfc3BvdGlmeV9kYWlseV9idWRnZXRCGAoWX3Nwb3RpZnlfaG91cmx5X2J1ZGdldCJOChtVcGRhdGVBZG1pblNldHRpbmdzUmVzcG9uc2USLwoIc2V0dGluZ3MYASABKAsyHS55b3Vyc3BvdGlmeS52MS5BZG1pblNldHRpbmdzIhIKEExpc3RVc2Vyc1JlcXVlc3QiqAEKCkxpc3RlZFVzZXISCgoCaWQYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEg0KBWFkbWluGAMgASgIEh8KF3Nwb3RpZnlfcmVhdXRoX3JlcXVpcmVkGAQgASgIEhYKDmxvY2FsX3VzZXJuYW1lGAUgASgJEjAKCHRyYWNraW5nGAYgASgLMh4ueW91cnNwb3RpZnkudjEuVHJhY2tpbmdTdGF0dXMiPgoRTGlzdFVzZXJzUmVzcG9uc2USKQoFdXNlcnMYASADKAsyGi55b3Vyc3BvdGlmeS52MS5MaXN0ZWRVc2VyIjAKE1NldFVzZXJBZG1pblJlcXVlc3QSCgoCaWQYASABKAkSDQoFYWRtaW4YAiABKAgiFgoUU2V0VXNlckFkbWluUmVzcG9uc2UiHwoRRGVsZXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkiFAoSRGVsZXRlVXNlclJlc3BvbnNlIhYKFEdldExvY2FsTG9naW5SZXF1ZXN0IkUKFUdldExvY2FsTG9naW5SZXNwb25zZRIQCgh1c2VybmFtZRgBIAEoCRIaChJzdWdnZXN0ZWRfdXNlcm5hbWUYAiABKAkiOgoUU2V0TG9jYWxMb2dpblJlcXVlc3QSEAoIdXNlcm5hbWUYASABKAkSEAoIcGFzc3dvcmQYAiABKAkiKQoVU2V0TG9jYWxMb2dpblJlc3BvbnNlEhAKCHVzZXJuYW1lGAEgASgJIiwKHkNyZWF0ZVBhc3N3b3JkUmVzZXRMaW5rUmVxdWVzdBIKCgJpZBgBIAEoCSJeCh9DcmVhdGVQYXNzd29yZFJlc2V0TGlua1Jlc3BvbnNlEgsKA3VybBgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKFAQoMSGlzdG9yeVJlYWR5EhMKC2FkZGVkX3BsYXlzGAEgASgEEi8KC29sZGVzdF9wbGF5GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtmaW5pc2hlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAinQEKCk9uYm9hcmRpbmcSHwoXZ2V0dGluZ19zdGFydGVkX3BlbmRpbmcYASABKAgSGgoSc3RhdHNfaGludF9wZW5kaW5nGAIgASgIEh0KFWhpc3RvcnlfcmVhZHlfcGVuZGluZxgDIAEoCBIzCg1oaXN0b3J5X3JlYWR5GAQgASgLMhwueW91cnNwb3RpZnkudjEuSGlzdG9yeVJlYWR5IhYKFEdldE9uYm9hcmRpbmdSZXF1ZXN0IkcKFUdldE9uYm9hcmRpbmdSZXNwb25zZRIuCgpvbmJvYXJkaW5nGAEgASgLMhoueW91cnNwb3RpZnkudjEuT25ib2FyZGluZyJLChtGaW5pc2hPbmJvYXJkaW5nU3RlcFJlcXVlc3QSLAoEc3RlcBgBIAEoDjIeLnlvdXJzcG90aWZ5LnYxLk9uYm9hcmRpbmdTdGVwIk4KHEZpbmlzaE9uYm9hcmRpbmdTdGVwUmVzcG9uc2USLgoKb25ib2FyZGluZxgBIAEoCzIaLnlvdXJzcG90aWZ5LnYxLk9uYm9hcmRpbmcqmQEKDk9uYm9hcmRpbmdTdGVwEh8KG09OQk9BUkRJTkdfU1RFUF9VTlNQRUNJRklFRBAAEiMKH09OQk9BUkRJTkdfU1RFUF9HRVRUSU5HX1NUQVJURUQQARIeChpPTkJPQVJESU5HX1NURVBfU1RBVFNfSElOVBACEiEKHU9OQk9BUkRJTkdfU1RFUF9ISVNUT1JZX1JFQURZEAMyiwsKDkFjY291bnRTZXJ2aWNlEl8KDkdldFByZWZlcmVuY2VzEiUueW91cnNwb3RpZnkudjEuR2V0UHJlZmVyZW5jZXNSZXF1ZXN0GiYueW91cnNwb3RpZnkudjEuR2V0UHJlZmVyZW5jZXNSZXNwb25zZRJoChFVcGRhdGVQcmVmZXJlbmNlcxIoLnlvdXJzcG90aWZ5LnYxLlVwZGF0ZVByZWZlcmVuY2VzUmVxdWVzdBopLnlvdXJzcG90aWZ5LnYxLlVwZGF0ZVByZWZlcmVuY2VzUmVzcG9uc2USaAoRQ2hhbmdlRGlzcGxheU5hbWUSKC55b3Vyc3BvdGlmeS52MS5DaGFuZ2VEaXNwbGF5TmFtZVJlcXVlc3QaKS55b3Vyc3BvdGlmeS52MS5DaGFuZ2VEaXNwbGF5TmFtZVJlc3BvbnNlEmIKD01hbmFnZVNoYXJlTGluaxImLnlvdXJzcG90aWZ5LnYxLk1hbmFnZVNoYXJlTGlua1JlcXVlc3QaJy55b3Vyc3BvdGlmeS52MS5NYW5hZ2VTaGFyZUxpbmtSZXNwb25zZRJlChBHZXRBZG1pblNldHRpbmdzEicueW91cnNwb3RpZnkudjEuR2V0QWRtaW5TZXR0aW5nc1JlcXVlc3QaKC55b3Vyc3BvdGlmeS52MS5HZXRBZG1pblNldHRpbmdzUmVzcG9uc2USbgoTVXBkYXRlQWRtaW5TZXR0aW5ncxIqLnlvdXJzcG90aWZ5LnYxLlVwZGF0ZUFkbWluU2V0dGluZ3NSZXF1ZXN0GisueW91cnNwb3RpZnkudjEuVXBkYXRlQWRtaW5TZXR0aW5nc1Jlc3BvbnNlElAKCUxpc3RVc2VycxIgLnlvdXJzcG90aWZ5LnYxLkxpc3RVc2Vyc1JlcXVlc3QaIS55b3Vyc3BvdGlmeS52MS5MaXN0VXNlcnNSZXNwb25zZRJZCgxTZXRVc2VyQWRtaW4SIy55b3Vyc3BvdGlmeS52MS5TZXRVc2VyQWRtaW5SZXF1ZXN0GiQueW91cnNwb3RpZnkudjEuU2V0VXNlckFkbWluUmVzcG9uc2USUwoKRGVsZXRlVXNlchIhLnlvdXJzcG90aWZ5LnYxLkRlbGV0ZVVzZXJSZXF1ZXN0GiIueW91cnNwb3RpZnkudjEuRGVsZXRlVXNlclJlc3BvbnNlElwKDUdldExvY2FsTG9naW4SJC55b3Vyc3BvdGlmeS52MS5HZXRMb2NhbExvZ2luUmVxdWVzdBolLnlvdXJzcG90aWZ5LnYxLkdldExvY2FsTG9naW5SZXNwb25zZRJcCg1TZXRMb2NhbExvZ2luEiQueW91cnNwb3RpZnkudjEuU2V0TG9jYWxMb2dpblJlcXVlc3QaJS55b3Vyc3BvdGlmeS52MS5TZXRMb2NhbExvZ2luUmVzcG9uc2USegoXQ3JlYXRlUGFzc3dvcmRSZXNldExpbmsSLi55b3Vyc3BvdGlmeS52MS5DcmVhdGVQYXNzd29yZFJlc2V0TGlua1JlcXVlc3QaLy55b3Vyc3BvdGlmeS52MS5DcmVhdGVQYXNzd29yZFJlc2V0TGlua1Jlc3BvbnNlElwKDUdldE9uYm9hcmRpbmcSJC55b3Vyc3BvdGlmeS52MS5HZXRPbmJvYXJkaW5nUmVxdWVzdBolLnlvdXJzcG90aWZ5LnYxLkdldE9uYm9hcmRpbmdSZXNwb25zZRJxChRGaW5pc2hPbmJvYXJkaW5nU3RlcBIrLnlvdXJzcG90aWZ5LnYxLkZpbmlzaE9uYm9hcmRpbmdTdGVwUmVxdWVzdBosLnlvdXJzcG90aWZ5LnYxLkZpbmlzaE9uYm9hcmRpbmdTdGVwUmVzcG9uc2VCTFpKZ2l0aHViLmNvbS9LaXJhcmkwNC95b3VyX3Nwb3RpZnkvaW50ZXJuYWwvZ2VuL3lvdXJzcG90aWZ5L3YxO3lvdXJzcG90aWZ5djFiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message yourspotify.v1.Preferences
@@ -97,6 +97,11 @@ export type GetPreferencesResponse = Message<"yourspotify.v1.GetPreferencesRespo
    * @generated from field: string share_token = 3;
    */
   shareToken: string;
+
+  /**
+   * @generated from field: yourspotify.v1.TrackingStatus tracking = 4;
+   */
+  tracking?: TrackingStatus | undefined;
 };
 
 /**
@@ -105,6 +110,134 @@ export type GetPreferencesResponse = Message<"yourspotify.v1.GetPreferencesRespo
  */
 export const GetPreferencesResponseSchema: GenMessage<GetPreferencesResponse> = /*@__PURE__*/
   messageDesc(file_yourspotify_v1_account, 2);
+
+/**
+ * @generated from message yourspotify.v1.TrackingStatus
+ */
+export type TrackingStatus = Message<"yourspotify.v1.TrackingStatus"> & {
+  /**
+   * @generated from field: google.protobuf.Timestamp last_checked_at = 1;
+   */
+  lastCheckedAt?: Timestamp | undefined;
+
+  /**
+   * Every interruption recorded for the account, including pruned ones.
+   *
+   * @generated from field: uint64 interruption_count = 2;
+   */
+  interruptionCount: bigint;
+
+  /**
+   * The interruption list is complete from this time on. Earlier tracking was
+   * not recorded or its interruptions were pruned.
+   *
+   * @generated from field: google.protobuf.Timestamp recorded_since = 3;
+   */
+  recordedSince?: Timestamp | undefined;
+
+  /**
+   * The most recent interruptions, newest first.
+   *
+   * @generated from field: repeated yourspotify.v1.TrackingInterruption interruptions = 4;
+   */
+  interruptions: TrackingInterruption[];
+
+  /**
+   * Music timestamp ranges from completed import files that overlap an interruption.
+   *
+   * @generated from field: repeated yourspotify.v1.TrackingImportRange import_ranges = 5;
+   */
+  importRanges: TrackingImportRange[];
+};
+
+/**
+ * Describes the message yourspotify.v1.TrackingStatus.
+ * Use `create(TrackingStatusSchema)` to create a new message.
+ */
+export const TrackingStatusSchema: GenMessage<TrackingStatus> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_account, 3);
+
+/**
+ * @generated from message yourspotify.v1.TrackingImportRange
+ */
+export type TrackingImportRange = Message<"yourspotify.v1.TrackingImportRange"> & {
+  /**
+   * @generated from field: google.protobuf.Timestamp first_play_at = 1;
+   */
+  firstPlayAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp last_play_at = 2;
+   */
+  lastPlayAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message yourspotify.v1.TrackingImportRange.
+ * Use `create(TrackingImportRangeSchema)` to create a new message.
+ */
+export const TrackingImportRangeSchema: GenMessage<TrackingImportRange> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_account, 4);
+
+/**
+ * @generated from message yourspotify.v1.TrackingInterruption
+ */
+export type TrackingInterruption = Message<"yourspotify.v1.TrackingInterruption"> & {
+  /**
+   * @generated from field: google.protobuf.Timestamp started_at = 1;
+   */
+  startedAt?: Timestamp | undefined;
+
+  /**
+   * Unset while the interruption is ongoing. It ends when a collection check
+   * completes.
+   *
+   * @generated from field: google.protobuf.Timestamp ended_at = 2;
+   */
+  endedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: yourspotify.v1.TrackingInterruption.Cause cause = 3;
+   */
+  cause: TrackingInterruption_Cause;
+};
+
+/**
+ * Describes the message yourspotify.v1.TrackingInterruption.
+ * Use `create(TrackingInterruptionSchema)` to create a new message.
+ */
+export const TrackingInterruptionSchema: GenMessage<TrackingInterruption> = /*@__PURE__*/
+  messageDesc(file_yourspotify_v1_account, 5);
+
+/**
+ * @generated from enum yourspotify.v1.TrackingInterruption.Cause
+ */
+export enum TrackingInterruption_Cause {
+  /**
+   * @generated from enum value: CAUSE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Spotify rejected the account's authorization.
+   *
+   * @generated from enum value: CAUSE_AUTHORIZATION = 1;
+   */
+  AUTHORIZATION = 1,
+
+  /**
+   * An hour or more passed between completed collection checks.
+   *
+   * @generated from enum value: CAUSE_COLLECTION = 2;
+   */
+  COLLECTION = 2,
+}
+
+/**
+ * Describes the enum yourspotify.v1.TrackingInterruption.Cause.
+ */
+export const TrackingInterruption_CauseSchema: GenEnum<TrackingInterruption_Cause> = /*@__PURE__*/
+  enumDesc(file_yourspotify_v1_account, 5, 0);
 
 /**
  * @generated from message yourspotify.v1.UpdatePreferencesRequest
@@ -156,7 +289,7 @@ export type UpdatePreferencesRequest = Message<"yourspotify.v1.UpdatePreferences
  * Use `create(UpdatePreferencesRequestSchema)` to create a new message.
  */
 export const UpdatePreferencesRequestSchema: GenMessage<UpdatePreferencesRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 3);
+  messageDesc(file_yourspotify_v1_account, 6);
 
 /**
  * @generated from message yourspotify.v1.UpdatePreferencesResponse
@@ -173,7 +306,7 @@ export type UpdatePreferencesResponse = Message<"yourspotify.v1.UpdatePreference
  * Use `create(UpdatePreferencesResponseSchema)` to create a new message.
  */
 export const UpdatePreferencesResponseSchema: GenMessage<UpdatePreferencesResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 4);
+  messageDesc(file_yourspotify_v1_account, 7);
 
 /**
  * @generated from message yourspotify.v1.ChangeDisplayNameRequest
@@ -190,7 +323,7 @@ export type ChangeDisplayNameRequest = Message<"yourspotify.v1.ChangeDisplayName
  * Use `create(ChangeDisplayNameRequestSchema)` to create a new message.
  */
 export const ChangeDisplayNameRequestSchema: GenMessage<ChangeDisplayNameRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 5);
+  messageDesc(file_yourspotify_v1_account, 8);
 
 /**
  * @generated from message yourspotify.v1.ChangeDisplayNameResponse
@@ -207,7 +340,7 @@ export type ChangeDisplayNameResponse = Message<"yourspotify.v1.ChangeDisplayNam
  * Use `create(ChangeDisplayNameResponseSchema)` to create a new message.
  */
 export const ChangeDisplayNameResponseSchema: GenMessage<ChangeDisplayNameResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 6);
+  messageDesc(file_yourspotify_v1_account, 9);
 
 /**
  * @generated from message yourspotify.v1.ManageShareLinkRequest
@@ -224,7 +357,7 @@ export type ManageShareLinkRequest = Message<"yourspotify.v1.ManageShareLinkRequ
  * Use `create(ManageShareLinkRequestSchema)` to create a new message.
  */
 export const ManageShareLinkRequestSchema: GenMessage<ManageShareLinkRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 7);
+  messageDesc(file_yourspotify_v1_account, 10);
 
 /**
  * @generated from enum yourspotify.v1.ManageShareLinkRequest.Action
@@ -250,7 +383,7 @@ export enum ManageShareLinkRequest_Action {
  * Describes the enum yourspotify.v1.ManageShareLinkRequest.Action.
  */
 export const ManageShareLinkRequest_ActionSchema: GenEnum<ManageShareLinkRequest_Action> = /*@__PURE__*/
-  enumDesc(file_yourspotify_v1_account, 7, 0);
+  enumDesc(file_yourspotify_v1_account, 10, 0);
 
 /**
  * @generated from message yourspotify.v1.ManageShareLinkResponse
@@ -267,7 +400,7 @@ export type ManageShareLinkResponse = Message<"yourspotify.v1.ManageShareLinkRes
  * Use `create(ManageShareLinkResponseSchema)` to create a new message.
  */
 export const ManageShareLinkResponseSchema: GenMessage<ManageShareLinkResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 8);
+  messageDesc(file_yourspotify_v1_account, 11);
 
 /**
  * @generated from message yourspotify.v1.AdminSettings
@@ -301,7 +434,7 @@ export type AdminSettings = Message<"yourspotify.v1.AdminSettings"> & {
  * Use `create(AdminSettingsSchema)` to create a new message.
  */
 export const AdminSettingsSchema: GenMessage<AdminSettings> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 9);
+  messageDesc(file_yourspotify_v1_account, 12);
 
 /**
  * @generated from message yourspotify.v1.GetAdminSettingsRequest
@@ -314,7 +447,7 @@ export type GetAdminSettingsRequest = Message<"yourspotify.v1.GetAdminSettingsRe
  * Use `create(GetAdminSettingsRequestSchema)` to create a new message.
  */
 export const GetAdminSettingsRequestSchema: GenMessage<GetAdminSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 10);
+  messageDesc(file_yourspotify_v1_account, 13);
 
 /**
  * @generated from message yourspotify.v1.GetAdminSettingsResponse
@@ -331,7 +464,7 @@ export type GetAdminSettingsResponse = Message<"yourspotify.v1.GetAdminSettingsR
  * Use `create(GetAdminSettingsResponseSchema)` to create a new message.
  */
 export const GetAdminSettingsResponseSchema: GenMessage<GetAdminSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 11);
+  messageDesc(file_yourspotify_v1_account, 14);
 
 /**
  * @generated from message yourspotify.v1.UpdateAdminSettingsRequest
@@ -363,7 +496,7 @@ export type UpdateAdminSettingsRequest = Message<"yourspotify.v1.UpdateAdminSett
  * Use `create(UpdateAdminSettingsRequestSchema)` to create a new message.
  */
 export const UpdateAdminSettingsRequestSchema: GenMessage<UpdateAdminSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 12);
+  messageDesc(file_yourspotify_v1_account, 15);
 
 /**
  * @generated from message yourspotify.v1.UpdateAdminSettingsResponse
@@ -380,7 +513,7 @@ export type UpdateAdminSettingsResponse = Message<"yourspotify.v1.UpdateAdminSet
  * Use `create(UpdateAdminSettingsResponseSchema)` to create a new message.
  */
 export const UpdateAdminSettingsResponseSchema: GenMessage<UpdateAdminSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 13);
+  messageDesc(file_yourspotify_v1_account, 16);
 
 /**
  * @generated from message yourspotify.v1.ListUsersRequest
@@ -393,7 +526,7 @@ export type ListUsersRequest = Message<"yourspotify.v1.ListUsersRequest"> & {
  * Use `create(ListUsersRequestSchema)` to create a new message.
  */
 export const ListUsersRequestSchema: GenMessage<ListUsersRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 14);
+  messageDesc(file_yourspotify_v1_account, 17);
 
 /**
  * @generated from message yourspotify.v1.ListedUser
@@ -425,6 +558,11 @@ export type ListedUser = Message<"yourspotify.v1.ListedUser"> & {
    * @generated from field: string local_username = 5;
    */
   localUsername: string;
+
+  /**
+   * @generated from field: yourspotify.v1.TrackingStatus tracking = 6;
+   */
+  tracking?: TrackingStatus | undefined;
 };
 
 /**
@@ -432,7 +570,7 @@ export type ListedUser = Message<"yourspotify.v1.ListedUser"> & {
  * Use `create(ListedUserSchema)` to create a new message.
  */
 export const ListedUserSchema: GenMessage<ListedUser> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 15);
+  messageDesc(file_yourspotify_v1_account, 18);
 
 /**
  * @generated from message yourspotify.v1.ListUsersResponse
@@ -449,7 +587,7 @@ export type ListUsersResponse = Message<"yourspotify.v1.ListUsersResponse"> & {
  * Use `create(ListUsersResponseSchema)` to create a new message.
  */
 export const ListUsersResponseSchema: GenMessage<ListUsersResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 16);
+  messageDesc(file_yourspotify_v1_account, 19);
 
 /**
  * @generated from message yourspotify.v1.SetUserAdminRequest
@@ -471,7 +609,7 @@ export type SetUserAdminRequest = Message<"yourspotify.v1.SetUserAdminRequest"> 
  * Use `create(SetUserAdminRequestSchema)` to create a new message.
  */
 export const SetUserAdminRequestSchema: GenMessage<SetUserAdminRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 17);
+  messageDesc(file_yourspotify_v1_account, 20);
 
 /**
  * @generated from message yourspotify.v1.SetUserAdminResponse
@@ -484,7 +622,7 @@ export type SetUserAdminResponse = Message<"yourspotify.v1.SetUserAdminResponse"
  * Use `create(SetUserAdminResponseSchema)` to create a new message.
  */
 export const SetUserAdminResponseSchema: GenMessage<SetUserAdminResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 18);
+  messageDesc(file_yourspotify_v1_account, 21);
 
 /**
  * @generated from message yourspotify.v1.DeleteUserRequest
@@ -501,7 +639,7 @@ export type DeleteUserRequest = Message<"yourspotify.v1.DeleteUserRequest"> & {
  * Use `create(DeleteUserRequestSchema)` to create a new message.
  */
 export const DeleteUserRequestSchema: GenMessage<DeleteUserRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 19);
+  messageDesc(file_yourspotify_v1_account, 22);
 
 /**
  * @generated from message yourspotify.v1.DeleteUserResponse
@@ -514,7 +652,7 @@ export type DeleteUserResponse = Message<"yourspotify.v1.DeleteUserResponse"> & 
  * Use `create(DeleteUserResponseSchema)` to create a new message.
  */
 export const DeleteUserResponseSchema: GenMessage<DeleteUserResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 20);
+  messageDesc(file_yourspotify_v1_account, 23);
 
 /**
  * @generated from message yourspotify.v1.GetLocalLoginRequest
@@ -527,7 +665,7 @@ export type GetLocalLoginRequest = Message<"yourspotify.v1.GetLocalLoginRequest"
  * Use `create(GetLocalLoginRequestSchema)` to create a new message.
  */
 export const GetLocalLoginRequestSchema: GenMessage<GetLocalLoginRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 21);
+  messageDesc(file_yourspotify_v1_account, 24);
 
 /**
  * @generated from message yourspotify.v1.GetLocalLoginResponse
@@ -554,7 +692,7 @@ export type GetLocalLoginResponse = Message<"yourspotify.v1.GetLocalLoginRespons
  * Use `create(GetLocalLoginResponseSchema)` to create a new message.
  */
 export const GetLocalLoginResponseSchema: GenMessage<GetLocalLoginResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 22);
+  messageDesc(file_yourspotify_v1_account, 25);
 
 /**
  * @generated from message yourspotify.v1.SetLocalLoginRequest
@@ -580,7 +718,7 @@ export type SetLocalLoginRequest = Message<"yourspotify.v1.SetLocalLoginRequest"
  * Use `create(SetLocalLoginRequestSchema)` to create a new message.
  */
 export const SetLocalLoginRequestSchema: GenMessage<SetLocalLoginRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 23);
+  messageDesc(file_yourspotify_v1_account, 26);
 
 /**
  * @generated from message yourspotify.v1.SetLocalLoginResponse
@@ -597,7 +735,7 @@ export type SetLocalLoginResponse = Message<"yourspotify.v1.SetLocalLoginRespons
  * Use `create(SetLocalLoginResponseSchema)` to create a new message.
  */
 export const SetLocalLoginResponseSchema: GenMessage<SetLocalLoginResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 24);
+  messageDesc(file_yourspotify_v1_account, 27);
 
 /**
  * @generated from message yourspotify.v1.CreatePasswordResetLinkRequest
@@ -614,7 +752,7 @@ export type CreatePasswordResetLinkRequest = Message<"yourspotify.v1.CreatePassw
  * Use `create(CreatePasswordResetLinkRequestSchema)` to create a new message.
  */
 export const CreatePasswordResetLinkRequestSchema: GenMessage<CreatePasswordResetLinkRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 25);
+  messageDesc(file_yourspotify_v1_account, 28);
 
 /**
  * @generated from message yourspotify.v1.CreatePasswordResetLinkResponse
@@ -636,7 +774,7 @@ export type CreatePasswordResetLinkResponse = Message<"yourspotify.v1.CreatePass
  * Use `create(CreatePasswordResetLinkResponseSchema)` to create a new message.
  */
 export const CreatePasswordResetLinkResponseSchema: GenMessage<CreatePasswordResetLinkResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 26);
+  messageDesc(file_yourspotify_v1_account, 29);
 
 /**
  * The first Spotify export import that added visible plays.
@@ -671,7 +809,7 @@ export type HistoryReady = Message<"yourspotify.v1.HistoryReady"> & {
  * Use `create(HistoryReadySchema)` to create a new message.
  */
 export const HistoryReadySchema: GenMessage<HistoryReady> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 27);
+  messageDesc(file_yourspotify_v1_account, 30);
 
 /**
  * @generated from message yourspotify.v1.Onboarding
@@ -712,7 +850,7 @@ export type Onboarding = Message<"yourspotify.v1.Onboarding"> & {
  * Use `create(OnboardingSchema)` to create a new message.
  */
 export const OnboardingSchema: GenMessage<Onboarding> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 28);
+  messageDesc(file_yourspotify_v1_account, 31);
 
 /**
  * @generated from message yourspotify.v1.GetOnboardingRequest
@@ -725,7 +863,7 @@ export type GetOnboardingRequest = Message<"yourspotify.v1.GetOnboardingRequest"
  * Use `create(GetOnboardingRequestSchema)` to create a new message.
  */
 export const GetOnboardingRequestSchema: GenMessage<GetOnboardingRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 29);
+  messageDesc(file_yourspotify_v1_account, 32);
 
 /**
  * @generated from message yourspotify.v1.GetOnboardingResponse
@@ -742,7 +880,7 @@ export type GetOnboardingResponse = Message<"yourspotify.v1.GetOnboardingRespons
  * Use `create(GetOnboardingResponseSchema)` to create a new message.
  */
 export const GetOnboardingResponseSchema: GenMessage<GetOnboardingResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 30);
+  messageDesc(file_yourspotify_v1_account, 33);
 
 /**
  * @generated from message yourspotify.v1.FinishOnboardingStepRequest
@@ -759,7 +897,7 @@ export type FinishOnboardingStepRequest = Message<"yourspotify.v1.FinishOnboardi
  * Use `create(FinishOnboardingStepRequestSchema)` to create a new message.
  */
 export const FinishOnboardingStepRequestSchema: GenMessage<FinishOnboardingStepRequest> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 31);
+  messageDesc(file_yourspotify_v1_account, 34);
 
 /**
  * @generated from message yourspotify.v1.FinishOnboardingStepResponse
@@ -776,7 +914,7 @@ export type FinishOnboardingStepResponse = Message<"yourspotify.v1.FinishOnboard
  * Use `create(FinishOnboardingStepResponseSchema)` to create a new message.
  */
 export const FinishOnboardingStepResponseSchema: GenMessage<FinishOnboardingStepResponse> = /*@__PURE__*/
-  messageDesc(file_yourspotify_v1_account, 32);
+  messageDesc(file_yourspotify_v1_account, 35);
 
 /**
  * @generated from enum yourspotify.v1.OnboardingStep

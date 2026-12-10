@@ -7,6 +7,10 @@ import { ManageShareLinkRequest_Action as ShareAction } from "../gen/yourspotify
 import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import { rememberReturn } from "../router";
 import {
+  formatSpotifyAuthorizationExpiry,
+  spotifyAuthorizationExpiry,
+} from "../spotifyAuthorization";
+import {
   settingsError,
   useAccountPreferences,
   useChangeDisplayName,
@@ -15,11 +19,16 @@ import {
 } from "./account";
 import ConfirmAction from "./ConfirmAction.vue";
 import LocalLoginPanel from "./LocalLoginPanel.vue";
+import TrackingSummary from "./TrackingSummary.vue";
 import WelcomeScreensPanel from "./WelcomeScreensPanel.vue";
 
 const props = defineProps<{ user: SessionUser }>();
 const route = useRoute();
 const { data, isPending, isError, refetch } = useAccountPreferences();
+const spotifyExpiry = computed(() => {
+  const expiry = spotifyAuthorizationExpiry(props.user);
+  return expiry && formatSpotifyAuthorizationExpiry(expiry, props.user);
+});
 
 const name = ref(props.user.displayName);
 const savedName = computed(
@@ -245,12 +254,15 @@ function prompt(action: ShareAction, event: MouseEvent) {
 
     <section class="settings-panel" aria-labelledby="spotify-connection">
       <h2 id="spotify-connection">Spotify connection</h2>
-      <p class="settings-note">
-        {{
-          user.spotifyReauthRequired
-            ? "Spotify sign-in is required to resume collecting listens."
-            : "Reconnect Spotify to refresh your account connection."
-        }}
+      <p v-if="user.spotifyReauthRequired" class="settings-note">
+        Spotify sign-in is required to resume collecting listens.
+      </p>
+      <p v-else-if="spotifyExpiry" class="settings-note">
+        Your Spotify connection has an estimated expiry date of
+        {{ spotifyExpiry }}.
+      </p>
+      <p v-else class="settings-note">
+        Reconnect Spotify to refresh your account connection.
       </p>
       <a
         class="button"
@@ -258,6 +270,7 @@ function prompt(action: ShareAction, event: MouseEvent) {
         @click="rememberReturn(route.fullPath)">
         Reconnect Spotify
       </a>
+      <TrackingSummary v-if="data" :tracking="data.tracking" :viewer="user" />
     </section>
 
     <section class="settings-panel" aria-labelledby="share-link">

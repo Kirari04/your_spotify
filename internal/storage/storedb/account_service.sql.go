@@ -31,16 +31,22 @@ func (q *Queries) DeleteAccount(ctx context.Context, id int64) error {
 }
 
 const getAccountPreferences = `-- name: GetAccountPreferences :one
-SELECT users.display_name, users.share_token, user_settings.user_id, user_settings.history_line, user_settings.preferred_stats_period, user_settings.nb_elements, user_settings.metric_used, user_settings.dark_mode, user_settings.timezone, user_settings.date_format, user_settings.week_starts_on
+SELECT users.display_name, users.share_token, user_settings.user_id, user_settings.history_line, user_settings.preferred_stats_period, user_settings.nb_elements, user_settings.metric_used, user_settings.dark_mode, user_settings.timezone, user_settings.date_format, user_settings.week_starts_on,
+       spotify_tracking.recorded_since_ms, spotify_tracking.last_checked_at_ms,
+       COALESCE(spotify_tracking.interruption_count, 0) AS interruption_count
 FROM users
 JOIN user_settings ON user_settings.user_id = users.id
+LEFT JOIN spotify_tracking ON spotify_tracking.user_id = users.id
 WHERE users.id = ?
 `
 
 type GetAccountPreferencesRow struct {
-	DisplayName string
-	ShareToken  sql.NullString
-	UserSetting UserSetting
+	DisplayName       string
+	ShareToken        sql.NullString
+	UserSetting       UserSetting
+	RecordedSinceMS   sql.NullInt64
+	LastCheckedAtMS   sql.NullInt64
+	InterruptionCount int64
 }
 
 func (q *Queries) GetAccountPreferences(ctx context.Context, id int64) (GetAccountPreferencesRow, error) {
@@ -58,6 +64,9 @@ func (q *Queries) GetAccountPreferences(ctx context.Context, id int64) (GetAccou
 		&i.UserSetting.Timezone,
 		&i.UserSetting.DateFormat,
 		&i.UserSetting.WeekStartsOn,
+		&i.RecordedSinceMS,
+		&i.LastCheckedAtMS,
+		&i.InterruptionCount,
 	)
 	return i, err
 }
@@ -82,9 +91,12 @@ func (q *Queries) GetAdminInstanceSettings(ctx context.Context, actorID int64) (
 
 const listAdminAccountSummaries = `-- name: ListAdminAccountSummaries :many
 SELECT users.id, users.display_name, users.admin, users.spotify_reauth_required,
-    COALESCE(local_credentials.username, '') AS local_username
+    COALESCE(local_credentials.username, '') AS local_username,
+    spotify_tracking.recorded_since_ms, spotify_tracking.last_checked_at_ms,
+    COALESCE(spotify_tracking.interruption_count, 0) AS interruption_count
 FROM users
 LEFT JOIN local_credentials ON local_credentials.user_id = users.id
+LEFT JOIN spotify_tracking ON spotify_tracking.user_id = users.id
 WHERE EXISTS (SELECT 1 FROM users AS actor WHERE actor.id = ?1 AND actor.admin)
 ORDER BY users.id
 `
@@ -95,6 +107,9 @@ type ListAdminAccountSummariesRow struct {
 	Admin                 bool
 	SpotifyReauthRequired bool
 	LocalUsername         string
+	RecordedSinceMS       sql.NullInt64
+	LastCheckedAtMS       sql.NullInt64
+	InterruptionCount     int64
 }
 
 func (q *Queries) ListAdminAccountSummaries(ctx context.Context, actorID int64) ([]ListAdminAccountSummariesRow, error) {
@@ -112,6 +127,9 @@ func (q *Queries) ListAdminAccountSummaries(ctx context.Context, actorID int64) 
 			&i.Admin,
 			&i.SpotifyReauthRequired,
 			&i.LocalUsername,
+			&i.RecordedSinceMS,
+			&i.LastCheckedAtMS,
+			&i.InterruptionCount,
 		); err != nil {
 			return nil, err
 		}

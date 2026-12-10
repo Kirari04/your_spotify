@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"time"
 
@@ -18,9 +19,49 @@ type runtimeMetrics struct {
 	lastCheckpoint     prometheus.Gauge
 }
 
+// Keep the lifetime and warning window in sync with web/src/spotifyAuthorization.ts.
+const spotifyReauthDueAge = (180 - 14) * 24 * time.Hour
+
+var (
+	spotifyReauthDue = prometheus.NewDesc(
+		"yourspotify_spotify_accounts_reauth_due",
+		"Accounts within 14 days of estimated Spotify authorization expiry or past that estimate, excluding accounts already marked as requiring reauthorization.",
+		nil, nil,
+	)
+	spotifyReauthRequired = prometheus.NewDesc(
+		"yourspotify_spotify_accounts_reauth_required",
+		"Accounts marked as requiring Spotify reauthorization.",
+		nil, nil,
+	)
+)
+
+type spotifyReauthCollector struct{ db *storage.Store }
+
+func (c spotifyReauthCollector) Describe(ch chan<- *prometheus.Desc) {
+	ch <- spotifyReauthDue
+	ch <- spotifyReauthRequired
+}
+
+func (c spotifyReauthCollector) Collect(ch chan<- prometheus.Metric) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	cutoff := sql.NullInt64{Int64: time.Now().Add(-spotifyReauthDueAge).UnixMilli(), Valid: true}
+	counts, err := c.db.Read().CountSpotifyReauthorization(ctx, cutoff)
+	if err != nil {
+		// Omit the counts on a read failure so the scrape does not report a false zero.
+		return
+	}
+	ch <- prometheus.MustNewConstMetric(spotifyReauthDue, prometheus.GaugeValue, float64(counts.ReauthDue))
+	ch <- prometheus.MustNewConstMetric(spotifyReauthRequired, prometheus.GaugeValue, float64(counts.ReauthRequired))
+}
+
 func newRuntimeMetrics(db *storage.Store, importRows func() uint64) *runtimeMetrics {
 	registry := prometheus.NewRegistry()
-	registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	registry.MustRegister(
+		collectors.NewGoCollector(),
+		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
+		spotifyReauthCollector{db: db},
+	)
 	counter := func(name, help string, value func() float64) {
 		registry.MustRegister(prometheus.NewCounterFunc(prometheus.CounterOpts{Name: name, Help: help}, value))
 	}

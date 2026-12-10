@@ -70,6 +70,8 @@ type IngestionTx interface {
 	// InsertListen stores the playback's original credits and duration. If
 	// artist blacklisting is stored on the listen, derive it from its primary artist.
 	InsertListen(ctx context.Context, listen Listen) error
+	// RecordTrackingCheck marks a completed Spotify poll in the same transaction as its plays.
+	RecordTrackingCheck(ctx context.Context, userID string, startedAt, checkedAt time.Time) error
 }
 
 type RecentPlayer interface {
@@ -141,9 +143,10 @@ func (p *Poller) pollOnce(ctx context.Context) error {
 			nextPoll[account.UserID] = next
 			continue
 		}
+		startedAt := time.Now()
 		page, err := p.fetch(ctx, account.UserID)
 		if err == nil {
-			err = p.ingest(ctx, account.UserID, page.Plays)
+			err = p.ingest(ctx, account.UserID, page.Plays, startedAt)
 		}
 		if err != nil {
 			var limited *RateLimitedError
@@ -237,12 +240,14 @@ func retryablePollError(err error) bool {
 		(!errors.As(err, &httpErr) || httpErr.StatusCode >= 500)
 }
 
-func (p *Poller) ingest(ctx context.Context, userID string, plays []PlayedTrack) error {
+func (p *Poller) ingest(ctx context.Context, userID string, plays []PlayedTrack, startedAt time.Time) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if len(plays) == 0 {
-		return nil
+		return p.store.WithIngestion(ctx, func(tx IngestionTx) error {
+			return tx.RecordTrackingCheck(ctx, userID, startedAt, time.Now())
+		})
 	}
 	plays, artists, err := p.enrichCatalog(ctx, userID, plays)
 	if err != nil {
@@ -265,7 +270,7 @@ func (p *Poller) ingest(ctx context.Context, userID string, plays []PlayedTrack)
 			}
 		}
 		inserted = listens
-		return nil
+		return tx.RecordTrackingCheck(ctx, userID, startedAt, time.Now())
 	})
 	if err != nil {
 		return err

@@ -248,6 +248,9 @@ func TestExtendedPlanningBudgetAndMoveResume(t *testing.T) {
 	if store.progress != (Checkpoint{Validated: true, TotalRows: 5, NextMove: 1, NextRow: 4}) {
 		t.Fatalf("checkpoint should retain the move and first accepted candidate: %+v", store.progress)
 	}
+	if ranges := store.commits[0].SourceRanges; len(ranges) != 2 || ranges[0].FirstMS >= ranges[1].LastMS {
+		t.Fatalf("extended validation did not retain both file ranges: %+v", ranges)
+	}
 	if store.listens[0].PlayedAtMS != at("2024-01-03T00:00:00Z") || !store.listens[0].removed {
 		t.Fatalf("move should preserve visibility: %+v", store.listens[0])
 	}

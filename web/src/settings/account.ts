@@ -107,6 +107,13 @@ export function useAccountPreferences() {
   );
 }
 
+export function refreshTrackingImportRanges(id: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: preferencesKey(id) }),
+    queryClient.invalidateQueries({ queryKey: usersKey(id) }),
+  ]);
+}
+
 export function useLocalLogin() {
   return useAccountQuery(localLoginKey, (signal) =>
     client.getLocalLogin({}, { signal }),

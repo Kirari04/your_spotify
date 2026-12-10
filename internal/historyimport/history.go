@@ -103,6 +103,13 @@ type Batch struct {
 	Before, After Checkpoint
 	Moves         []ListenMove
 	Candidates    []Candidate
+	// SourceRanges records the timestamp span of each validated music file,
+	// including rows that match existing listens.
+	SourceRanges map[int]SourceRange
+}
+
+type SourceRange struct {
+	FirstMS, LastMS int64
 }
 
 // Sink is the only writer of listens and progress. Commit compares Before

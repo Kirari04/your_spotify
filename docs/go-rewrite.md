@@ -20,6 +20,17 @@ Set these in the `.env` file next to `compose.yml`, then run `docker compose up 
 | `DATA_DIR` | Application data directory when running the binary directly. Defaults to `/data`. |
 | `LISTEN_ADDR` | HTTP bind address when running the binary directly. Defaults to `:8080`. |
 
+## Spotify connection metrics
+
+The authenticated `/metrics` endpoint exposes two Prometheus gauges for Spotify connections.
+
+| Metric | What it counts |
+| --- | --- |
+| `yourspotify_spotify_accounts_reauth_due` | Accounts within 14 days of estimated expiry or past that estimate. The count uses the stored authorization date and excludes accounts already marked as requiring a sign-in. |
+| `yourspotify_spotify_accounts_reauth_required` | Accounts that YourSpotify has marked as needing a new Spotify sign-in before it can collect plays again. |
+
+Both counts cover the entire instance and have no account labels. The `/healthz` endpoint reports whether the HTTP server is running.
+
 ## Reset a password from the command line
 
 If nobody can log in to the admin panel, for example because the only administrator forgot their password while Spotify blocks the server, reset the password with the `reset-password` command. It works without Spotify and keeps the account's role and Spotify connection. It needs the same data volume as the app and its application lock, so stop the app first. Run it in the folder that contains your `compose.yml`:

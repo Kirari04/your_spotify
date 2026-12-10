@@ -8,3 +8,10 @@ SELECT users.id AS user_id, users.spotify_reauth_required,
 FROM users
 LEFT JOIN spotify_credentials ON spotify_credentials.user_id = users.id
 WHERE users.spotify_id = ?;
+
+-- name: CountSpotifyReauthorization :one
+SELECT COUNT(*) FILTER (WHERE users.spotify_reauth_required) AS reauth_required,
+       COUNT(spotify_credentials.user_id) FILTER (WHERE NOT users.spotify_reauth_required) AS reauth_due
+FROM users
+LEFT JOIN spotify_credentials ON spotify_credentials.user_id = users.id
+    AND spotify_credentials.authorized_at_ms <= sqlc.arg(authorized_before_ms);
