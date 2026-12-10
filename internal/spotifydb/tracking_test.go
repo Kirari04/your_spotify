@@ -4,6 +4,9 @@ import (
 	"database/sql"
 	"testing"
 	"time"
+
+	"github.com/Kirari04/your_spotify/internal/storage"
+	"github.com/Kirari04/your_spotify/internal/storage/storedb"
 )
 
 func TestTrackingGapStart(t *testing.T) {
@@ -26,4 +29,46 @@ func TestTrackingGapStart(t *testing.T) {
 			t.Errorf("%s: start %d, want %d", tt.name, got, tt.want)
 		}
 	}
+}
+
+func TestInFlightCheckCannotCloseBackdatedAuthorizationInterruption(t *testing.T) {
+	db, _, _ := testStore(t)
+	ctx := t.Context()
+	start := time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC)
+	check(t, db.Write(ctx, func(tx *storage.Tx) error {
+		account, err := tx.CreateUser(ctx, storedb.CreateUserParams{SpotifyID: "tracking-rejection"})
+		if err != nil {
+			return err
+		}
+		id := account.ID
+		check(t, recordTrackingCheck(ctx, tx, id, start, start))
+
+		inFlight := start.Add(2 * time.Hour)
+		rejection := inFlight.Add(time.Minute)
+		check(t, startAuthorizationInterruption(ctx, tx, id, rejection))
+		check(t, recordTrackingCheck(ctx, tx, id, inFlight, rejection.Add(time.Minute)))
+		gap, err := tx.LatestSpotifyTrackingInterruption(ctx, id)
+		check(t, err)
+		if gap.StartedAtMS != start.UnixMilli() || gap.EndedAtMS.Valid {
+			t.Fatalf("outdated check closed the backdated interruption: %+v", gap)
+		}
+
+		afterFirst := rejection.Add(3 * time.Minute)
+		secondRejection := afterFirst.Add(time.Minute)
+		check(t, startAuthorizationInterruption(ctx, tx, id, secondRejection))
+		check(t, recordTrackingCheck(ctx, tx, id, afterFirst, secondRejection.Add(time.Minute)))
+		stillOpen, err := tx.LatestSpotifyTrackingInterruption(ctx, id)
+		check(t, err)
+		if stillOpen != gap {
+			t.Fatalf("second rejection changed the open interruption: %+v", stillOpen)
+		}
+		resumed := secondRejection.Add(2 * time.Minute)
+		check(t, recordTrackingCheck(ctx, tx, id, resumed, resumed))
+		resolved, err := tx.LatestSpotifyTrackingInterruption(ctx, id)
+		check(t, err)
+		if resolved.ID != gap.ID || resolved.EndedAtMS != optionalTime(resumed) {
+			t.Fatalf("first current check failed to resolve the interruption: %+v", resolved)
+		}
+		return nil
+	}))
 }

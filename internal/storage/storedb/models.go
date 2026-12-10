@@ -259,6 +259,7 @@ type SpotifyTracking struct {
 	LastCheckedAtMS   sql.NullInt64
 	InterruptionCount int64
 	RecordedSinceMS   int64
+	LastRejectedAtMS  sql.NullInt64
 }
 
 type SpotifyTrackingInterruption struct {

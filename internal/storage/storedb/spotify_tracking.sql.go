@@ -64,7 +64,7 @@ func (q *Queries) EnsureSpotifyTracking(ctx context.Context, arg EnsureSpotifyTr
 }
 
 const getSpotifyTracking = `-- name: GetSpotifyTracking :one
-SELECT user_id, last_checked_at_ms, interruption_count, recorded_since_ms FROM spotify_tracking WHERE user_id = ?
+SELECT user_id, last_checked_at_ms, interruption_count, recorded_since_ms, last_rejected_at_ms FROM spotify_tracking WHERE user_id = ?
 `
 
 func (q *Queries) GetSpotifyTracking(ctx context.Context, userID int64) (SpotifyTracking, error) {
@@ -75,6 +75,7 @@ func (q *Queries) GetSpotifyTracking(ctx context.Context, userID int64) (Spotify
 		&i.LastCheckedAtMS,
 		&i.InterruptionCount,
 		&i.RecordedSinceMS,
+		&i.LastRejectedAtMS,
 	)
 	return i, err
 }
@@ -321,6 +322,20 @@ func (q *Queries) PrunedSpotifyTrackingBoundary(ctx context.Context, arg PrunedS
 	var boundary_ms int64
 	err := row.Scan(&boundary_ms)
 	return boundary_ms, err
+}
+
+const recordSpotifyTrackingRejection = `-- name: RecordSpotifyTrackingRejection :exec
+UPDATE spotify_tracking SET last_rejected_at_ms = ? WHERE user_id = ?
+`
+
+type RecordSpotifyTrackingRejectionParams struct {
+	LastRejectedAtMS sql.NullInt64
+	UserID           int64
+}
+
+func (q *Queries) RecordSpotifyTrackingRejection(ctx context.Context, arg RecordSpotifyTrackingRejectionParams) error {
+	_, err := q.db.ExecContext(ctx, recordSpotifyTrackingRejection, arg.LastRejectedAtMS, arg.UserID)
+	return err
 }
 
 const setSpotifyTrackingCheck = `-- name: SetSpotifyTrackingCheck :exec

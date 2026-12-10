@@ -52,18 +52,29 @@ func trackingRow(ctx context.Context, tx *storage.Tx, userID int64) (storedb.Spo
 }
 
 // startAuthorizationInterruption opens an interruption when Spotify rejects
-// the account's authorization. An open interruption stays as it is.
+// the account's authorization, or records a newer rejection on an open interruption.
 func startAuthorizationInterruption(ctx context.Context, tx *storage.Tx, userID int64, at time.Time) error {
 	latest, found, err := latestTrackingInterruption(ctx, tx, userID)
-	if err != nil || (found && !latest.EndedAtMS.Valid) {
+	if err != nil {
 		return err
 	}
 	status, err := trackingRow(ctx, tx, userID)
 	if err != nil {
 		return err
 	}
-	start := trackingGapStart(at.UnixMilli(), status.LastCheckedAtMS, latest.EndedAtMS)
-	return addTrackingInterruption(ctx, tx, userID, trackingCauseAuthorization, start, sql.NullInt64{})
+	if !found || latest.EndedAtMS.Valid {
+		start := trackingGapStart(at.UnixMilli(), status.LastCheckedAtMS, latest.EndedAtMS)
+		if err := addTrackingInterruption(ctx, tx, userID, trackingCauseAuthorization, start, sql.NullInt64{}); err != nil {
+			return err
+		}
+	}
+	rejectedAt := at.UnixMilli()
+	if status.LastRejectedAtMS.Valid {
+		rejectedAt = max(rejectedAt, status.LastRejectedAtMS.Int64)
+	}
+	return tx.RecordSpotifyTrackingRejection(ctx, storedb.RecordSpotifyTrackingRejectionParams{
+		UserID: userID, LastRejectedAtMS: sql.NullInt64{Int64: rejectedAt, Valid: true},
+	})
 }
 
 // recordTrackingCheck closes an open interruption, or records a gap when an
@@ -82,9 +93,16 @@ func recordTrackingCheck(ctx context.Context, tx *storage.Tx, userID int64, star
 		return err
 	}
 	open := found && !latest.EndedAtMS.Valid
-	if open && latest.StartedAtMS >= startedAt.UnixMilli() {
-		// A more recent authorization failure superseded this in-flight check.
-		return nil
+	if open {
+		// The displayed interval can start at the last successful check,
+		// well before the rejection that superseded this in-flight check.
+		rejectedAt := latest.StartedAtMS
+		if status.LastRejectedAtMS.Valid {
+			rejectedAt = status.LastRejectedAtMS.Int64
+		}
+		if rejectedAt >= startedAt.UnixMilli() {
+			return nil
+		}
 	}
 	if err := tx.EnsureSpotifyTracking(ctx, storedb.EnsureSpotifyTrackingParams{UserID: userID, RecordedSinceMS: checked}); err != nil {
 		return err

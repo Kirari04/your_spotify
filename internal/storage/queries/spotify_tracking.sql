@@ -8,6 +8,9 @@ ON CONFLICT (user_id) DO NOTHING;
 -- name: SetSpotifyTrackingCheck :exec
 UPDATE spotify_tracking SET last_checked_at_ms = ? WHERE user_id = ?;
 
+-- name: RecordSpotifyTrackingRejection :exec
+UPDATE spotify_tracking SET last_rejected_at_ms = ? WHERE user_id = ?;
+
 -- The open interruption, or else the one that ended last.
 -- name: LatestSpotifyTrackingInterruption :one
 SELECT * FROM spotify_tracking_interruptions
