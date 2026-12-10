@@ -42,7 +42,7 @@ async function mockMaintenance(page: Page, admin = true) {
           remaining: "3",
           applying,
           tracksMerged: finished ? "1" : "0",
-          listensRepointed: finished ? "12" : "0",
+          listensRepointed: finished ? "1" : "0",
           ...(finished ? { applyCompletedAt: "2026-12-08T02:25:00Z" } : {}),
         });
       case "StartISRCLookup":
@@ -57,12 +57,12 @@ async function mockMaintenance(page: Page, admin = true) {
         return reply({
           nextIsrc: "USFIX1234567",
           tracksToMerge: "1",
-          listensToRepoint: "12",
+          listensToRepoint: "1",
           groups: [
             {
               isrc: "USFIX1234567",
               secondaryCount: "1",
-              listensToRepoint: "12",
+              listensToRepoint: "1",
               primary: {
                 id: "first",
                 name: "Fixture Song",
@@ -73,9 +73,10 @@ async function mockMaintenance(page: Page, admin = true) {
               secondaries: [
                 {
                   id: "later",
-                  name: "Fixture Song",
-                  album: "Second Release",
-                  plays: "12",
+                  name: "Fixture Song (Single Version)",
+                  artist: "Fixture Artist",
+                  album: "Fixture Compilation",
+                  plays: "1",
                 },
               ],
             },
@@ -155,12 +156,33 @@ test("previews and confirms a merge, then reloads its persisted result", async (
   await panel.getByRole("button", { name: "Start", exact: true }).click();
   await panel.getByRole("button", { name: "Pause", exact: true }).click();
   await expect(panel.getByRole("button", { name: "Resume" })).toBeVisible();
-  await panel.getByText("Fixture Song").click();
-  await expect(panel.getByText("Second Release · Merged")).toBeVisible();
+  const group = panel.locator("details");
+  const summary = group.locator("summary");
+  await expect(
+    summary.getByText("Fixture Song", { exact: true }),
+  ).toBeVisible();
+  await summary.press("Enter");
+  await expect(group.getByText("1 listen to move")).toBeVisible();
+  await expect(group.getByText("ISRC USFIX1234567")).toBeVisible();
+  const kept = group.getByRole("listitem").filter({ hasText: "Keep version" });
+  await expect(kept.getByText("Fixture Song", { exact: true })).toBeVisible();
+  await expect(
+    kept.getByText("Fixture Artist · Album: First Release"),
+  ).toBeVisible();
+  const merged = group
+    .getByRole("listitem")
+    .filter({ hasText: "Merge version" });
+  await expect(merged.getByText("Fixture Song (Single Version)")).toBeVisible();
+  await expect(
+    merged.getByText("Fixture Artist · Album: Fixture Compilation"),
+  ).toBeVisible();
+  await expect(merged.getByText("1 listen", { exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Next page" }).click();
   await expect(panel.getByText("Fixture Song")).toHaveCount(0);
   await panel.getByRole("button", { name: "Previous page" }).click();
-  await expect(panel.getByText("Fixture Song")).toBeVisible();
+  await expect(
+    summary.getByText("Fixture Song", { exact: true }),
+  ).toBeVisible();
 
   const merge = panel.getByRole("button", { name: "Merge", exact: true });
   await merge.click();
@@ -180,7 +202,7 @@ test("previews and confirms a merge, then reloads its persisted result", async (
   finish();
   await page.reload();
   await expect(
-    panel.getByText(/Last merge.*1 version merged, 12 listens moved/),
+    panel.getByText(/Last merge.*1 version merged, 1 listen moved/),
   ).toBeVisible();
   await expect(panel.getByText(/No duplicate versions/)).toBeVisible();
 });
