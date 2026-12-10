@@ -386,6 +386,50 @@ func TestReauthorizationAndCancellationInMetadata(t *testing.T) {
 	}
 }
 
+func TestMixedExportsImportMusicAndSkipOtherMedia(t *testing.T) {
+	for _, test := range []struct {
+		format Format
+		rows   string
+		total  int64
+		lookup Lookup
+	}{
+		{
+			Privacy,
+			`[
+				{"endTime":"2024-01-03 04:20","podcastName":"Show","episodeName":"Episode","msPlayed":40000},
+				{"endTime":"2024-01-03 04:21","artistName":"Artist","trackName":"Song","msPlayed":40000}
+			]`,
+			2, Lookup{Title: "Song", Artist: "Artist"},
+		},
+		{
+			Extended,
+			`[
+				{"ts":"2024-01-03T04:20:00Z","spotify_episode_uri":"spotify:episode:b","ms_played":40000},
+				{"ts":"2024-01-03T04:21:00Z","spotify_track_uri":"spotify:track:a","ms_played":40000},
+				{"ts":"2024-01-03T04:22:00Z","spotify_track_uri":null,"audiobook_chapter_title":"Chapter","ms_played":40000},
+				{"ts":"2024-01-03T04:23:00Z","spotify_track_uri":"spotify:episode:c","ms_played":40000}
+			]`,
+			4, Lookup{ID: "a"},
+		},
+	} {
+		t.Run(string(test.format), func(t *testing.T) {
+			var store memoryStore
+			spotify := fakeSpotify{tracks: map[Lookup]*Track{test.lookup: track("a")}}
+			engine := Engine{Sink: &store, Planner: &store, Cache: &store, Resolver: &spotify}
+			if err := engine.Run(t.Context(), Job{Format: test.format}, files(test.rows, "[]"), []string{"first", "second"}); err != nil {
+				t.Fatal(err)
+			}
+			if want := (Checkpoint{Validated: true, TotalRows: test.total, NextRow: test.total, Done: true}); store.progress != want {
+				t.Fatalf("checkpoint = %+v, want %+v", store.progress, want)
+			}
+			if !slices.Equal(spotify.calls, []Lookup{test.lookup}) || len(store.listens) != 1 ||
+				store.listens[0].PlayedAtMS != at("2024-01-03T04:21:00Z") {
+				t.Fatalf("lookups = %v, listens = %+v", spotify.calls, store.listens)
+			}
+		})
+	}
+}
+
 func TestInvalidInputNeverStartsIngestion(t *testing.T) {
 	for _, test := range []struct {
 		format Format
@@ -394,8 +438,13 @@ func TestInvalidInputNeverStartsIngestion(t *testing.T) {
 	}{
 		{Privacy, `[{"endTime":"2024-01-03 04:20","artistName":"Fake","trackName":"A","msPlayed":30000}]`, `[] [1]`},
 		{Privacy, `[]`, `[{"endTime":"2024-01-03 04:20","artistName":"Fake","msPlayed":30000}]`},
+		{Privacy, `[]`, `[{"endTime":"2024-01-03 04:20","podcastName":"Show"}]`},
+		{Privacy, `[]`, `[{"endTime":"2024-01-03 04:20","podcastName":" ","msPlayed":30000}]`},
 		{Extended, "[" + extendedFixture("2024-01-03T00:00:00Z", "a", 30_000) + "]", "[null]"},
 		{Extended, `[]`, `[{"ts":"2024-01-03T00:00:00Z","spotify_track_uri":null,"ms_played":100}]`},
+		{Extended, `[]`, `[{"ts":"2024-01-03T00:00:00Z","spotify_track_uri":"spotify:track:","ms_played":30000}]`},
+		{Extended, `[]`, `[{"ts":"2024-01-03T00:00:00Z","spotify_episode_uri":"spotify:episode:b"}]`},
+		{Extended, `[]`, `[{"ts":"2024-01-03T00:00:00Z","episode_name":" ","ms_played":30000}]`},
 	} {
 		var store memoryStore
 		var spotify fakeSpotify
