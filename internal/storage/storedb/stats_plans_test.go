@@ -37,6 +37,12 @@ type statsPlan struct {
 
 func (p statsPlan) check(t *testing.T, db *sql.DB) {
 	t.Helper()
+	p.checkPage(t, db, 0)
+}
+
+// checkPage allows pageSorts sorts of an already bounded page despite avoidSort.
+func (p statsPlan) checkPage(t *testing.T, db *sql.DB, pageSorts int) {
+	t.Helper()
 	rows, err := db.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+p.query, p.args...)
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +67,7 @@ func (p statsPlan) check(t *testing.T, db *sql.DB) {
 			t.Errorf("plan did not use %q", needle)
 		}
 	}
-	if p.avoidSort && strings.Contains(plan, "B-TREE FOR ORDER BY") {
+	if p.avoidSort && strings.Count(plan, "B-TREE FOR ORDER BY") > pageSorts {
 		t.Error("plan sorted a query already ordered by its index")
 	}
 }
@@ -95,6 +101,10 @@ func TestStatsQueryPlans(t *testing.T) {
 			const song = "listens_duplicate_lookup (user_id=? AND track_id=? AND played_at_ms>? AND played_at_ms<?)"
 			const album = "listens_album_detail_history (user_id=? AND album_id=? AND played_at_ms>? AND played_at_ms<?)"
 			const artist = "listen_artists_detail_history (user_id=? AND artist_id=? AND played_at_ms>? AND played_at_ms<?)"
+			// Credited artists come from each listen's credits, and repeated
+			// credits are found among the listen's earlier positions.
+			credits := []string{userPeriod, "SEARCH credit USING PRIMARY KEY (listen_id=?)",
+				"SEARCH earlier USING PRIMARY KEY (listen_id=? AND position<?)"}
 			for _, test := range []statsPlan{
 				{"stream", streamVisibleStatsListens, []any{1, 0, math.MaxInt64}, []string{visible}, true},
 				{"session replay", listStatsSessionListens, []any{1, 1609459200000, 1609460200000}, []string{visible}, true},
@@ -103,19 +113,26 @@ func TestStatsQueryPlans(t *testing.T) {
 				{"collaborative", listStatsCollaborativeCounts, []any{"artist", 1, 0, math.MaxInt64}, []string{userPeriod}, false},
 				{"detail ranks", listStatsDetailRank, []any{"song", 1, 0, math.MaxInt64, 414},
 					[]string{userPeriod}, false},
+				{"top artists", listStatsTopItems, []any{"artist", 0, 10, "number", 1, 0, math.MaxInt64}, append([]string{visible}, credits...), false},
+				{"artist detail ranks", listStatsDetailRank, []any{"artist", 1, 0, math.MaxInt64, 42}, credits, false},
 				{"other releases", listStatsAlbumElsewhere, []any{42, 1, 0, math.MaxInt64, "[]"}, []string{"tracks_album_detail (album_id=?)", album, song}, false},
 			} {
 				t.Run(test.name, func(t *testing.T) { test.check(t, db) })
 			}
 
+			// Artists also seek the plays that record them as primary artist.
+			const primary = "listens_by_primary_artist (user_id=? AND primary_artist_id=? AND played_at_ms>? AND played_at_ms<?)"
 			for _, target := range []struct {
 				kind string
 				id   int64
 				want []string
+				// Artist pages merge credited and primary plays, sorting at
+				// most twice the page size after both seeks.
+				pageSorts int
 			}{
-				{"song", 414, []string{song}},
-				{"album", 42, []string{album}},
-				{"artist", 42, []string{artist, "SEARCH l USING INTEGER PRIMARY KEY (rowid=?)"}},
+				{"song", 414, []string{song}, 0},
+				{"album", 42, []string{album}, 0},
+				{"artist", 42, []string{artist, primary, "SEARCH l USING INTEGER PRIMARY KEY (rowid=?)"}, 1},
 			} {
 				t.Run(target.kind, func(t *testing.T) {
 					scope := StatsDetailScope{Kind: target.kind}
@@ -139,7 +156,7 @@ func TestStatsQueryPlans(t *testing.T) {
 						{"oldest", oldest, append(args, 1), target.want, true},
 						{"newest", newest, append(args, 11), target.want, true},
 					} {
-						t.Run(test.name, func(t *testing.T) { test.check(t, db) })
+						t.Run(test.name, func(t *testing.T) { test.checkPage(t, db, target.pageSorts) })
 					}
 				})
 			}

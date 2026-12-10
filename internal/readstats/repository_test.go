@@ -212,7 +212,11 @@ func TestTopAndCollaborative(t *testing.T) {
 		{Song, Plays, f.other.SpotifyID, 2, 550, 1},
 		{Song, Duration, f.other.SpotifyID, 2, 550, 1},
 		{Album, Duration, f.single.SpotifyID, 2, 610, 2},
-		{Artist, Plays, f.main.SpotifyID, 3, 700, 2},
+		// Each credited artist gets the whole play, once per listen despite the
+		// repeated featured credit. The featured-only artist ties the primary
+		// artist and wins on Spotify ID.
+		{Artist, Plays, f.collaborator.SpotifyID, 3, 700, 2},
+		{Artist, Duration, f.collaborator.SpotifyID, 3, 700, 2},
 	} {
 		top := fixtureValue[TopPage](t)(f.repo.Top(ctx, TopQuery{Scope: Scope{UserID: f.owner}, Kind: tc.kind, Metric: tc.metric, Limit: 1}))
 		if top.Totals != (stats.Counts{Plays: 4, DurationMS: 750}) || len(top.Items) != 1 {
@@ -221,6 +225,15 @@ func TestTopAndCollaborative(t *testing.T) {
 		item := top.Items[0]
 		if item.Item.ID != tc.first || item.Plays != tc.plays || item.DurationMS != tc.duration || item.DistinctSongs != tc.distinct {
 			t.Fatalf("top %s/%s item = %+v", tc.kind, tc.metric, item)
+		}
+	}
+	// Credited plays add up to more than the listens, but percentages keep
+	// the actual listening, including the uncredited play, on every page.
+	for offset, want := range []string{f.collaborator.SpotifyID, f.main.SpotifyID, ""} {
+		artists := fixtureValue[TopPage](t)(f.repo.Top(ctx, TopQuery{Scope: Scope{UserID: f.owner}, Kind: Artist, Metric: Plays, Limit: 1, Offset: offset}))
+		if artists.Totals != (stats.Counts{Plays: 4, DurationMS: 750}) || len(artists.Items) != min(1, len(want)) ||
+			(want != "" && (artists.Items[0].Item.ID != want || artists.Items[0].Counts != (stats.Counts{Plays: 3, DurationMS: 700}))) {
+			t.Fatalf("artist page %d = %+v", offset, artists)
 		}
 	}
 	songs := fixtureValue[TopPage](t)(f.repo.Top(ctx, TopQuery{Scope: Scope{UserID: f.owner}, Kind: Song, Metric: Plays, Limit: 1, Offset: 1}))
@@ -272,6 +285,123 @@ func TestTopAndCollaborative(t *testing.T) {
 	}
 }
 
+// Migrated listens can miss credits that did not resolve, leaving gaps in the
+// positions, no credit rows, or only guest credits beside the recorded primary
+// artist. The primary artist keeps those listens, once per listen.
+func TestArtistRankingsUseRecordedCredits(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	var guest storedb.Artist
+	var listens []int64
+	err := f.store.Write(ctx, func(tx *storage.Tx) error {
+		var err error
+		guest, err = tx.UpsertArtist(ctx, storedb.UpsertArtistParams{SpotifyID: "guest", Name: "guest"})
+		add := func(primary int64, hour int, ms uint32, removed, blacklisted bool, credits map[int64]int64) {
+			if err != nil {
+				return
+			}
+			var listen int64
+			listen, err = tx.InsertListen(ctx, storage.ListenInput{
+				UserID: f.empty, OriginalTrackID: f.other.ID, AlbumID: id(f.single.ID), PrimaryArtistID: id(primary),
+				PlayedAt: f.first.Add(time.Duration(hour) * time.Hour), DurationMS: ms,
+				Removed: removed, ArtistBlacklisted: &blacklisted,
+			})
+			for position, artist := range credits {
+				if err == nil {
+					err = tx.AddListenArtist(ctx, storedb.AddListenArtistParams{ListenID: listen, Position: position, ArtistID: artist})
+				}
+			}
+			listens = append(listens, listen)
+		}
+		add(f.main.ID, 0, 100, false, false, map[int64]int64{1: f.collaborator.ID, 3: f.collaborator.ID, 4: f.main.ID})
+		add(f.main.ID, 1, 50, false, false, nil)
+		// The primary-only match and a recorded credit share a timestamp.
+		add(f.main.ID, 0, 20, false, false, map[int64]int64{0: guest.ID, 1: f.collaborator.ID, 2: guest.ID})
+		add(f.main.ID, 3, 10, false, false, map[int64]int64{0: f.main.ID, 1: guest.ID, 2: f.main.ID, 3: guest.ID})
+		add(f.collaborator.ID, 4, 30, false, true, map[int64]int64{0: f.collaborator.ID})
+		add(guest.ID, 5, 7, true, false, nil)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := Scope{UserID: f.empty}
+	for metric, want := range map[Metric][]string{Plays: {"main", "feature", "guest"}, Duration: {"main", "feature", "guest"}} {
+		top := fixtureValue[TopPage](t)(f.repo.Top(ctx, TopQuery{Scope: scope, Kind: Artist, Metric: metric, Limit: 5}))
+		counts := map[string]stats.Counts{"main": {Plays: 4, DurationMS: 180}, "feature": {Plays: 2, DurationMS: 120}, "guest": {Plays: 2, DurationMS: 30}}
+		if top.Totals != (stats.Counts{Plays: 4, DurationMS: 180}) || len(top.Items) != len(want) {
+			t.Fatalf("top artists by %s = %+v", metric, top)
+		}
+		for i, item := range top.Items {
+			if item.Item.ID != want[i] || item.Counts != counts[want[i]] {
+				t.Fatalf("top artists by %s = %+v", metric, top)
+			}
+		}
+	}
+
+	// Artist pages keep the blacklisted play and skip the removed one. Their
+	// ranks, calendars, songs and playback follow the same plays.
+	for _, tc := range []struct {
+		artist         storedb.Artist
+		position       int64
+		counts         stats.Counts
+		primary        int64
+		newestToOldest []int64
+	}{
+		{f.main, 1, stats.Counts{Plays: 4, DurationMS: 180}, 4, []int64{listens[3], listens[1], listens[2], listens[0]}},
+		{f.collaborator, 2, stats.Counts{Plays: 3, DurationMS: 150}, 1, []int64{listens[4], listens[2], listens[0]}},
+		{guest, 3, stats.Counts{Plays: 2, DurationMS: 30}, 0, []int64{listens[3], listens[2]}},
+	} {
+		query := DetailQuery{Scope: scope, Kind: Artist, SpotifyID: tc.artist.SpotifyID, IncludeDays: true, IncludeRecent: true}
+		detail := fixtureValue[Detail](t)(f.repo.Detail(ctx, query))
+		rank := fixtureValue[*DetailRank](t)(f.repo.DetailRank(ctx, query))
+		newest, oldest := tc.newestToOldest[0], tc.newestToOldest[len(tc.newestToOldest)-1]
+		if detail.Counts != tc.counts || detail.PrimaryPlays != tc.primary || detail.FeaturedPlays != tc.counts.Plays-tc.primary ||
+			len(detail.Days) != 1 || detail.Days[0].Counts != tc.counts ||
+			len(detail.TopSongs) != 1 || detail.TopSongs[0].Counts != tc.counts ||
+			detail.First == nil || detail.First.ID != oldest || detail.Last == nil || detail.Last.ID != newest {
+			t.Fatalf("%s detail = %+v", tc.artist.SpotifyID, detail)
+		}
+		if rank == nil || rank.Position != tc.position || rank.Population != 3 ||
+			rank.Neighbors[min(tc.position-1, 1)].Plays != tc.counts.Plays {
+			t.Fatalf("%s rank = %+v", tc.artist.SpotifyID, rank)
+		}
+		var recent []int64
+		for _, play := range detail.Recent {
+			recent = append(recent, play.ID)
+		}
+		var history []int64
+		var before *storedb.StatsPlaybackPosition
+		for {
+			page := fixtureValue[[]Playback](t)(f.repo.ItemHistory(ctx, query, 1, before))
+			if len(page) == 0 {
+				break
+			}
+			history = append(history, page[0].ID)
+			before = &storedb.StatsPlaybackPosition{PlayedAtMS: page[0].PlayedAt.UnixMilli(), ListenID: page[0].ID}
+		}
+		if !reflect.DeepEqual(recent, tc.newestToOldest) || !reflect.DeepEqual(history, tc.newestToOldest) {
+			t.Fatalf("%s recent %v, history %v, want %v", tc.artist.SpotifyID, recent, history, tc.newestToOldest)
+		}
+	}
+
+	// A period holding only a play without credits still finds the primary artist.
+	primaryOnlyAt := f.first.Add(time.Hour)
+	start, end := primaryOnlyAt.Add(-time.Nanosecond), primaryOnlyAt.Add(time.Millisecond)
+	query := DetailQuery{Scope: Scope{UserID: f.empty, Period: Period{Start: &start, End: &end}}, Kind: Artist, SpotifyID: f.main.SpotifyID}
+	detail := fixtureValue[Detail](t)(f.repo.Detail(ctx, query))
+	rank := fixtureValue[*DetailRank](t)(f.repo.DetailRank(ctx, query))
+	if detail.Counts != (stats.Counts{Plays: 1, DurationMS: 50}) || detail.First.ID != listens[1] ||
+		rank == nil || rank.Position != 1 || rank.Population != 1 {
+		t.Fatalf("one-play period detail = %+v, rank %+v", detail, rank)
+	}
+	if exists := fixtureValue[bool](t)(f.store.Read().HasStatsDetailListens(ctx, storedb.StatsDetailScope{
+		UserID: f.empty, ItemID: f.main.ID, Kind: string(Artist), FirstMS: primaryOnlyAt.UnixMilli(), LastMS: primaryOnlyAt.UnixMilli(),
+	})); !exists {
+		t.Fatal("artist history missed the play without a credit row")
+	}
+}
+
 func TestDetailCalendarMatchesDetailTotals(t *testing.T) {
 	f := newFixture(t)
 	start := f.first.Add(-time.Nanosecond)
@@ -309,13 +439,16 @@ func TestDetailsPlaybackAndRanks(t *testing.T) {
 		len(feature.TopAlbums) != 2 || feature.TopAlbums[0].Item.ID != f.single.SpotifyID || feature.TopAlbums[0].Plays != 3 {
 		t.Fatalf("featured artist = %+v", feature)
 	}
+	// A featured-only artist ranks by the same plays as its detail page. The
+	// uncredited listen does not form a group of its own.
 	rank := fixtureValue[*DetailRank](t)(f.repo.DetailRank(ctx, artistQ))
-	if rank != nil {
+	if rank == nil || rank.Position != 1 || rank.Population != 2 || len(rank.Neighbors) != 2 ||
+		rank.Neighbors[0] != (RankNeighbor{SpotifyID: f.collaborator.SpotifyID, Name: "feature", Position: 1, Plays: feature.Plays}) {
 		t.Fatalf("featured artist rank = %+v", rank)
 	}
 	artistQ.SpotifyID = f.main.SpotifyID
 	rank = fixtureValue[*DetailRank](t)(f.repo.DetailRank(ctx, artistQ))
-	if rank.Position != 1 || rank.Population != 2 || rank.Neighbors[0].Plays != 4 {
+	if rank.Position != 2 || rank.Population != 2 || rank.Neighbors[1].Plays != 4 {
 		t.Fatalf("primary artist rank = %+v", rank)
 	}
 

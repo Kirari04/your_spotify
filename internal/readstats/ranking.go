@@ -35,8 +35,10 @@ type TopPage struct {
 	Items  []RankedItem
 }
 
-// Top ranks visible plays by canonical song, recorded album, or recorded primary
-// artist. Totals include all visible plays, including uncredited listens.
+// Top ranks visible plays by canonical song, recorded album, or recorded
+// artist. Each distinct artist credited on a listen, and its recorded primary
+// artist, gets the whole play, so artist plays can add up to more than the
+// totals. Totals count each visible play once, including uncredited listens.
 func (r *Repository) Top(ctx context.Context, query TopQuery) (TopPage, error) {
 	b, err := query.Scope.bounds()
 	if err != nil {
