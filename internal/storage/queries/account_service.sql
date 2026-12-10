@@ -1,7 +1,10 @@
 -- name: GetAccountPreferences :one
-SELECT users.display_name, users.share_token, sqlc.embed(user_settings)
+SELECT users.display_name, users.share_token, sqlc.embed(user_settings),
+       spotify_tracking.recorded_since_ms, spotify_tracking.last_checked_at_ms,
+       COALESCE(spotify_tracking.interruption_count, 0) AS interruption_count
 FROM users
 JOIN user_settings ON user_settings.user_id = users.id
+LEFT JOIN spotify_tracking ON spotify_tracking.user_id = users.id
 WHERE users.id = ?;
 
 -- name: RenameAccount :one
@@ -16,9 +19,12 @@ WHERE id = 1 AND EXISTS (SELECT 1 FROM users WHERE users.id = sqlc.arg(actor_id)
 
 -- name: ListAdminAccountSummaries :many
 SELECT users.id, users.display_name, users.admin, users.spotify_reauth_required,
-    COALESCE(local_credentials.username, '') AS local_username
+    COALESCE(local_credentials.username, '') AS local_username,
+    spotify_tracking.recorded_since_ms, spotify_tracking.last_checked_at_ms,
+    COALESCE(spotify_tracking.interruption_count, 0) AS interruption_count
 FROM users
 LEFT JOIN local_credentials ON local_credentials.user_id = users.id
+LEFT JOIN spotify_tracking ON spotify_tracking.user_id = users.id
 WHERE EXISTS (SELECT 1 FROM users AS actor WHERE actor.id = sqlc.arg(actor_id) AND actor.admin)
 ORDER BY users.id;
 

@@ -326,3 +326,39 @@ func TestOnboardingMigrationSkipsExistingAccounts(t *testing.T) {
 		}
 	}
 }
+
+func TestSpotifyTrackingMigrationKeepsExistingAccountsAndImports(t *testing.T) {
+	db, _ := openTestStore(t)
+	ctx := t.Context()
+	schema, err := fs.Sub(migrations, "migrations")
+	must(t, err)
+	provider, err := goose.NewProvider(goose.DialectSQLite3, db.writer, schema)
+	must(t, err)
+	_, err = provider.DownTo(ctx, 22)
+	must(t, err)
+	_, err = db.writer.ExecContext(ctx, `
+		INSERT INTO users (id, spotify_id, display_name, spotify_reauth_required)
+		VALUES (1, 'listener', 'Listener', TRUE);
+		INSERT INTO import_jobs (id, user_id, kind, status, position, checkpoint, metadata_json, created_at_ms, updated_at_ms)
+		VALUES (1, 1, 'privacy', 'success', 12, '{}', '{}', 1000, 1000);
+	`)
+	must(t, err)
+	_, err = provider.Up(ctx)
+	must(t, err)
+
+	user, err := db.Read().GetUser(ctx, 1)
+	must(t, err)
+	job, err := db.Read().GetImportJob(ctx, 1)
+	must(t, err)
+	if !user.SpotifyReauthRequired || job.Status != "success" || job.Position != 12 {
+		t.Fatal("migration changed existing reconnection or import state")
+	}
+	if _, err := db.Read().GetSpotifyTracking(ctx, user.ID); err != sql.ErrNoRows {
+		t.Fatalf("migration should leave the unrecorded account without tracking history, got %v", err)
+	}
+	ranges, err := db.Read().ListSpotifyTrackingImportRanges(ctx, user.ID)
+	must(t, err)
+	if len(ranges) != 0 {
+		t.Fatalf("migration inferred import dates for an old job: %+v", ranges)
+	}
+}

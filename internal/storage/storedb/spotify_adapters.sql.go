@@ -10,6 +10,26 @@ import (
 	"database/sql"
 )
 
+const countSpotifyReauthorization = `-- name: CountSpotifyReauthorization :one
+SELECT COUNT(*) FILTER (WHERE users.spotify_reauth_required) AS reauth_required,
+       COUNT(spotify_credentials.user_id) FILTER (WHERE NOT users.spotify_reauth_required) AS reauth_due
+FROM users
+LEFT JOIN spotify_credentials ON spotify_credentials.user_id = users.id
+    AND spotify_credentials.authorized_at_ms <= ?1
+`
+
+type CountSpotifyReauthorizationRow struct {
+	ReauthRequired int64
+	ReauthDue      int64
+}
+
+func (q *Queries) CountSpotifyReauthorization(ctx context.Context, authorizedBeforeMs sql.NullInt64) (CountSpotifyReauthorizationRow, error) {
+	row := q.db.QueryRowContext(ctx, countSpotifyReauthorization, authorizedBeforeMs)
+	var i CountSpotifyReauthorizationRow
+	err := row.Scan(&i.ReauthRequired, &i.ReauthDue)
+	return i, err
+}
+
 const getSpotifyAccountCredentials = `-- name: GetSpotifyAccountCredentials :one
 SELECT users.id AS user_id, users.spotify_reauth_required,
        spotify_credentials.access_token, spotify_credentials.refresh_token,

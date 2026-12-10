@@ -54,6 +54,7 @@ type Plan struct {
 	Matched         int
 	UnmatchedCount  int
 	OldestUnmatched []StoredListen
+	SourceRanges    map[int]SourceRange
 }
 
 func recordingKey(tracks map[string]StoredTrack, id string) string {

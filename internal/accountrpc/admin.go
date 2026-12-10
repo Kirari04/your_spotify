@@ -75,22 +75,45 @@ func (s *service) UpdateAdminSettings(ctx context.Context, req *v1.UpdateAdminSe
 }
 
 func (s *service) ListUsers(ctx context.Context, _ *v1.ListUsersRequest) (*v1.ListUsersResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, trackingReadTimeout)
+	defer cancel()
 	actor, err := s.owner(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Read().ListAdminAccountSummaries(ctx, actor)
+	var rows []storedb.ListAdminAccountSummariesRow
+	var interruptions []storedb.SpotifyTrackingInterruption
+	var ranges []storedb.ListAdminSpotifyTrackingImportRangesRow
+	err = s.db.ReadStats(ctx, func(q *storedb.Queries) error {
+		if rows, err = q.ListAdminAccountSummaries(ctx, actor); err != nil {
+			return err
+		}
+		interruptions, err = q.ListAdminSpotifyTrackingInterruptions(ctx, actor)
+		if err == nil && len(interruptions) > 0 {
+			ranges, err = q.ListAdminSpotifyTrackingImportRanges(ctx, actor)
+		}
+		return err
+	})
 	if err != nil {
 		return nil, rpcError(ctx, err)
 	}
 	if len(rows) == 0 { // An authorized list always contains the calling admin.
 		return nil, adminRequired()
 	}
+	byUser := make(map[int64][]storedb.SpotifyTrackingInterruption)
+	for _, row := range interruptions {
+		byUser[row.UserID] = append(byUser[row.UserID], row)
+	}
+	rangesByUser := make(map[int64][]storedb.HistoryImportSourceRange)
+	for _, row := range ranges {
+		rangesByUser[row.UserID] = append(rangesByUser[row.UserID], row.HistoryImportSourceRange)
+	}
 	users := make([]*v1.ListedUser, 0, len(rows))
 	for _, row := range rows {
 		users = append(users, &v1.ListedUser{
 			Id: strconv.FormatInt(row.ID, 10), DisplayName: row.DisplayName,
 			Admin: row.Admin, SpotifyReauthRequired: row.SpotifyReauthRequired, LocalUsername: row.LocalUsername,
+			Tracking: trackingStatus(row.RecordedSinceMS, row.LastCheckedAtMS, row.InterruptionCount, byUser[row.ID], rangesByUser[row.ID]),
 		})
 	}
 	return &v1.ListUsersResponse{Users: users}, nil

@@ -80,6 +80,18 @@ On the login page, enter your username and password below **Log in with Spotify*
 
 If you forget your password, ask an administrator for a reset link. The link works once and expires after an hour. It opens a page where you set a new password, and accounts without a username choose one there too. Saving it signs your account out on every device; then log in with the new password. If no administrator can log in, the person running the server can [reset a password from the command line](./go-rewrite.md#reset-a-password-from-the-command-line).
 
+## Spotify connection
+
+Spotify's six-month refresh token lifetime starts when you authorize YourSpotify. **Settings → Account → Spotify connection** shows the estimated expiry date when the authorization date is known. A dashboard banner appears two weeks before that date. Select **Reconnect Spotify** to authorize again and keep collecting listens. If Spotify rejects the connection, YourSpotify asks you to reconnect so it can resume collecting your plays.
+
+The Spotify connection panel charts the last 30 days of tracking and shows the last successful check and total interruption count. The timeline marks resolved and ongoing interruptions and hatches periods without a complete record. Open **Interruption details** for the exact start, end and duration of each recent gap. Administrators can see the same chart for each account under **Admin → Users**.
+
+A required Spotify sign-in opens an interruption that stays visible after reconnecting and ends with the next successful check. If at least an hour passed before Spotify rejected the connection, the interruption starts at the last successful check. YourSpotify also records an interruption when at least an hour passes between successful checks. Each account retains its 50 most recent interruptions. Some plays may be missing during an interruption. Spotify can return recent plays when collection resumes.
+
+After an hour without a successful check, the timeline shows an ongoing delay from the last check. The interruption enters the recorded count when tracking resumes or Spotify requires a new sign-in.
+
+The chart highlights where dates in completed import files overlap an interruption. **Interruption details** shows whether those files span the entire gap or overlap part of it. YourSpotify uses the first and last music timestamps from each file. Some plays may still be missing, and imports recorded without file dates show no overlap indicator.
+
 ## Admin panel
 
 Administrators open the admin panel with **Admin** in the sidebar or the account menu, or under **More** on a phone. Other people don't see it, and the server refuses its requests from anyone who is not an administrator. Each section has its own address:

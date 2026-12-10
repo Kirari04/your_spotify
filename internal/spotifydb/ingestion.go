@@ -51,6 +51,14 @@ type ingestionTx struct {
 	tx *storage.Tx
 }
 
+func (i ingestionTx) RecordTrackingCheck(ctx context.Context, userID string, startedAt, checkedAt time.Time) error {
+	user, err := i.tx.GetUserBySpotifyID(ctx, userID)
+	if err != nil || user.SpotifyReauthRequired {
+		return err
+	}
+	return recordTrackingCheck(ctx, i.tx, user.ID, startedAt, checkedAt)
+}
+
 func (i ingestionTx) HasListen(ctx context.Context, userID string, trackIDs []string, after, before time.Time) (bool, error) {
 	first := after.UnixMilli() + 1
 	last := firstMillisecondAtOrAfter(before) - 1

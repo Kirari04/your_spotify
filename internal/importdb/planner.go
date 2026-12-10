@@ -194,6 +194,7 @@ type planHeader struct {
 	UnmatchedCount  int
 	OldestUnmatched []historyimport.StoredListen
 	Plays, Moves    int
+	SourceRanges    map[int]historyimport.SourceRange `json:",omitempty"`
 }
 
 func (s *Store) LoadPlan(ctx context.Context, job historyimport.Job) (plan *historyimport.Plan, err error) {
@@ -231,6 +232,7 @@ func (s *Store) LoadPlan(ctx context.Context, job historyimport.Job) (plan *hist
 		plan = &historyimport.Plan{
 			TotalRows: header.TotalRows, Matched: header.Matched, UnmatchedCount: header.UnmatchedCount,
 			OldestUnmatched: header.OldestUnmatched, Plays: plays, Moves: moves,
+			SourceRanges: header.SourceRanges,
 		}
 		return nil
 	})
@@ -268,6 +270,7 @@ func (s *Store) SavePlan(ctx context.Context, job historyimport.Job, plan histor
 	header := planHeader{
 		TotalRows: plan.TotalRows, Matched: plan.Matched, UnmatchedCount: plan.UnmatchedCount,
 		OldestUnmatched: plan.OldestUnmatched, Plays: len(plan.Plays), Moves: len(plan.Moves),
+		SourceRanges: plan.SourceRanges,
 	}
 	if job.Claim != "" {
 		return s.saveManagedPlan(ctx, job, plan, header)

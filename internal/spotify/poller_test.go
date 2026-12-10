@@ -29,11 +29,12 @@ type storedPlay struct {
 }
 
 type pollMemory struct {
-	accounts []PollAccount
-	tracks   []Track
-	artists  []Artist
-	plays    []storedPlay
-	failAt   int
+	accounts       []PollAccount
+	tracks         []Track
+	artists        []Artist
+	plays          []storedPlay
+	failAt         int
+	trackingChecks int
 }
 
 func (m *pollMemory) ListPollAccounts(context.Context) ([]PollAccount, error) {
@@ -66,6 +67,7 @@ func (m *pollMemory) WithIngestion(_ context.Context, fn func(IngestionTx) error
 		return err
 	}
 	m.tracks, m.artists, m.plays = tx.tracks, tx.artists, tx.plays
+	m.trackingChecks = tx.trackingChecks
 	return nil
 }
 
@@ -97,6 +99,11 @@ func (m *pollMemory) InsertListen(_ context.Context, listen Listen) error {
 		return errors.New("injected insert failure")
 	}
 	m.plays = append(m.plays, storedPlay{listen: listen})
+	return nil
+}
+
+func (m *pollMemory) RecordTrackingCheck(context.Context, string, time.Time, time.Time) error {
+	m.trackingChecks++
 	return nil
 }
 
@@ -176,11 +183,14 @@ func TestPollerRollsBackOnInsertFailure(t *testing.T) {
 	poller := NewPoller(recentFunc(nil), memory, false, slog.New(slog.DiscardHandler))
 	track := Track{ID: "track", Album: Album{ID: "album"}, Artists: []ArtistCredit{{ID: "artist"}}}
 	plays := []PlayedTrack{{Track: track, PlayedAt: time.Now()}, {Track: track, PlayedAt: time.Now().Add(-time.Minute)}}
-	if err := poller.ingest(t.Context(), "user", plays); err == nil || len(memory.tracks) != 0 || len(memory.plays) != 0 {
+	if err := poller.ingest(t.Context(), "user", plays, time.Now()); err == nil || len(memory.tracks) != 0 || len(memory.plays) != 0 {
 		t.Fatalf("failed ingest returned %v after storing %d tracks and %d listens", err, len(memory.tracks), len(memory.plays))
 	}
+	if memory.trackingChecks != 0 {
+		t.Fatal("failed ingest recorded a successful tracking check")
+	}
 	memory.failAt = 0
-	if err := poller.ingest(t.Context(), "user", plays); err != nil || len(memory.plays) != 2 {
+	if err := poller.ingest(t.Context(), "user", plays, time.Now()); err != nil || len(memory.plays) != 2 {
 		t.Fatalf("retry stored %d listens and returned %v", len(memory.plays), err)
 	}
 }
@@ -226,7 +236,7 @@ func TestPollerCatalogLookupErrors(t *testing.T) {
 					},
 					PlayedAt: time.Now(),
 				}}
-				err := poller.ingest(t.Context(), "user", plays)
+				err := poller.ingest(t.Context(), "user", plays, time.Now())
 				wantArtists := 1
 				if tt.definitive {
 					wantArtists++
@@ -361,6 +371,10 @@ func TestPollerActiveAndIdleCadenceAndDisable(t *testing.T) {
 		wantIdle := []time.Duration{0, 10 * time.Minute}
 		if !slices.Equal(times["active"], wantActive) || !slices.Equal(times["idle"], wantIdle) || len(times["reauth"]) != 0 {
 			t.Fatalf("poll attempts = %v", times)
+		}
+		// All polls but the canceled final attempt completed with an empty list.
+		if memory.trackingChecks != len(wantActive)+len(wantIdle)-1 {
+			t.Fatalf("recorded %d successful tracking checks", memory.trackingChecks)
 		}
 	})
 }

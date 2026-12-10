@@ -11,10 +11,11 @@ import {
   type UserAction,
 } from "../settings/account";
 import ConfirmAction from "../settings/ConfirmAction.vue";
+import TrackingSummary from "../settings/TrackingSummary.vue";
 import ResetLinkDialog from "./ResetLinkDialog.vue";
 
 defineProps<{ user: SessionUser }>();
-const users = useAdminUsers();
+const users = useAdminUsers(true);
 const manage = useManageUsers();
 
 const summary = computed(() => {
@@ -160,6 +161,10 @@ async function apply() {
               · Spotify sign-in required</template
             >
           </div>
+          <TrackingSummary
+            :tracking="account.tracking"
+            :viewer="user"
+            :reauth-required="account.spotifyReauthRequired" />
         </div>
         <div class="settings-actions">
           <button
@@ -224,6 +229,7 @@ async function apply() {
   list-style: none;
 }
 .account-summary {
+  flex: 1 1 18rem;
   min-width: 0;
 }
 .account-name {

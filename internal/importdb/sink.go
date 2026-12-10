@@ -83,6 +83,13 @@ func (s *Store) Commit(ctx context.Context, job historyimport.Job, batch history
 		if err != nil {
 			return err
 		}
+		for file, span := range batch.SourceRanges {
+			if err := tx.PutHistoryImportSourceRange(ctx, storedb.PutHistoryImportSourceRangeParams{
+				JobID: row.ID, FileIndex: int64(file), FirstMS: span.FirstMS, LastMS: span.LastMS,
+			}); err != nil {
+				return err
+			}
+		}
 		for _, move := range batch.Moves {
 			if err := moveListen(ctx, tx, row.UserID, move); err != nil {
 				return err
@@ -109,6 +116,7 @@ func validateBatch(format historyimport.Format, batch historyimport.Batch) error
 		after.NextRow < before.NextRow || after.NextRow > after.TotalRows ||
 		after.NextMove < before.NextMove || len(batch.Moves) != after.NextMove-before.NextMove ||
 		int64(len(batch.Candidates)) > after.NextRow-before.NextRow ||
+		(before.Validated && len(batch.SourceRanges) > 0) ||
 		(after.Done && after.NextRow != after.TotalRows) ||
 		(format == historyimport.Privacy && after.NextMove != 0) {
 		return fmt.Errorf("%w: invalid checkpoint transition", historyimport.ErrInvalidImport)
