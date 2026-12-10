@@ -18,6 +18,7 @@ import {
 } from "../api";
 import PageHero from "../components/PageHero.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
+import { useScrollPagination } from "../components/useScrollPagination";
 import {
   ListHistoryRequestSchema,
   type HistoryListen,
@@ -61,7 +62,6 @@ const selected = ref<string[]>([]);
 const focusedId = ref<string>();
 const listElement = ref<HTMLElement>();
 const heading = ref<HTMLElement>();
-const pager = ref<HTMLElement>();
 const undo = ref<string[]>([]);
 const message = ref("");
 const failure = ref("");
@@ -185,6 +185,7 @@ const {
   fetchNextPage,
   refetch,
 } = history;
+const pageEnd = useScrollPagination(history);
 const listens = computed(
   () => data.value?.pages.flatMap((page) => page.listens) ?? [],
 );
@@ -238,22 +239,6 @@ watch([start, end, removed, zone], () => {
   focusedId.value = undefined;
   closeToast();
 });
-watch(
-  [pager, hasNextPage, isFetching, isFetchNextPageError],
-  ([target, more, fetching, error], _, cleanup) => {
-    if (!target || !more || fetching || error) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting && !isFetching.value)
-          void fetchNextPage({ cancelRefetch: false });
-      },
-      { rootMargin: "0px 0px 120px" },
-    );
-    observer.observe(target);
-    cleanup(() => observer.disconnect());
-  },
-);
-
 function focusRow(index: number) {
   const row =
     listElement.value?.querySelectorAll<HTMLElement>("[data-listen-id]")[index];
@@ -587,7 +572,9 @@ onUnmounted(() => {
         </div>
       </template>
     </div>
-    <p v-if="isPending" role="status" class="sr-only">Loading listens…</p>
+    <p v-if="isPending || isFetchingNextPage" role="status" class="sr-only">
+      Loading listens…
+    </p>
     <div
       v-else-if="isError && !isFetchNextPageError"
       class="empty-state"
@@ -632,23 +619,15 @@ onUnmounted(() => {
         removed ? "No removed listens in this period." : "Nothing played yet."
       }}
     </p>
-    <div v-if="hasNextPage || isFetchNextPageError" ref="pager" class="pager">
-      <p v-if="isFetchNextPageError" role="alert">
-        Could not load more listens.
-      </p>
+    <div v-if="hasNextPage" ref="pageEnd" aria-hidden="true"></div>
+    <div v-if="isFetchNextPageError" class="pager">
+      <p role="alert">Could not load more listens.</p>
       <button
         type="button"
-        class="button pager-button"
+        class="button"
         :disabled="isFetching"
-        :aria-busy="isFetchingNextPage"
         @click="fetchNextPage({ cancelRefetch: false })">
-        {{
-          isFetchingNextPage
-            ? "Loading listens…"
-            : isFetchNextPageError
-              ? "Try again"
-              : "Load more"
-        }}
+        Try again
       </button>
     </div>
   </section>
@@ -804,9 +783,6 @@ onUnmounted(() => {
 .skeleton-phone-date {
   display: none;
   width: 96px;
-}
-.pager-button {
-  min-width: 10rem;
 }
 .empty-state,
 .pager {

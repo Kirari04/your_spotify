@@ -109,7 +109,18 @@ async function fixture(page: Page, initialJobs: Job[] = []) {
       state.counts.lists++;
       if (state.failList)
         return route.fulfill({ status: 500, json: { code: "internal" } });
-      return route.fulfill({ json: { imports: state.jobs } });
+      const { beforeId, limit } = request.postDataJSON();
+      const start = beforeId
+        ? state.jobs.findIndex((job) => job.id === beforeId) + 1
+        : 0;
+      const end = start + limit;
+      return route.fulfill({
+        json: {
+          imports: state.jobs.slice(start, end),
+          nextBeforeId:
+            end < state.jobs.length ? state.jobs[end - 1].id : undefined,
+        },
+      });
     }
     if (url.pathname === "/api/history-import/upload") {
       const format = url.searchParams.get("format");
@@ -387,6 +398,24 @@ test("uploads a whole export in bounded parts while an import runs and resumes a
     "Streaming_History_Audio_2026_2.json",
   ]);
   expect(bodies.at(-1)).toStrictEqual(["Streaming_History_Audio_2026_10.json"]);
+});
+
+test("import history loads older jobs on scroll", async ({ page }) => {
+  const jobs = Array.from({ length: 27 }, (_, i) => ({
+    ...oneJob,
+    id: String(27 - i),
+    status: "success",
+  }));
+  const state = await fixture(page, jobs);
+  await page.goto("/settings/imports");
+  const rows = page
+    .getByRole("region", { name: "Import history" })
+    .getByRole("listitem");
+  await expect(rows).toHaveCount(25);
+  expect(state.counts.lists).toBe(1);
+  await rows.last().scrollIntoViewIfNeeded();
+  await expect(rows).toHaveCount(27);
+  expect(state.counts.lists).toBe(2);
 });
 
 test("polls active jobs, waits for a scheduled retry, and stops at sign-in wait", async ({

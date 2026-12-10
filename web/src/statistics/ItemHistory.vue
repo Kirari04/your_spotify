@@ -4,6 +4,7 @@ import { useInfiniteQuery } from "@tanstack/vue-query";
 import { computed, ref } from "vue";
 import type { LocationQueryRaw } from "vue-router";
 
+import { useScrollPagination } from "../components/useScrollPagination";
 import type { HistoryListen } from "../gen/yourspotify/v1/app_pb";
 import type { ItemHistoryCursor } from "../gen/yourspotify/v1/statistics_pb";
 import {
@@ -67,6 +68,10 @@ const history = useInfiniteQuery(
     };
   }),
 );
+const pageEnd = useScrollPagination(
+  history,
+  () => expanded.value && props.context.enabled.value,
+);
 const rows = computed(() =>
   expanded.value && history.data.value
     ? history.data.value.pages.flatMap((page) => page.listens)
@@ -112,6 +117,10 @@ const dates = computed(
       </li>
     </ul>
     <div
+      v-if="expanded && history.hasNextPage.value"
+      ref="pageEnd"
+      aria-hidden="true"></div>
+    <div
       v-if="
         expanded &&
         (history.isPending.value || history.isFetchingNextPage.value)
@@ -127,9 +136,10 @@ const dates = computed(
       <button
         class="button"
         type="button"
+        :disabled="history.isFetching.value"
         @click="
           history.isFetchNextPageError.value
-            ? history.fetchNextPage()
+            ? history.fetchNextPage({ cancelRefetch: false })
             : history.refetch()
         ">
         Try again
@@ -138,16 +148,6 @@ const dates = computed(
     <p v-else-if="!rows.length" class="stats-message">
       No plays in this period.
     </p>
-    <button
-      v-if="expanded && history.hasNextPage.value && !history.isError.value"
-      class="button"
-      type="button"
-      :disabled="history.isFetching.value"
-      @click="history.fetchNextPage()">
-      {{
-        history.isFetchingNextPage.value ? "Loading plays…" : "Load more plays"
-      }}
-    </button>
   </StatsSection>
 </template>
 
@@ -172,9 +172,6 @@ const dates = computed(
 }
 .item-history-list time {
   font-variant-numeric: tabular-nums;
-}
-.item-history-list + .button {
-  margin-top: 12px;
 }
 @media (max-width: 550px) {
   .item-history-list li {

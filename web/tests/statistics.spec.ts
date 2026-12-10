@@ -44,6 +44,7 @@ async function installStatisticsFixture(
     expire?: string;
     metric?: "number" | "duration";
     rankedCount?: number;
+    failTopOffsetOnce?: number;
     preferredPeriod?: "day" | "week" | "month" | "year";
     topItems?: number;
     shares?: ReadonlyMap<string, string>;
@@ -53,6 +54,7 @@ async function installStatisticsFixture(
 ) {
   const calls: RPC[] = [];
   let failOnce = options.failOnce;
+  let failTopOffsetOnce = options.failTopOffsetOnce;
   await page.route("**/fixture-stats.svg", (route) =>
     route.fulfill({
       contentType: "image/svg+xml",
@@ -163,6 +165,10 @@ async function installStatisticsFixture(
         if (!options.rankedCount)
           return route.fulfill({ json: { items: [item] } });
         const offset = request.offset ?? 0;
+        if (offset === failTopOffsetOnce) {
+          failTopOffsetOnce = undefined;
+          return route.fulfill({ status: 500, json: { code: "internal" } });
+        }
         const end = Math.min(
           offset + (request.limit ?? 50),
           options.rankedCount,
@@ -565,29 +571,38 @@ test("keeps rankings in place during a slow metric change", async ({
   await expect(row).toContainText("Fixture Song");
 });
 
-test("top pages append results and keep each chart's ranking separate", async ({
+test("top charts append pages on scroll, retry a failed page and keep rankings separate", async ({
   page,
 }) => {
-  const calls = await installStatisticsFixture(page, { rankedCount: 52 });
+  const calls = await installStatisticsFixture(page, {
+    rankedCount: 102,
+    failTopOffsetOnce: 50,
+  });
   await page.goto("/top/songs");
-  await expect(page.getByRole("listitem")).toHaveCount(50);
-  const more = page.getByRole("button", { name: "Load more" });
-  await more.click();
-  await expect(page.getByRole("listitem")).toHaveCount(52);
-  await expect(
-    page.getByRole("button", { name: "All results loaded" }),
-  ).toBeFocused();
-  expect(
+  const rows = page.getByRole("listitem");
+  const offsets = () =>
     calls
       .filter(({ method }) => method === "GetTop")
-      .map(({ offset }) => offset ?? 0),
-  ).toStrictEqual([0, 50]);
+      .map(({ offset }) => offset ?? 0);
+  await expect(rows).toHaveCount(50);
+  expect(offsets()).toStrictEqual([0]);
+  await rows.last().scrollIntoViewIfNeeded();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Could not load more songs.",
+  );
+  await expect(rows).toHaveCount(50);
+  expect(offsets()).toStrictEqual([0, 50]);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(rows).toHaveCount(100);
+  await rows.last().scrollIntoViewIfNeeded();
+  await expect(rows).toHaveCount(102);
+  expect(offsets()).toStrictEqual([0, 50, 50, 100]);
   await page
     .getByRole("navigation", { name: "Charts" })
     .getByRole("link", { name: "Artists" })
     .click();
-  await expect(page.getByRole("listitem")).toHaveCount(50);
-  await expect(more).toBeVisible();
+  await expect(rows).toHaveCount(50);
+  await expect(rows.first()).toContainText("Fixture Artist");
 });
 
 test("a logged-out visitor makes no statistics requests", async ({ page }) => {
@@ -856,6 +871,39 @@ test("album detail shows release order and opens owned playback history", async 
   expect(
     calls.filter(({ method }) => method === "ListItemHistory").at(-1),
   ).toMatchObject({ kind: "CATALOG_KIND_ALBUM", id: "album-fixture" });
+});
+
+test("expanded item history loads older plays on scroll", async ({ page }) => {
+  await installStatisticsFixture(page);
+  const playedAt = "2026-10-10T10:00:00Z";
+  const before = { playedAt, listenId: "2" };
+  const cursors: (typeof before | undefined)[] = [];
+  await page.route("**/ListItemHistory", (route) => {
+    const request = route.request().postDataJSON();
+    cursors.push(request.before);
+    const ids = request.before
+      ? [1]
+      : Array.from({ length: 40 }, (_, i) => 41 - i);
+    return route.fulfill({
+      json: {
+        listens: ids.map((id) => ({
+          id: String(id),
+          trackId: "song-fixture",
+          trackName: `Playback ${id}`,
+          playedAt,
+        })),
+        next: request.before ? undefined : before,
+      },
+    });
+  });
+  await page.goto("/album/album-fixture?period=all");
+  await page.getByRole("button", { name: "Show full history" }).click();
+  const history = page.getByRole("region", { name: "Recent plays" });
+  await expect(history.getByRole("listitem")).toHaveCount(40);
+  expect(cursors).toStrictEqual([undefined]);
+  await history.getByRole("link", { name: "Playback 2", exact: true }).focus();
+  await expect(history.getByRole("listitem")).toHaveCount(41);
+  expect(cursors).toStrictEqual([undefined, before]);
 });
 
 test("overview uses saved period and summary size unless the URL specifies a period", async ({
