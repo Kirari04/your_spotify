@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"time"
 )
 
 // ErrInvalidImport identifies an input or retained checkpoint that cannot be retried as-is.
@@ -143,20 +144,25 @@ func (r *run) addCandidate(key Lookup, result Resolution, played int64) error {
 
 func (r *run) privacy(uploads fs.FS, paths []string) error {
 	if !r.batch.Before.Validated {
-		total, err := scanUploads(r.ctx, uploads, paths, func(_ int64, row privacyRow) error {
-			_, _, err := row.play()
+		ranges := make(map[int]SourceRange)
+		total, err := scanUploads(r.ctx, uploads, paths, func(file int, _ int64, row privacyRow) error {
+			played, eligible, err := row.play()
+			if eligible {
+				recordSourceTime(ranges, file, played)
+			}
 			return err
 		})
 		if err != nil {
 			return err
 		}
 		r.batch.After.Validated, r.batch.After.TotalRows = true, total
+		r.batch.SourceRanges = ranges
 		if err := r.commit(); err != nil {
 			return err
 		}
 	}
 
-	total, err := scanUploads(r.ctx, uploads, paths, func(index int64, row privacyRow) error {
+	total, err := scanUploads(r.ctx, uploads, paths, func(_ int, index int64, row privacyRow) error {
 		if index < r.batch.After.NextRow {
 			return nil
 		}
@@ -214,6 +220,7 @@ func (r *run) extended(uploads fs.FS, paths []string) error {
 	}
 	if !r.batch.Before.Validated {
 		r.batch.After.Validated, r.batch.After.TotalRows = true, plan.TotalRows
+		r.batch.SourceRanges = plan.SourceRanges
 		if err := r.commit(); err != nil {
 			return err
 		}
@@ -263,13 +270,17 @@ func (r *run) loadOrPlan(uploads fs.FS, paths []string) (*Plan, error) {
 		return nil, fmt.Errorf("%w: retained Extended plan is missing", ErrInvalidImport)
 	}
 	var plays []ExportPlay
-	total, err := scanUploads(r.ctx, uploads, paths, func(index int64, row extendedRow) error {
+	ranges := make(map[int]SourceRange)
+	total, err := scanUploads(r.ctx, uploads, paths, func(file int, index int64, row extendedRow) error {
 		play, eligible, err := row.play(index)
 		if eligible {
 			if len(plays) >= MaxPlanningRows {
 				return ErrPlanningLimit
 			}
 			plays = append(plays, play)
+			if play.MSPlayed >= MinPlayMS {
+				recordSourceTime(ranges, file, play.StoppedMS)
+			}
 		}
 		return err
 	})
@@ -287,11 +298,25 @@ func (r *run) loadOrPlan(uploads fs.FS, paths []string) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
+	planned.SourceRanges = ranges
 	saved, err := r.engine.Planner.SavePlan(r.ctx, r.job, planned)
 	if err != nil {
 		return nil, err
 	}
 	return &saved, nil
+}
+
+func recordSourceTime(ranges map[int]SourceRange, file int, at int64) {
+	if year := time.UnixMilli(at).UTC().Year(); year < 1 || year > 9999 {
+		return
+	}
+	value, ok := ranges[file]
+	if !ok {
+		value = SourceRange{FirstMS: at, LastMS: at}
+	}
+	value.FirstMS = min(value.FirstMS, at)
+	value.LastMS = max(value.LastMS, at)
+	ranges[file] = value
 }
 
 func (r *run) planningState(plays []ExportPlay) (PlanningState, error) {

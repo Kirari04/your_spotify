@@ -75,6 +75,13 @@ type HistoryImportResolution struct {
 	Prepared  bool
 }
 
+type HistoryImportSourceRange struct {
+	JobID     int64
+	FileIndex int64
+	FirstMS   int64
+	LastMS    int64
+}
+
 type HistoryImportedListen struct {
 	ListenID int64
 }
@@ -245,6 +252,22 @@ type SpotifyLimitEvent struct {
 type SpotifyRecentRequest struct {
 	BucketMS int64
 	Count    int64
+}
+
+type SpotifyTracking struct {
+	UserID            int64
+	RecordedSinceMS   int64
+	LastCheckedAtMS   sql.NullInt64
+	LastRejectedAtMS  sql.NullInt64
+	InterruptionCount int64
+}
+
+type SpotifyTrackingInterruption struct {
+	ID          int64
+	UserID      int64
+	Cause       string
+	StartedAtMS int64
+	EndedAtMS   sql.NullInt64
 }
 
 type SpotifyUsage struct {

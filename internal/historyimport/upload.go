@@ -49,12 +49,12 @@ type extendedRow struct {
 	OfflineTimestamp      *float64       `json:"offline_timestamp"`
 }
 
-func scanUploads[T any](ctx context.Context, uploads fs.FS, paths []string, visit func(int64, T) error) (int64, error) {
+func scanUploads[T any](ctx context.Context, uploads fs.FS, paths []string, visit func(int, int64, T) error) (int64, error) {
 	var rowIndex int64
 	if uploads == nil && len(paths) != 0 {
 		return 0, fmt.Errorf("%w: uploads are unavailable", ErrInvalidImport)
 	}
-	for _, path := range paths {
+	for fileIndex, path := range paths {
 		if err := ctx.Err(); err != nil {
 			return rowIndex, err
 		}
@@ -66,7 +66,7 @@ func scanUploads[T any](ctx context.Context, uploads fs.FS, paths []string, visi
 			return rowIndex, err
 		}
 		err = scanArray(ctx, file, func(row T) error {
-			if err := visit(rowIndex, row); err != nil {
+			if err := visit(fileIndex, rowIndex, row); err != nil {
 				return err
 			}
 			rowIndex++

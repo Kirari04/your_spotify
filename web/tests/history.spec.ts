@@ -679,45 +679,54 @@ test.describe("touch history", () => {
   });
 });
 
-test("offers proactive Spotify reconnection at 30 days and returns to the selected period", async ({
+test("warns two weeks before Spotify expiry and returns to the selected period after reconnecting", async ({
   page,
 }) => {
   const options = {
     spotifyOauthAvailable: true,
-    spotifyAuthorizedAt: new Date(+now - 29 * 86_400_000).toISOString(),
+    spotifyAuthorizedAt: "2026-04-28T12:00:00Z",
   };
   await installFixture(page, options);
   const destination = "/history?period=month&at=2026-10-10";
+  const warning = page.getByText("Your Spotify connection may expire", {
+    exact: false,
+  });
   const dialog = page.getByRole("dialog", {
     name: "Refresh your Spotify authorization",
   });
+
+  await page.goto("/settings/account");
+  await expect(
+    page.getByRole("region", { name: "Spotify connection" }),
+  ).toContainText("October 25, 2026");
   await page.goto(destination);
   await expect(page.getByRole("grid")).toBeVisible();
-  await expect(dialog).toHaveCount(0);
+  await expect(warning).toHaveCount(0);
 
-  options.spotifyAuthorizedAt = new Date(+now - 30 * 86_400_000).toISOString();
+  options.spotifyAuthorizedAt = "2026-04-27T12:00:00Z";
   await page.reload();
-  await expect(dialog).toContainText("30 days ago");
-  await expect(
-    dialog.getByRole("button", { name: "Remind me later" }),
-  ).toBeFocused();
+  await expect(warning).toContainText("October 24, 2026");
+  await expect(page.getByRole("grid")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
   await page.route("**/oauth/spotify", (route) => {
     options.spotifyAuthorizedAt = now.toISOString();
     return route.fulfill({ status: 303, headers: { location: "/" } });
   });
-  await dialog.getByRole("link", { name: "Refresh authorization" }).click();
+  await page
+    .getByRole("link", { name: "Reconnect Spotify to keep collecting listens" })
+    .click();
   await expect(page).toHaveURL(destination);
   await expect(page.getByRole("grid")).toBeVisible();
-  await expect(dialog).toHaveCount(0);
+  await expect(warning).toHaveCount(0);
 });
 
-test("Spotify reminder dismissal stays with the current account and grant", async ({
+test("only a confirmed Spotify rejection opens a dialog and its dismissal stays with the account and grant", async ({
   page,
 }) => {
   const options = {
     userID: "original",
     spotifyOauthAvailable: true,
-    spotifyAuthorizedAt: "2026-08-01T12:00:00Z",
+    spotifyAuthorizedAt: "2026-04-12T12:00:00Z",
     reauth: false,
   };
   await installFixture(page, options);
@@ -726,7 +735,14 @@ test("Spotify reminder dismissal stays with the current account and grant", asyn
   const dialog = page.getByRole("dialog", {
     name: "Refresh your Spotify authorization",
   });
-  await expect(dialog).toBeVisible();
+  const warning = page.getByText("Your Spotify connection may have expired.");
+  await expect(warning).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+
+  options.reauth = true;
+  await page.reload();
+  await expect(dialog).toContainText("resume collecting your plays");
+  await expect(warning).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(page.locator("main")).toBeFocused();
@@ -734,28 +750,35 @@ test("Spotify reminder dismissal stays with the current account and grant", asyn
   await expect(page.getByRole("grid")).toBeVisible();
   await expect(dialog).toHaveCount(0);
 
-  options.reauth = true;
+  options.spotifyAuthorizedAt = "2026-04-13T12:00:00Z";
   await page.reload();
-  await expect(dialog).toContainText("before it can record new plays");
+  await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Remind me later" }).click();
   await expect(dialog).toHaveCount(0);
 
   options.userID = "another";
-  options.reauth = false;
   await page.reload();
   await expect(dialog).toBeVisible();
 });
 
-test("older authorization metadata stays quiet when Spotify sign-in is unavailable", async ({
+test("shows no expiry warning when Spotify sign-in is unavailable or the authorization date is unknown", async ({
   page,
 }) => {
-  await installFixture(page, {
+  const options = {
     spotifyOauthAvailable: false,
-    spotifyAuthorizedAt: "2026-08-01T12:00:00Z",
-  });
+    spotifyAuthorizedAt: "2026-04-12T12:00:00Z" as string | undefined,
+  };
+  await installFixture(page, options);
   await page.goto("/history");
   await expect(page.getByRole("grid")).toBeVisible();
-  await expect(
-    page.getByRole("dialog", { name: "Refresh your Spotify authorization" }),
-  ).toHaveCount(0);
+  const warning = page.getByRole("link", {
+    name: "Reconnect Spotify to keep collecting listens",
+  });
+  await expect(warning).toHaveCount(0);
+
+  options.spotifyOauthAvailable = true;
+  options.spotifyAuthorizedAt = undefined;
+  await page.reload();
+  await expect(page.getByRole("grid")).toBeVisible();
+  await expect(warning).toHaveCount(0);
 });

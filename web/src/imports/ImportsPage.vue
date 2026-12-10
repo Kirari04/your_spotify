@@ -19,6 +19,7 @@ import type {
 } from "../gen/yourspotify/v1/imports_pb";
 import { dateLocale, timeZoneOrLocal } from "../history/period";
 import { refreshOnboarding } from "../onboarding/onboarding";
+import { refreshTrackingImportRanges } from "../settings/account";
 import ImportRow from "./ImportRow.vue";
 import {
   continueUpload,
@@ -85,6 +86,7 @@ watch(jobs, (current, previous) => {
   if (current.some((job) => job.status === "success" && pending.has(job.id))) {
     void refreshListeningData(props.user.id);
     void refreshOnboarding(props.user.id);
+    void refreshTrackingImportRanges(props.user.id);
   }
 });
 

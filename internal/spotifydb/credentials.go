@@ -75,6 +75,11 @@ func (s *Store) CompareAndSwapCredentials(ctx context.Context, userID string, pr
 			if err != nil {
 				return err
 			}
+			if next.ReauthRequired {
+				if err := startAuthorizationInterruption(ctx, tx, current.UserID, time.Now()); err != nil {
+					return err
+				}
+			}
 		}
 		saved = true
 		return nil

@@ -77,6 +77,10 @@ WHERE listens.id = sqlc.arg(listen_id) AND listens.user_id = sqlc.arg(user_id)
 -- name: MarkHistoryImportedListen :exec
 INSERT INTO history_imported_listens (listen_id) VALUES (?);
 
+-- name: PutHistoryImportSourceRange :exec
+INSERT INTO history_import_source_ranges (job_id, file_index, first_ms, last_ms)
+VALUES (?, ?, ?, ?);
+
 -- name: GetHistoryImportPlanPart :one
 SELECT payload FROM history_import_plan_parts WHERE job_id = ? AND part = ?;
 

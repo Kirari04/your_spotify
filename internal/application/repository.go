@@ -135,16 +135,18 @@ func (r repository) SaveSpotifyLogin(ctx context.Context, account oauthflow.Acco
 		id = user.ID
 		credentials := storedb.PutSpotifyCredentialsParams{
 			UserID: id, TokenType: "Bearer", AccessToken: sql.NullString{String: account.AccessToken, Valid: true},
-			RefreshToken:   sql.NullString{String: account.RefreshToken, Valid: account.RefreshToken != ""},
-			ExpiresAtMS:    sql.NullInt64{Int64: account.ExpiresAt.UnixMilli(), Valid: !account.ExpiresAt.IsZero()},
-			AuthorizedAtMS: sql.NullInt64{Int64: time.Now().UnixMilli(), Valid: true},
+			RefreshToken: sql.NullString{String: account.RefreshToken, Valid: account.RefreshToken != ""},
+			ExpiresAtMS:  sql.NullInt64{Int64: account.ExpiresAt.UnixMilli(), Valid: !account.ExpiresAt.IsZero()},
 		}
-		if !credentials.RefreshToken.Valid {
+		if credentials.RefreshToken.Valid {
+			credentials.AuthorizedAtMS = sql.NullInt64{Int64: time.Now().UnixMilli(), Valid: true}
+		} else {
 			previous, err := tx.GetSpotifyCredentials(ctx, id)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
 			credentials.RefreshToken = previous.RefreshToken
+			credentials.AuthorizedAtMS = previous.AuthorizedAtMS
 		}
 		if _, err := tx.PutSpotifyCredentials(ctx, credentials); err != nil {
 			return err

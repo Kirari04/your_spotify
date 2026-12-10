@@ -45,6 +45,40 @@ message GetPreferencesResponse {
   Preferences preferences = 1;
   string display_name = 2;
   string share_token = 3;
+  TrackingStatus tracking = 4;
+}
+
+message TrackingStatus {
+  google.protobuf.Timestamp last_checked_at = 1;
+  // Every interruption recorded for the account, including pruned ones.
+  uint64 interruption_count = 2;
+  // The interruption list is complete from this time on. Earlier tracking was
+  // not recorded or its interruptions were pruned.
+  google.protobuf.Timestamp recorded_since = 3;
+  // The most recent interruptions, newest first.
+  repeated TrackingInterruption interruptions = 4;
+  // Music timestamp ranges from completed import files that overlap an interruption.
+  repeated TrackingImportRange import_ranges = 5;
+}
+
+message TrackingImportRange {
+  google.protobuf.Timestamp first_play_at = 1;
+  google.protobuf.Timestamp last_play_at = 2;
+}
+
+message TrackingInterruption {
+  enum Cause {
+    CAUSE_UNSPECIFIED = 0;
+    // Spotify rejected the account's authorization.
+    CAUSE_AUTHORIZATION = 1;
+    // An hour or more passed between completed collection checks.
+    CAUSE_COLLECTION = 2;
+  }
+  google.protobuf.Timestamp started_at = 1;
+  // Unset while the interruption is ongoing. It ends when a collection check
+  // completes.
+  google.protobuf.Timestamp ended_at = 2;
+  Cause cause = 3;
 }
 
 message UpdatePreferencesRequest {
@@ -117,6 +151,7 @@ message ListedUser {
   bool spotify_reauth_required = 4;
   // Empty when the account has not set up local sign-in.
   string local_username = 5;
+  TrackingStatus tracking = 6;
 }
 
 message ListUsersResponse {

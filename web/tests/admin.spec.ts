@@ -31,7 +31,28 @@ async function fakeInstance(
   };
   const users = [
     { id: "1", displayName: "Fixture Admin", admin },
-    { id: "2", displayName: "Second Listener", admin: false },
+    {
+      id: "2",
+      displayName: "Second Listener",
+      admin: false,
+      tracking: {
+        lastCheckedAt: "2026-12-09T08:00:00Z",
+        interruptionCount: "2",
+        recordedSince: "2026-11-01T00:00:00Z",
+        interruptions: [
+          {
+            startedAt: "2026-12-08T08:00:00Z",
+            endedAt: "2026-12-09T08:00:00Z",
+            cause: "CAUSE_AUTHORIZATION",
+          },
+          {
+            startedAt: "2026-11-02T08:00:00Z",
+            endedAt: "2026-11-02T10:00:00Z",
+            cause: "CAUSE_COLLECTION",
+          },
+        ],
+      },
+    },
     {
       id: "3",
       displayName: "Third Listener",
@@ -110,6 +131,7 @@ const sections = [
 test("an admin finds the admin panel and deep links each section", async ({
   page,
 }) => {
+  await page.clock.setFixedTime(new Date("2026-12-10T12:00:00Z"));
   await fakeInstance(page);
   await page.goto("/history");
   const main = page.getByRole("navigation", { name: "Main" });
@@ -164,6 +186,15 @@ test("an admin finds the admin panel and deep links each section", async ({
   await expect(
     page.getByRole("switch", { name: "Allow new registrations" }),
   ).toBeVisible();
+  const listener = page
+    .getByRole("listitem")
+    .filter({ hasText: "Second Listener" });
+  await expect(listener).toContainText("2 interruptions recorded in total");
+  await expect(
+    listener.getByRole("img", { name: /Tracking timeline/ }),
+  ).toBeVisible();
+  await expect(listener).toContainText("No successful tracking check since");
+  await expect(listener).toContainText("Interruption details (3)");
 
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("menuitem", { name: "Admin" }).click();

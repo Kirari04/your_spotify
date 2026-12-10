@@ -17,11 +17,25 @@ import (
 var dateLocale = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z]{4})?(-([A-Za-z]{2}|[0-9]{3}))?$`)
 
 func (s *service) GetPreferences(ctx context.Context, _ *v1.GetPreferencesRequest) (*v1.GetPreferencesResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, trackingReadTimeout)
+	defer cancel()
 	id, err := s.owner(ctx)
 	if err != nil {
 		return nil, err
 	}
-	account, err := s.db.Read().GetAccountPreferences(ctx, id)
+	var account storedb.GetAccountPreferencesRow
+	var interruptions []storedb.SpotifyTrackingInterruption
+	var ranges []storedb.HistoryImportSourceRange
+	err = s.db.ReadStats(ctx, func(q *storedb.Queries) error {
+		if account, err = q.GetAccountPreferences(ctx, id); err != nil {
+			return err
+		}
+		interruptions, err = q.ListSpotifyTrackingInterruptions(ctx, id)
+		if err == nil && len(interruptions) > 0 {
+			ranges, err = q.ListSpotifyTrackingImportRanges(ctx, id)
+		}
+		return err
+	})
 	if err != nil {
 		return nil, ownerError(ctx, err)
 	}
@@ -29,6 +43,7 @@ func (s *service) GetPreferences(ctx context.Context, _ *v1.GetPreferencesReques
 		Preferences: preferences(account.UserSetting),
 		DisplayName: account.DisplayName,
 		ShareToken:  account.ShareToken.String,
+		Tracking:    trackingStatus(account.RecordedSinceMS, account.LastCheckedAtMS, account.InterruptionCount, interruptions, ranges),
 	}, nil
 }
 

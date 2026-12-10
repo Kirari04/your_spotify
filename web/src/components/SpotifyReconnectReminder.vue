@@ -14,6 +14,11 @@ import { useRoute } from "vue-router";
 
 import type { SessionUser } from "../gen/yourspotify/v1/app_pb";
 import { rememberReturn } from "../router";
+import {
+  formatSpotifyAuthorizationExpiry,
+  spotifyAuthorizationExpiry,
+  spotifyReconnectLeadMs,
+} from "../spotifyAuthorization";
 
 const props = defineProps<{ user: SessionUser }>();
 const route = useRoute();
@@ -29,21 +34,23 @@ onMounted(() => {
 });
 onUnmounted(() => window.clearInterval(timer));
 
-const authorizedAt = computed(() => {
-  const date = props.user.spotifyAuthorizedAt;
-  return date ? timestampDate(date).getTime() : undefined;
+const expiry = computed(() => spotifyAuthorizationExpiry(props.user));
+const warning = computed(() => {
+  const { user } = props;
+  const date = expiry.value;
+  if (!user.spotifyOauthAvailable || user.spotifyReauthRequired || !date)
+    return;
+  const remaining = date.getTime() - now.value;
+  if (remaining > spotifyReconnectLeadMs) return;
+  if (remaining <= 0) return "Your Spotify connection may have expired.";
+  return `Your Spotify connection may expire on ${formatSpotifyAuthorizationExpiry(date, user)}.`;
 });
-const ageDays = computed(() =>
-  authorizedAt.value === undefined
-    ? 0
-    : Math.floor((now.value - authorizedAt.value) / 86_400_000),
-);
 const reminderKey = computed(() => {
   const user = props.user;
-  if (!user.spotifyOauthAvailable) return;
-  if (!user.spotifyReauthRequired && !(ageDays.value >= 30)) return;
-  const reason = user.spotifyReauthRequired ? "required" : "due";
-  return `spotify-reconnect:${user.id}:${authorizedAt.value ?? "unknown"}:${reason}`;
+  if (!user.spotifyOauthAvailable || !user.spotifyReauthRequired) return;
+  const date = user.spotifyAuthorizedAt;
+  const authorizedAt = date ? timestampDate(date).getTime() : "unknown";
+  return `spotify-reconnect:${user.id}:${authorizedAt}:required`;
 });
 watch(
   reminderKey,
@@ -92,6 +99,12 @@ async function restoreFocus(event: Event) {
 </script>
 
 <template>
+  <p v-if="warning" class="status-strip" role="status">
+    {{ warning }}
+    <a href="/oauth/spotify" @click="rememberReturn(route.fullPath)"
+      >Reconnect Spotify to keep collecting listens</a
+    >.
+  </p>
   <DialogRoot :open="open" @update:open="!$event && dismiss()">
     <DialogPortal>
       <DialogOverlay class="reconnect-overlay" />
@@ -100,13 +113,8 @@ async function restoreFocus(event: Event) {
         @open-auto-focus="rememberFocus"
         @close-auto-focus="restoreFocus">
         <DialogTitle>Refresh your Spotify authorization</DialogTitle>
-        <DialogDescription v-if="user.spotifyReauthRequired">
-          Spotify needs you to sign in again before it can record new plays.
-          Reconnect to resume tracking your listening history.
-        </DialogDescription>
-        <DialogDescription v-else>
-          You last authorized Spotify {{ ageDays }} days ago. Refreshing your
-          authorization helps keep your listening history up to date.
+        <DialogDescription>
+          Reconnect Spotify to resume collecting your plays.
         </DialogDescription>
         <div class="reconnect-actions">
           <DialogClose as-child>

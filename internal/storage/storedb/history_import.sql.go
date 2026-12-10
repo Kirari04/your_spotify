@@ -646,6 +646,28 @@ func (q *Queries) PutHistoryImportResolution(ctx context.Context, arg PutHistory
 	return err
 }
 
+const putHistoryImportSourceRange = `-- name: PutHistoryImportSourceRange :exec
+INSERT INTO history_import_source_ranges (job_id, file_index, first_ms, last_ms)
+VALUES (?, ?, ?, ?)
+`
+
+type PutHistoryImportSourceRangeParams struct {
+	JobID     int64
+	FileIndex int64
+	FirstMS   int64
+	LastMS    int64
+}
+
+func (q *Queries) PutHistoryImportSourceRange(ctx context.Context, arg PutHistoryImportSourceRangeParams) error {
+	_, err := q.db.ExecContext(ctx, putHistoryImportSourceRange,
+		arg.JobID,
+		arg.FileIndex,
+		arg.FirstMS,
+		arg.LastMS,
+	)
+	return err
+}
+
 const putHistoryImportStagedCatalog = `-- name: PutHistoryImportStagedCatalog :exec
 INSERT INTO history_import_catalog (job_id, track_id, payload) VALUES (?, ?, ?)
 ON CONFLICT(job_id, track_id) DO UPDATE SET payload = excluded.payload
