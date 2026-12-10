@@ -96,7 +96,8 @@ func (d detailSelection) scope() storedb.StatsDetailScope {
 }
 
 // Detail includes artist-blacklisted plays and excludes removed plays. Artist
-// details match each listen's ordered credits, including features. An existing
+// details match each listen's ordered credits, including features, and its
+// recorded primary artist when the credits leave it out. An existing
 // catalog item without matching plays has a nil Dates field. A missing catalog
 // item returns sql.ErrNoRows, as does an item without qualifying history when
 // RequireHistory is enabled.
@@ -390,7 +391,8 @@ type DetailRank struct {
 }
 
 // DetailRank compares plays in the same non-removed population. Artists rank
-// by primary credits only. An item without a rank returns nil.
+// by every listen that credits them or records them as primary artist, as
+// their detail counts do. An item without a rank returns nil.
 func (r *Repository) DetailRank(ctx context.Context, query DetailQuery) (*DetailRank, error) {
 	b, err := query.validate()
 	if err != nil {

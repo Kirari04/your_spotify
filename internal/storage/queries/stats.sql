@@ -20,21 +20,74 @@ WHERE user_id = sqlc.arg(user_id) AND removed = FALSE AND artist_blacklisted = F
   AND played_at_ms >= sqlc.arg(first_ms) AND played_at_ms <= sqlc.arg(last_ms);
 
 -- name: ListStatsTopItems :many
+-- Artists get one play and the full duration from each listen that credits
+-- them or records them as its primary artist, so a listen with several artists
+-- counts once for each of them. Totals count each listen once, including
+-- listens without a stored artist.
 WITH counts AS (
-    SELECT CASE CAST(sqlc.arg(kind) AS TEXT)
-               WHEN 'song' THEN track_id WHEN 'album' THEN album_id ELSE primary_artist_id
-           END AS item_id,
-           COUNT(*) AS plays, CAST(SUM(duration_ms) AS INTEGER) AS duration_ms,
-           COUNT(DISTINCT track_id) AS distinct_songs,
-           CASE CAST(sqlc.arg(metric) AS TEXT) WHEN 'duration' THEN SUM(duration_ms) ELSE COUNT(*) END AS sort_score
+    SELECT CASE CAST(sqlc.arg(kind) AS TEXT) WHEN 'song' THEN listens.track_id ELSE listens.album_id END AS item_id,
+           COUNT(*) AS plays, CAST(SUM(listens.duration_ms) AS INTEGER) AS duration_ms,
+           COUNT(DISTINCT listens.track_id) AS distinct_songs,
+           CASE CAST(sqlc.arg(metric) AS TEXT) WHEN 'duration' THEN SUM(listens.duration_ms) ELSE COUNT(*) END AS sort_score
     FROM listens
-    WHERE user_id = sqlc.arg(user_id) AND removed = FALSE AND artist_blacklisted = FALSE AND legacy_hidden = FALSE
-      AND played_at_ms >= sqlc.arg(first_ms) AND played_at_ms <= sqlc.arg(last_ms)
+    WHERE CAST(sqlc.arg(kind) AS TEXT) <> 'artist'
+      AND listens.user_id = sqlc.arg(user_id) AND listens.removed = FALSE
+      AND listens.artist_blacklisted = FALSE AND listens.legacy_hidden = FALSE
+      AND listens.played_at_ms >= sqlc.arg(first_ms) AND listens.played_at_ms <= sqlc.arg(last_ms)
     GROUP BY item_id
+    UNION ALL
+    SELECT credited.artist_id AS item_id,
+           COUNT(*) AS plays, CAST(SUM(credited.duration_ms) AS INTEGER) AS duration_ms,
+           COUNT(DISTINCT credited.track_id) AS distinct_songs,
+           CASE CAST(sqlc.arg(metric) AS TEXT) WHEN 'duration' THEN SUM(credited.duration_ms) ELSE COUNT(*) END AS sort_score
+    FROM (
+        -- The covering visible history index holds every column these scans read.
+        SELECT credit.artist_id, listens.track_id, listens.duration_ms
+        FROM listens INDEXED BY listens_visible_history
+        CROSS JOIN listen_artists AS credit ON credit.listen_id = listens.id
+        WHERE CAST(sqlc.arg(kind) AS TEXT) = 'artist'
+          AND listens.user_id = sqlc.arg(user_id) AND listens.removed = FALSE
+          AND listens.artist_blacklisted = FALSE AND listens.legacy_hidden = FALSE
+          AND listens.played_at_ms >= sqlc.arg(first_ms) AND listens.played_at_ms <= sqlc.arg(last_ms)
+          -- A recording can credit the same artist more than once. Keep the first
+          -- credit, and seek the earlier credits of the listen by primary key.
+          AND (credit.position = 0 OR NOT EXISTS (
+              SELECT 1 FROM listen_artists AS earlier
+              WHERE earlier.listen_id = credit.listen_id AND earlier.position < credit.position
+                AND +earlier.artist_id = credit.artist_id
+          ))
+        UNION ALL
+        -- Migrated credits that did not resolve can leave out the recorded
+        -- primary artist, who still gets the listen.
+        SELECT listens.primary_artist_id, listens.track_id, listens.duration_ms
+        FROM listens INDEXED BY listens_visible_history
+        WHERE CAST(sqlc.arg(kind) AS TEXT) = 'artist'
+          AND listens.user_id = sqlc.arg(user_id) AND listens.removed = FALSE
+          AND listens.artist_blacklisted = FALSE AND listens.legacy_hidden = FALSE
+          AND listens.played_at_ms >= sqlc.arg(first_ms) AND listens.played_at_ms <= sqlc.arg(last_ms)
+          AND listens.primary_artist_id IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM listen_artists AS credit
+              WHERE credit.listen_id = listens.id AND +credit.artist_id = listens.primary_artist_id
+          )
+    ) AS credited
+    GROUP BY credited.artist_id
+), listened AS (
+    -- Song and album groups, with the unknown album, split the listens.
+    -- Artist groups overlap and skip listens without an artist, so count the listens.
+    SELECT SUM(counts.plays) AS plays, SUM(counts.duration_ms) AS duration_ms
+    FROM counts WHERE CAST(sqlc.arg(kind) AS TEXT) <> 'artist'
+    UNION ALL
+    SELECT COUNT(*), SUM(listens.duration_ms)
+    FROM listens
+    WHERE CAST(sqlc.arg(kind) AS TEXT) = 'artist'
+      AND listens.user_id = sqlc.arg(user_id) AND listens.removed = FALSE
+      AND listens.artist_blacklisted = FALSE AND listens.legacy_hidden = FALSE
+      AND listens.played_at_ms >= sqlc.arg(first_ms) AND listens.played_at_ms <= sqlc.arg(last_ms)
 ), totals AS (
-    SELECT CAST(SUM(plays) AS INTEGER) AS total_plays,
-           CAST(SUM(duration_ms) AS INTEGER) AS total_duration_ms
-    FROM counts
+    SELECT CAST(COALESCE(SUM(plays), 0) AS INTEGER) AS total_plays,
+           CAST(COALESCE(SUM(duration_ms), 0) AS INTEGER) AS total_duration_ms
+    FROM listened
 )
 SELECT CAST(counts.item_id AS INTEGER) AS item_id,
        CAST(COALESCE(tracks.spotify_id, albums.spotify_id, artists.spotify_id) AS TEXT) AS spotify_id,
@@ -82,14 +135,43 @@ WHERE user_id = sqlc.arg(user_id) AND removed = FALSE AND artist_blacklisted = F
 ORDER BY played_at_ms, id;
 
 -- name: ListStatsDetailRank :many
+-- Artists rank by every listen that credits them or records them as its
+-- primary artist, as their detail page counts.
 WITH counts AS (
-    SELECT CASE CAST(sqlc.arg(kind) AS TEXT)
-               WHEN 'song' THEN track_id WHEN 'album' THEN album_id ELSE primary_artist_id
-           END AS item_id, COUNT(*) AS plays
+    SELECT CASE CAST(sqlc.arg(kind) AS TEXT) WHEN 'song' THEN listens.track_id ELSE listens.album_id END AS item_id,
+           COUNT(*) AS plays
     FROM listens
-    WHERE user_id = sqlc.arg(user_id) AND removed = FALSE
-      AND played_at_ms >= sqlc.arg(first_ms) AND played_at_ms <= sqlc.arg(last_ms)
+    WHERE CAST(sqlc.arg(kind) AS TEXT) <> 'artist'
+      AND listens.user_id = sqlc.arg(user_id) AND listens.removed = FALSE
+      AND listens.played_at_ms >= sqlc.arg(first_ms) AND listens.played_at_ms <= sqlc.arg(last_ms)
     GROUP BY item_id
+    UNION ALL
+    SELECT credited.artist_id AS item_id, COUNT(*) AS plays
+    FROM (
+        SELECT credit.artist_id
+        FROM listens
+        CROSS JOIN listen_artists AS credit ON credit.listen_id = listens.id
+        WHERE CAST(sqlc.arg(kind) AS TEXT) = 'artist'
+          AND listens.user_id = sqlc.arg(user_id) AND listens.removed = FALSE
+          AND listens.played_at_ms >= sqlc.arg(first_ms) AND listens.played_at_ms <= sqlc.arg(last_ms)
+          AND (credit.position = 0 OR NOT EXISTS (
+              SELECT 1 FROM listen_artists AS earlier
+              WHERE earlier.listen_id = credit.listen_id AND earlier.position < credit.position
+                AND +earlier.artist_id = credit.artist_id
+          ))
+        UNION ALL
+        SELECT listens.primary_artist_id
+        FROM listens
+        WHERE CAST(sqlc.arg(kind) AS TEXT) = 'artist'
+          AND listens.user_id = sqlc.arg(user_id) AND listens.removed = FALSE
+          AND listens.played_at_ms >= sqlc.arg(first_ms) AND listens.played_at_ms <= sqlc.arg(last_ms)
+          AND listens.primary_artist_id IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM listen_artists AS credit
+              WHERE credit.listen_id = listens.id AND +credit.artist_id = listens.primary_artist_id
+          )
+    ) AS credited
+    GROUP BY credited.artist_id
 ), ranked AS (
     SELECT counts.item_id, counts.plays,
            CAST(COALESCE(tracks.spotify_id, albums.spotify_id, artists.spotify_id, '') AS TEXT) AS spotify_id,

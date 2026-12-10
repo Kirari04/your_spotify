@@ -203,14 +203,17 @@ func TestRecapComparesSameLocalDatesAndRankMetric(t *testing.T) {
 	f := openStory(t)
 	ctx := t.Context()
 	requireOK(t, f.store.Write(ctx, func(tx *storage.Tx) error {
-		f.add(tx, utc(t, "2023-12-31T23:00:00Z"), f.owner, f.b, f.feature, 5000, 1, false, false)
-		f.add(tx, utc(t, "2024-02-29T08:00:00Z"), f.owner, f.alias, f.lead, 800, 1, false, false)
-		f.add(tx, utc(t, "2024-02-29T09:00:00Z"), f.owner, f.b, f.feature, 100, 2, false, false)
-		f.add(tx, utc(t, "2024-02-29T10:00:00Z"), f.owner, f.b, f.feature, 8000, 1, false, false)
+		f.add(tx, utc(t, "2023-12-31T23:00:00Z"), f.owner, f.b, f.feature, 5000, 1, false, false, f.feature)
+		// The repeated featured credit counts once.
+		f.add(tx, utc(t, "2024-02-29T08:00:00Z"), f.owner, f.alias, f.lead, 800, 1, false, false, f.lead, f.feature, f.feature)
+		// A play whose credits leave out its primary artist counts for both.
+		f.add(tx, utc(t, "2024-02-29T09:00:00Z"), f.owner, f.b, f.feature, 100, 2, false, false, f.lead)
+		f.add(tx, utc(t, "2024-02-29T10:00:00Z"), f.owner, f.b, f.feature, 8000, 1, false, false, f.feature)
+		// A play without credits counts for its primary artist.
 		f.add(tx, utc(t, "2023-02-28T08:00:00Z"), f.owner, f.a, f.lead, 100, 1, false, false)
-		f.add(tx, utc(t, "2023-02-28T09:00:00Z"), f.owner, f.b, f.feature, 400, 1, false, false)
-		f.add(tx, utc(t, "2023-02-28T09:00:00Z"), f.owner, f.b, f.feature, 5000, 1, false, true)
-		f.add(tx, utc(t, "2023-02-28T10:00:00Z"), f.owner, f.b, f.feature, 6000, 1, false, false)
+		f.add(tx, utc(t, "2023-02-28T09:00:00Z"), f.owner, f.b, f.feature, 400, 1, false, false, f.feature)
+		f.add(tx, utc(t, "2023-02-28T09:00:00Z"), f.owner, f.b, f.feature, 5000, 1, false, true, f.feature)
+		f.add(tx, utc(t, "2023-02-28T10:00:00Z"), f.owner, f.b, f.feature, 6000, 1, false, false, f.feature)
 		return nil
 	}))
 	recap := value[RecapResult](t)(f.repo.Recap(ctx, Options{UserID: f.owner, Now: utc(t, "2024-02-29T10:00:00Z")}, 2024))
@@ -224,7 +227,13 @@ func TestRecapComparesSameLocalDatesAndRankMetric(t *testing.T) {
 		{RecapItem{"a", stats.Counts{Plays: 1, DurationMS: 800}}, 1, 2},
 		{RecapItem{"A", stats.Counts{Plays: 2, DurationMS: 200}}, 2, 1},
 	}
-	if !reflect.DeepEqual(recap.Tracks.Current, want) || len(recap.Tracks.Dropped) != 0 || recap.Artists.Current[0].Item.ID != "lead" {
+	// Featured artists get the full play, as on the artist ranking. The tie
+	// breaks on Spotify ID.
+	wantArtists := []RankMove{
+		{RecapItem{"feature", stats.Counts{Plays: 3, DurationMS: 1000}}, 1, 1},
+		{RecapItem{"lead", stats.Counts{Plays: 3, DurationMS: 1000}}, 2, 2},
+	}
+	if !reflect.DeepEqual(recap.Tracks.Current, want) || len(recap.Tracks.Dropped) != 0 || !reflect.DeepEqual(recap.Artists.Current, wantArtists) {
 		t.Fatalf("recap tracks = %+v, artists = %+v", recap.Tracks, recap.Artists)
 	}
 }
