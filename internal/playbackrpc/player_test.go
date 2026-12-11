@@ -39,6 +39,7 @@ func TestGetPlayerMapsTrackPlayback(t *testing.T) {
 		}
 		return fixtureResponse(200, fixturePlayback), nil
 	})
+	s.now = func() time.Time { return time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC) }
 	res, err := s.GetPlayer(t.Context(), &yourspotifyv1.GetPlayerRequest{})
 	if err != nil {
 		t.Fatal(err)
