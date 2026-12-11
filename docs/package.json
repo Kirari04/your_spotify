@@ -13,5 +13,8 @@
     "vitepress-plugin-group-icons": "1.8.2",
     "vitepress-plugin-tabs": "0.9.1",
     "vue": "3.5.47"
+  },
+  "overrides": {
+    "vite": "6.4.6"
   }
 }
