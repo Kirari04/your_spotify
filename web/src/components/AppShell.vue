@@ -229,6 +229,12 @@ function moveThemeFocus(event: KeyboardEvent) {
     ?.focus();
 }
 
+function navigationTarget(path: string) {
+  if (route.name !== "stats-top" || !path.startsWith("/top/")) return path;
+  const { period, at, from, to } = route.query;
+  return { path, query: { period, at, from, to } };
+}
+
 function isActive(path: string) {
   if (path === "/history" && route.query.removed === "1") return false;
   if (path === "/admin") return route.name === "admin";
@@ -276,7 +282,7 @@ const moreActive = computed(
         <template v-for="item in group.items" :key="item.to">
           <RouterLink
             v-if="item.enabled"
-            :to="item.to"
+            :to="navigationTarget(item.to)"
             :aria-label="withNotice(item.label, item.to)"
             :aria-current="isActive(item.to) ? 'page' : undefined"
             :title="withNotice(item.label, item.to)"
@@ -417,7 +423,7 @@ const moreActive = computed(
       <BrandMark />Overview
     </RouterLink>
     <RouterLink
-      to="/top"
+      :to="navigationTarget('/top/songs')"
       class="phone-button"
       data-tour="charts"
       :class="{ active: route.name === 'stats-top' }"

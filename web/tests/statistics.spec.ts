@@ -393,6 +393,24 @@ test("a day with hourly totals shows local time buckets", async ({ page }) => {
   await expect(hour.getByRole("cell", { name: "40m" })).toHaveCount(1);
 });
 
+test("sidebar chart links preserve custom dates and browser history", async ({
+  page,
+}) => {
+  await installStatisticsFixture(page);
+  const dates = "period=custom&from=2026-10-01&to=2026-10-20";
+  await page.goto(`/top/songs?${dates}&metric=duration`);
+  const nav = page.getByRole("navigation", { name: "Main", exact: true });
+  for (const label of ["Artists", "Albums"]) {
+    await nav.getByRole("link", { name: label, exact: true }).click();
+    await expect(page).toHaveURL(`/top/${label.toLowerCase()}?${dates}`);
+  }
+  await page.goBack();
+  await expect(page).toHaveURL(`/top/artists?${dates}`);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await nav.getByRole("link", { name: "Charts" }).click();
+  await expect(page).toHaveURL(`/top/songs?${dates}`);
+});
+
 test("mobile ranks by time, follows all three kinds and fits the viewport in light mode", async ({
   page,
 }) => {
