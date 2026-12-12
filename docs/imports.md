@@ -11,6 +11,8 @@ Sign in on [Spotify's privacy page](https://www.spotify.com/account/privacy/), s
 | **Extended streaming history** | Every play since you created your account, with the exact song | You want your full history. Recommended. |
 | **Account data** | Roughly the last year of plays, matched by song and artist name | You only need recent history or don't want to wait for the extended export |
 
+Account data lacks song IDs. YourSpotify checks the title and artist against Spotify search results and skips plays when no match is clear. Extended streaming history includes song IDs, so it can distinguish recordings with the same title and artist.
+
 You can request both. Extended streaming history covers everything in account data, so upload just one of them.
 
 ## 2. Unzip the download

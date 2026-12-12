@@ -111,10 +111,11 @@ func (r *run) resolve(key Lookup) (Resolution, error) {
 		return cached, err
 	}
 	track, err := r.engine.Resolver.Resolve(r.ctx, r.job, key)
-	if err != nil {
+	mismatch := errors.Is(err, ErrSearchMismatch)
+	if err != nil && !mismatch {
 		return Resolution{}, err
 	}
-	result := Resolution{Track: track}
+	result := Resolution{Track: track, Mismatch: mismatch}
 	if err := r.engine.Cache.SaveResolution(r.ctx, r.job, key, result); err != nil {
 		return Resolution{}, err
 	}
@@ -195,14 +196,16 @@ func (r *run) privacy(uploads fs.FS, paths []string) error {
 }
 
 func (r *run) addPrivacyCandidate(row privacyRow, played int64) error {
-	key := privacyLookup(*row.TrackName, *row.ArtistName, false)
+	key := Lookup{Title: *row.TrackName, Artist: *row.ArtistName}
 	result, err := r.resolve(key)
 	if err != nil && !errors.Is(err, ErrSearchRejected) {
 		return err
 	}
-	if result.Track == nil {
-		fallback := privacyLookup(*row.TrackName, *row.ArtistName, true)
-		if fallback != key {
+	if result.Track == nil && !result.Mismatch {
+		fallback := key
+		fallback.Fallback = true
+		title, artist := key.SearchTerms()
+		if t, a := fallback.SearchTerms(); t != title || a != artist {
 			key = fallback
 			result, err = r.resolve(key)
 		}

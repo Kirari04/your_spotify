@@ -60,7 +60,8 @@ func (r resolver) Resolve(ctx context.Context, job historyimport.Job, key histor
 			return nil, errSpotifyRequest
 		}
 	} else {
-		title, artist := searchTerm(key.Title), searchTerm(key.Artist)
+		title, artist := key.SearchTerms()
+		title, artist = searchTerm(title), searchTerm(artist)
 		if title == "" || artist == "" {
 			return nil, nil
 		}
@@ -82,7 +83,10 @@ func (r resolver) Resolve(ctx context.Context, job historyimport.Job, key histor
 		if len(search.Tracks.Items) == 0 {
 			return nil, nil
 		}
-		response = search.Tracks.Items[0]
+		response, found = matchSearch(key, search.Tracks.Items)
+		if !found {
+			return nil, historyimport.ErrSearchMismatch
+		}
 	}
 	if response.Local || (response.Type != "" && response.Type != "track") {
 		return nil, nil
@@ -110,6 +114,44 @@ func (r resolver) Resolve(ctx context.Context, job historyimport.Job, key histor
 		track = staged
 	}
 	return importedTrack(track), nil
+}
+
+// Basic exports lack a track ID. Keep version qualifiers and compare with
+// the original export even when Spotify needed a shortened search query.
+func matchSearch(key historyimport.Lookup, items []trackResponse) (trackResponse, bool) {
+	normalize := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	title, artist := normalize(key.Title), normalize(key.Artist)
+	var best trackResponse
+	bestScore := 0
+	ambiguous := false
+	for _, item := range items {
+		if item.Local || (item.Type != "" && item.Type != "track") || !strings.EqualFold(normalize(item.Name), title) {
+			continue
+		}
+		score := 0
+		for i, credit := range item.Artists {
+			if strings.EqualFold(normalize(credit.Name), artist) {
+				score = 1
+				if i == 0 {
+					score = 2
+				}
+				break
+			}
+		}
+		if score == 0 || score < bestScore {
+			continue
+		}
+		if score > bestScore {
+			best, bestScore, ambiguous = item, score, false
+			continue
+		}
+		// Different releases can still identify the same recording.
+		isrc := spotify.NormalizeISRC(best.ExternalIDs.ISRC)
+		if item.ID != best.ID && (isrc == "" || isrc != spotify.NormalizeISRC(item.ExternalIDs.ISRC)) {
+			ambiguous = true
+		}
+	}
+	return best, bestScore > 0 && !ambiguous
 }
 
 func importedTrack(track spotify.Track) *historyimport.Track {
