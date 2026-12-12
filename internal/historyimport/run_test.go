@@ -183,10 +183,12 @@ func TestPrivacyRatePauseAndResume(t *testing.T) {
 		StoredListen: StoredListen{"removed", "canonical", at("2024-01-03T04:23:59Z")},
 		removed:      true,
 	}}
-	search := Lookup{Title: "Debut (live)", Artist: "Bjork"}
-	fallback := Lookup{Title: "Debut ", Artist: "Bjork"}
-	miss := Lookup{Title: "Miss", Artist: "AEra [UK]"}
-	missFallback := Lookup{Title: "Miss", Artist: "AEra "}
+	search := Lookup{Title: "Début (live)", Artist: "Björk"}
+	fallback := search
+	fallback.Fallback = true
+	miss := Lookup{Title: "Miss", Artist: "Æra [UK]"}
+	missFallback := miss
+	missFallback.Fallback = true
 	until := time.Unix(100, 0).UTC()
 	spotify := fakeSpotify{
 		tracks: map[Lookup]*Track{fallback: track("release")},

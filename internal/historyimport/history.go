@@ -33,6 +33,7 @@ type Job struct {
 var (
 	ErrClaimLost      = errors.New("history import claim is no longer active")
 	ErrTemporary      = errors.New("temporary history import failure")
+	ErrSearchMismatch = errors.New("no reliable match among Spotify search results")
 	ErrSearchRejected = errors.New("Spotify rejected the history import search")
 	ErrPlanningLimit  = errors.New("extended history exceeds the import planning limit")
 )
@@ -158,7 +159,8 @@ type Planner interface {
 
 type Lookup struct {
 	ID            string // Extended track lookup when nonempty
-	Title, Artist string // Privacy search otherwise
+	Title, Artist string // Original Privacy fields, even when searching with shorter terms
+	Fallback      bool
 }
 
 // Resolver is an import-priority, budget-aware Spotify adapter. Resolve
@@ -185,7 +187,8 @@ type ResolutionCache interface {
 
 type Resolution struct {
 	Track    *Track
-	Prepared bool
+	Prepared bool `json:"-"` // The cache persists this separately from immutable lookup data.
+	Mismatch bool // A broader search cannot resolve competing results.
 }
 
 type PauseReason string

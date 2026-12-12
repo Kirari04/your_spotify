@@ -12,6 +12,18 @@ import (
 	"github.com/Kirari04/your_spotify/internal/storage/storedb"
 )
 
+// Keep the full and shortened searches separate across pauses. Spotify
+// track IDs are alphanumeric, so these keys cannot collide with ID lookups.
+func resolutionID(key historyimport.Lookup) string {
+	if key.ID != "" {
+		return key.ID
+	}
+	if key.Fallback {
+		return "search:fallback"
+	}
+	return "search:full"
+}
+
 func (s *Store) LoadResolution(ctx context.Context, job historyimport.Job, key historyimport.Lookup) (result historyimport.Resolution, found bool, err error) {
 	err = s.db.Read().WithHistoryImportSnapshot(ctx, func(queries *storedb.Queries) error {
 		row, err := historyJob(ctx, queries, job)
@@ -19,7 +31,7 @@ func (s *Store) LoadResolution(ctx context.Context, job historyimport.Job, key h
 			return err
 		}
 		cached, err := queries.GetHistoryImportResolution(ctx, storedb.GetHistoryImportResolutionParams{
-			JobID: row.ID, TrackID: key.ID, Title: key.Title, Artist: key.Artist,
+			JobID: row.ID, TrackID: resolutionID(key), Title: key.Title, Artist: key.Artist,
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -28,13 +40,21 @@ func (s *Store) LoadResolution(ctx context.Context, job historyimport.Job, key h
 			return err
 		}
 		result.Prepared, found = cached.Prepared, true
+		if key.ID == "" {
+			return decodeSaved(cached.TrackJSON, &result)
+		}
 		return decodeSaved(cached.TrackJSON, &result.Track)
 	})
 	return result, found, err
 }
 
 func (s *Store) SaveResolution(ctx context.Context, job historyimport.Job, key historyimport.Lookup, resolution historyimport.Resolution) error {
-	payload, err := json.Marshal(resolution.Track)
+	// Extended planning reads track fields directly from this JSON.
+	var data any = resolution.Track
+	if key.ID == "" {
+		data = resolution
+	}
+	payload, err := json.Marshal(data)
 	if err != nil {
 		return err
 	}
@@ -44,7 +64,7 @@ func (s *Store) SaveResolution(ctx context.Context, job historyimport.Job, key h
 			return err
 		}
 		return tx.PutHistoryImportResolution(ctx, storedb.PutHistoryImportResolutionParams{
-			JobID: row.ID, TrackID: key.ID, Title: key.Title, Artist: key.Artist,
+			JobID: row.ID, TrackID: resolutionID(key), Title: key.Title, Artist: key.Artist,
 			TrackJSON: string(payload), Prepared: resolution.Prepared,
 		})
 	})

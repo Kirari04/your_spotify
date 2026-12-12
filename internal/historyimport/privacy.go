@@ -4,8 +4,8 @@ import (
 	"strings"
 )
 
-func privacyLookup(title, artist string, fallback bool) Lookup {
-	return Lookup{Title: privacySearchTerm(title, fallback), Artist: privacySearchTerm(artist, fallback)}
+func (key Lookup) SearchTerms() (string, string) {
+	return privacySearchTerm(key.Title, key.Fallback), privacySearchTerm(key.Artist, key.Fallback)
 }
 
 func privacySearchTerm(value string, fallback bool) string {
