@@ -19,7 +19,7 @@ COPY --from=web /src/web/dist ./internal/webui/dist
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /yourspotify ./cmd/yourspotify
 
 FROM alpine:3.23
-RUN apk upgrade --no-cache
+RUN apk upgrade --no-cache && apk add --no-cache 'busybox>=1.37.0-r34'
 RUN addgroup -S yourspotify && adduser -S -G yourspotify yourspotify \
     && mkdir /data && chown yourspotify:yourspotify /data
 COPY --from=build /yourspotify /usr/local/bin/yourspotify
